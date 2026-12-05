@@ -7,7 +7,6 @@ public final class PanelApplication extends Application {
   private final ScopeServiceConnection scopeService = new ScopeServiceConnection();
   private PermissionDialogScope permissionScope;
   private BluetoothDetailsScope bluetoothDetailsScope;
-  private AboutPhoneScope aboutPhoneScope;
   private OptionalSettingsScope launcherScope;
 
   ScopeServiceConnection scopeService() { return scopeService; }
@@ -20,14 +19,6 @@ public final class PanelApplication extends Application {
       launcherScope.connect();
     }
     return launcherScope;
-  }
-
-  AboutPhoneScope aboutPhoneScope() {
-    if (aboutPhoneScope == null) {
-      aboutPhoneScope = new AboutPhoneScope(this);
-      aboutPhoneScope.connect();
-    }
-    return aboutPhoneScope;
   }
 
   BluetoothDetailsScope bluetoothDetailsScope() {

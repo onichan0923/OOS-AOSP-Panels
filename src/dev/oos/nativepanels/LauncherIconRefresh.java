@@ -16,6 +16,7 @@ import android.os.Looper;
 import android.os.PatternMatcher;
 import io.github.libxposed.api.XposedInterface;
 import java.io.File;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
 /** Refreshes the OOS launcher's rendered icons after the icon pack's color inputs change. */
@@ -32,31 +33,40 @@ final class LauncherIconRefresh implements ComponentCallbacks {
   };
 
   interface Icons {
-    String pack() throws ReflectiveOperationException;
+    String pack(Configuration configuration) throws ReflectiveOperationException;
     boolean reload() throws ReflectiveOperationException;
   }
 
-  private static class OosIcons implements Icons {
-    private final Method instance, model, hasCallbacks, resetIcons, refresh, config, theme, packName;
+  static final class OosIcons implements Icons {
+    // The launcher checks this flag before clearing its bitmap pool and updating the icon cache.
+    private static final int ICON_PARAMS_CHANGED = 2;
+    private final Method instance, model, hasCallbacks, resetIcons, refresh, extraConfiguration;
+    private final Field uxIconConfig, iconPackName;
 
     OosIcons(ClassLoader loader) throws ReflectiveOperationException {
-      Class<?> state = loader.loadClass("com.android.launcher3.LauncherAppState");
+      this(loader.loadClass("com.android.launcher3.LauncherAppState"),
+          loader.loadClass("com.android.launcher.theme.OplusUIEngine"), Configuration.class);
+    }
+
+    OosIcons(Class<?> state, Class<?> engine, Class<?> configuration) throws ReflectiveOperationException {
       instance = Reflect.method(state, "getInstanceNoCreate");
       model = Reflect.method(state, "getModel");
       hasCallbacks = Reflect.method(model.getReturnType(), "hasCallbacks");
-      resetIcons = Reflect.method(loader.loadClass("com.android.launcher.theme.OplusUIEngine"), "resetAppsIconsCtrl");
-      refresh = Reflect.method(state, "refreshAndReloadLauncher");
-      Class<?> iconConfig = loader.loadClass("com.android.launcher.theme.LauncherIconConfig");
-      config = Reflect.method(iconConfig, "getInstance");
-      theme = Reflect.method(iconConfig, "getTheme");
-      packName = Reflect.method(iconConfig, "getPackName");
+      resetIcons = Reflect.method(engine, "resetAppsIconsCtrl");
+      refresh = Reflect.method(state, "refreshAndReloadLauncherCompat", int.class);
+      extraConfiguration = Reflect.method(configuration, "getOplusExtraConfiguration");
+      Class<?> extra = extraConfiguration.getReturnType();
+      uxIconConfig = Reflect.field(extra, "mUxIconConfig");
+      iconPackName = Reflect.field(extra, "mIconPackName");
     }
 
-    public String pack() throws ReflectiveOperationException {
-      Object selected = config.invoke(null);
-      if (selected == null || !Integer.valueOf(5).equals(theme.invoke(selected))) return null;
-      String name = (String) packName.invoke(selected);
-      return name == null ? "" : name; // The theme can be selected before the pack name is populated.
+    public String pack(Configuration configuration) throws ReflectiveOperationException {
+      // Both desktop versions read this ROM configuration. The launcher's private wrapper was
+      // renamed in 17.5.5. IconConfigParser stores the icon-pack theme (5) in bits 4 through 7.
+      Object extra = extraConfiguration.invoke(configuration);
+      if (((uxIconConfig.getLong(extra) >>> 4) & 0xf) != 5) return null;
+      String name = (String) iconPackName.get(extra);
+      return name == null ? "" : name;
     }
 
     public boolean reload() throws ReflectiveOperationException {
@@ -64,8 +74,7 @@ final class LauncherIconRefresh implements ComponentCallbacks {
       Object currentModel = state == null ? null : model.invoke(state);
       if (currentModel == null || !Boolean.TRUE.equals(hasCallbacks.invoke(currentModel))) return false;
       resetIcons.invoke(null);
-      refresh.invoke(state);
-      return true;
+      return Boolean.TRUE.equals(refresh.invoke(state, ICON_PARAMS_CHANGED));
     }
   }
 
@@ -168,13 +177,14 @@ final class LauncherIconRefresh implements ComponentCallbacks {
     try {
       Resources res = app.getResources();
       Configuration config = res.getConfiguration();
-      String pack = icons.pack();
+      String pack = icons.pack(config);
       if (pack == null && !source.hasEdits()) {
         source.setPalette(null);
         if (prefs.contains(LAST)) prefs.edit().remove(LAST).apply();
         return;
       }
-      StringBuilder key = new StringBuilder(pack == null ? "individual" : "pack:" + pack)
+      // Refresh once after upgrading even if the old launcher last recorded these same colors.
+      StringBuilder key = new StringBuilder("2/").append(pack == null ? "individual" : "pack:" + pack)
           .append('/').append(config.uiMode & Configuration.UI_MODE_NIGHT_MASK);
       for (int id : COLORS) key.append('/').append(res.getColor(id, null));
       String signature = key.toString();

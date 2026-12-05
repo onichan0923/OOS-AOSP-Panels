@@ -1,0 +1,72 @@
+name: Publish tested APK
+run-name: Publish tested artifact ${{ inputs.artifact_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_id:
+        description: Artifact ID from the approved Build and test APK run
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    concurrency:
+      group: publish-tested-apk
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ARTIFACT_ID: ${{ inputs.artifact_id }}
+    steps:
+      - name: Download the approved build
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          api="repos/$GITHUB_REPOSITORY/actions"
+          artifact=$(gh api "$api/artifacts/$ARTIFACT_ID")
+          run=$(jq -er '.workflow_run.id' <<< "$artifact")
+          jq -e --arg prefix "OOS-AOSP-Panels-test-$run-" \
+            '.expired == false and (.name | startswith($prefix))' <<< "$artifact" >/dev/null
+          build=$(gh api "$api/runs/$run")
+          commit=$(jq -er --arg repo "$GITHUB_REPOSITORY" \
+            'select(.path == ".github/workflows/build-apk.yml" and .head_branch == "main"
+              and .head_repository.full_name == $repo and .conclusion == "success"
+              and (.event == "push" or .event == "workflow_dispatch")) | .head_sha' <<< "$build")
+          [[ "$commit" == "$(jq -er '.workflow_run.head_sha' <<< "$artifact")" ]]
+          gh api "$api/artifacts/$ARTIFACT_ID/zip" > build.zip
+          apk=$(unzip -Z1 build.zip)
+          [[ "$apk" =~ ^OOS-AOSP-Panels-([0-9]+\.[0-9]+\.[0-9]+)\.apk$ ]]
+          version=${BASH_REMATCH[1]}
+          unzip -p build.zip "$apk" > "$apk"
+          printf 'APK=%s\nVERSION=%s\nCOMMIT=%s\nBUILD_RUN=%s\n' "$apk" "$version" "$commit" "$run" >> "$GITHUB_ENV"
+
+      - name: Verify and publish the signed APK
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          if [[ ! -x "$tools/apksigner" || ! -x "$tools/aapt" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          fi
+          "$tools/apksigner" verify --print-certs "$APK" > signer.txt
+          digest=$(awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}' signer.txt)
+          [[ "$digest" == 83cf016702121d7bf2adbc358418563e074510b5e44d8ae004dc47110a2cd818 ]]
+          "$tools/aapt" dump badging "$APK" > badging.txt
+          head -1 badging.txt | grep -F "name='dev.oos.nativepanels'" | grep -F "versionName='$VERSION'"
+          gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT" \
+            --jq '.commit.message | split("\n\nRelease notes:\n") | .[1:] | join("\n\nRelease notes:\n")' > notes.md
+          printf '\nBuilt from %s. [Tested build](%s/%s/actions/runs/%s).\n' \
+            "$COMMIT" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$BUILD_RUN" >> notes.md
+          # An existing tag must never point users at source other than the approved build.
+          tag="refs/tags/v$VERSION"
+          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" |
+            jq -e --arg tag "$tag" --arg sha "$COMMIT" 'all(.[] | select(.ref == $tag); .object.sha == $sha)' >/dev/null
+          gh release create "v$VERSION" "$APK" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" \
+            --title "OOS AOSP Panels $VERSION" --notes-file notes.md --latest

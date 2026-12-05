@@ -2,11 +2,13 @@
 
 這個 LSPosed 模組為 ColorOS 17 國際版的系統介面加入 AOSP 快速設定、通知面板與狀態列元件。
 
-[下載 APK（GitHub Releases）](https://github.com/onichan0923/OOS-AOSP-Panels/releases)
+[下載正式版（GitHub Releases）](https://github.com/onichan0923/OOS-AOSP-Panels/releases) · [下載測試版（GitHub Actions）](https://github.com/onichan0923/OOS-AOSP-Panels/actions/workflows/build-apk.yml)
+
+同一輪測試共用下一個正式版的版本號，可用 Actions 執行編號區分。測試通過後會直接發布經確認的簽名 APK。
 
 ## 授權
 
-本專案的原創程式碼採用 [GNU General Public License 第 3 版](LICENSE)（`GPL-3.0-only`）。散布修改版 APK 時，須依 GPLv3 向收件者提供該版本的完整對應原始碼。官方 APK 的對應原始碼可在同一個 GitHub Release 的「Source code」下載。第三方元件與素材依各自的授權條款使用。
+本專案的原創程式碼採用 [GNU General Public License 第 3 版](LICENSE)（`GPL-3.0-only`）。散布修改版 APK 時，須依 GPLv3 向收件者提供該版本的完整對應原始碼。正式版的對應原始碼可在同一個 GitHub Release 的「Source code」下載，測試版則可從該次 Actions 執行紀錄找到對應提交。第三方元件與素材依各自的授權條款使用。
 
 ## 參考專案
 

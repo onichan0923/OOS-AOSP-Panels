@@ -15,6 +15,8 @@ public final class CombinedQsSettingsProvider extends ContentProvider {
       if (extras != null) DiagnosticSnapshot.remember(getContext(), extras.getString("report"));
       return Bundle.EMPTY;
     }
+    // Older running hosts can still query the retired preference after a module update.
+    if (CombinedQsSettings.ABOUT_PHONE.equals(method)) return Bundle.EMPTY;
     if (!CombinedQsSettings.QUERY.equals(method) && !CombinedQsSettings.standalone(method)) return null;
     Bundle result = new Bundle();
     result.putBoolean(method, CombinedQsSettings.enabled(getContext(), method));

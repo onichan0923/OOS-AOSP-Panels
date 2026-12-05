@@ -17,8 +17,6 @@
             android:directBootAware="true" android:exported="true" />
         <provider android:name=".BluetoothDetailsSettingsProvider" android:authorities="dev.oos.nativepanels.bluetoothsettings"
             android:directBootAware="true" android:exported="true" />
-        <provider android:name=".AboutPhoneSettingsProvider" android:authorities="dev.oos.nativepanels.aboutphone"
-            android:directBootAware="true" android:exported="true" />
         <provider android:name=".LauncherIconSettingsProvider" android:authorities="dev.oos.nativepanels.launchericons"
             android:directBootAware="true" android:exported="true" />
         <activity android:name=".MainActivity" android:exported="true">

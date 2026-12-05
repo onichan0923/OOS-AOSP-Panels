@@ -43,7 +43,7 @@ public class LauncherIconRefreshTest {
   private LauncherIconSource source;
   private File choices;
   private final LauncherIconRefresh.Icons icons = new LauncherIconRefresh.Icons() {
-    public String pack() { return pack; }
+    public String pack(Configuration configuration) { return pack; }
     public boolean reload() {
       if (ready) reloads++;
       return ready;
@@ -76,6 +76,57 @@ public class LauncherIconRefreshTest {
 
   private void settle() {
     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(350));
+  }
+
+  public static class ExtraConfig {
+    public long mUxIconConfig;
+    public String mIconPackName;
+  }
+
+  // The Android test SDK has no OplusBaseConfiguration. A static accessor lets the
+  // adapter exercise the same reflected return type with the SDK's final Configuration.
+  public static class OosConfiguration {
+    public static final ExtraConfig extra = new ExtraConfig();
+    public static ExtraConfig getOplusExtraConfiguration() { return extra; }
+  }
+
+  public static class Desktop {
+    static Desktop state;
+    boolean bound, allowReload;
+    int flags, resets;
+    public static Desktop getInstanceNoCreate() { return state; }
+    public Desktop getModel() { return this; }
+    public boolean hasCallbacks() { return bound; }
+    public static void resetAppsIconsCtrl() { state.resets++; }
+    public boolean refreshAndReloadLauncherCompat(int changes) {
+      flags = changes;
+      return allowReload;
+    }
+  }
+
+  @Test public void nativePackAndReloadWorkWithoutThePrivateLauncherWrapper() throws Exception {
+    LauncherIconRefresh.OosIcons nativeIcons = new LauncherIconRefresh.OosIcons(
+        Desktop.class, Desktop.class, OosConfiguration.class);
+    Configuration config = context.getResources().getConfiguration();
+    OosConfiguration.extra.mIconPackName = "example.pack";
+    OosConfiguration.extra.mUxIconConfig = 0x4b177012d40051L;
+    assertEquals("example.pack", nativeIcons.pack(config));
+    OosConfiguration.extra.mUxIconConfig = 0x4b177012d40021L;
+    assertNull(nativeIcons.pack(config));
+
+    Desktop.state = null;
+    assertFalse(nativeIcons.reload());
+    Desktop desktop = Desktop.state = new Desktop();
+    try {
+      assertFalse(nativeIcons.reload());
+      assertEquals(0, desktop.resets);
+      desktop.bound = true;
+      assertFalse(nativeIcons.reload());
+      assertEquals(2, desktop.flags);
+      desktop.allowReload = true;
+      assertTrue(nativeIcons.reload());
+      assertEquals(2, desktop.resets);
+    } finally { Desktop.state = null; }
   }
 
   @Test public void packPaletteAndNightChangesRefreshOnceAndRotationDoesNot() {
@@ -266,7 +317,7 @@ public class LauncherIconRefreshTest {
     try {
       ShadowBinder.setCallingUid(info.applicationInfo.uid);
       assertTrue(context.getContentResolver().call(CombinedQsSettings.LAUNCHER_URI, key, null, null).getBoolean(key));
-      assertThrows(IllegalArgumentException.class, () -> provider.call(CombinedQsSettings.ABOUT_PHONE, null, null));
+      assertThrows(IllegalArgumentException.class, () -> provider.call(CombinedQsSettings.BLUETOOTH_DETAILS, null, null));
       ShadowBinder.setCallingUid(10432);
       assertThrows(SecurityException.class, () -> provider.call(key, null, null));
     } finally { ShadowBinder.reset(); }

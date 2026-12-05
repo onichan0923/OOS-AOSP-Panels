@@ -183,49 +183,6 @@ public class RootRestartTest {
     assertTrue(shell.destroyed);
   }
 
-  @Test
-  public void aboutPhoneApplyRestartsOnlySettings() throws Exception {
-    FakeShell shell = new FakeShell("0", "OK");
-    assertEquals(RootRestart.Result.REQUESTED,
-        RootRestart.runSettings(shell, 1000, 1000, () -> true));
-    String command = shell.commands();
-    assertTrue(command.contains("/system/bin/pidof com.android.settings"));
-    assertTrue(command.contains("/system/bin/killall -TERM com.android.settings"));
-    assertFalse(command.contains("com.oplus.wirelesssettings"));
-    assertFalse(command.contains("com.android.bluetooth"));
-    assertFalse(command.contains("com.android.systemui"));
-    assertFalse(command.contains("permissioncontroller"));
-    assertFalse(command.contains("force-stop"));
-    assertEquals(1, shell.restartRequests);
-    assertTrue(shell.destroyed);
-  }
-
-  @Test
-  public void aboutPhoneApplyCancelledDuringApprovalNeverSendsTheRestart() throws Exception {
-    AtomicBoolean allowed = new AtomicBoolean(true);
-    FakeShell shell = new FakeShell("0", "OK");
-    shell.beforeAuthorizationReply = () -> allowed.set(false);
-    assertEquals(RootRestart.Result.FAILED,
-        RootRestart.runSettings(shell, 1000, 1000, allowed::get));
-    assertTrue(shell.probed);
-    assertFalse(shell.commands().contains("com.android.settings"));
-    assertEquals(0, shell.restartRequests);
-    assertTrue(shell.destroyed);
-  }
-
-  @Test
-  public void aboutPhoneApplyRequiresRootAndReportsAnAlreadyStoppedHost() throws Exception {
-    FakeShell denied = new FakeShell("2000", "OK");
-    assertEquals(RootRestart.Result.DENIED,
-        RootRestart.runSettings(denied, 1000, 1000, () -> true));
-    assertFalse(denied.commands().contains("killall"));
-    assertEquals(0, denied.restartRequests);
-    FakeShell stopped = new FakeShell("0", "NOT_RUNNING");
-    assertEquals(RootRestart.Result.NOT_RUNNING,
-        RootRestart.runSettings(stopped, 1000, 1000, () -> true));
-    assertEquals(1, stopped.restartRequests);
-  }
-
   @Test public void launcherRestartTargetsOnlyTheLauncherAfterRootApproval() throws Exception {
     FakeShell shell = new FakeShell("0", "OK");
     assertEquals(RootRestart.Result.REQUESTED, RootRestart.runLauncher(shell, 1000, 1000, () -> true));

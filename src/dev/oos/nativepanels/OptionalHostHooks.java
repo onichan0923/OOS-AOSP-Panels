@@ -17,7 +17,6 @@ final class OptionalHostHooks {
     }
     if (BluetoothDetailsSettings.SETTINGS_PACKAGE.equals(packageName)) {
       module.installPart("bluetooth-details-theme", () -> new BluetoothDetailsHook(module, loader).install());
-      module.installPart("about-phone-m3e", () -> new AboutPhoneHook(module, loader).install());
       return;
     }
     if (BluetoothDetailsSettings.WIRELESS_PACKAGE.equals(packageName)) {

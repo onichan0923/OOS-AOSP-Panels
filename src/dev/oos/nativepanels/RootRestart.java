@@ -74,18 +74,6 @@ final class RootRestart {
     return run(process, authTimeoutMs, commandTimeoutMs, BLUETOOTH_SETTINGS_RESTART, allowed);
   }
 
-  /** Reloads the Settings host without restarting other optional feature hosts. */
-  static Result restartSettings(BooleanSupplier allowed) throws IOException {
-    if (!allowed.getAsBoolean()) return Result.FAILED;
-    return runSettings(
-        new ProcessBuilder("su").redirectErrorStream(true).start(), 60_000, 10_000, allowed);
-  }
-
-  static Result runSettings(Process process, long authTimeoutMs,
-      long commandTimeoutMs, BooleanSupplier allowed) {
-    return run(process, authTimeoutMs, commandTimeoutMs, singleHostCommand(AboutPhoneSettings.SETTINGS_PACKAGE), allowed);
-  }
-
   static Result restartLauncher(BooleanSupplier allowed) throws IOException {
     if (!allowed.getAsBoolean()) return Result.FAILED;
     return runLauncher(new ProcessBuilder("su").redirectErrorStream(true).start(), 60_000, 10_000, allowed);
