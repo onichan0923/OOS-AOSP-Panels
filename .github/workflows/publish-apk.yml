@@ -1,7 +1,10 @@
 name: Publish tested APK
-run-name: Publish tested artifact ${{ inputs.artifact_id }}
+run-name: Publish tested APK · ${{ inputs.artifact_id || github.event.head_commit.message }}
 
 on:
+  push:
+    branches: [main]
+    paths: ['.github/approved-release.json']
   workflow_dispatch:
     inputs:
       artifact_id:
@@ -14,7 +17,7 @@ permissions:
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.actor == github.repository_owner)
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -24,11 +27,17 @@ jobs:
       cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
-      ARTIFACT_ID: ${{ inputs.artifact_id }}
     steps:
       - name: Download the approved build
+        env:
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/contents/.github/approved-release.json?ref=$GITHUB_SHA" \
+              --jq .content | base64 --decode > approval.json
+            ARTIFACT_ID=$(jq -er .artifact_id approval.json)
+          fi
           [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
           api="repos/$GITHUB_REPOSITORY/actions"
           artifact=$(gh api "$api/artifacts/$ARTIFACT_ID")
@@ -46,6 +55,10 @@ jobs:
           [[ "$apk" =~ ^OOS-AOSP-Panels-([0-9]+\.[0-9]+\.[0-9]+)\.apk$ ]]
           version=${BASH_REMATCH[1]}
           unzip -p build.zip "$apk" > "$apk"
+          if [[ -f approval.json ]]; then
+            [[ "$version" == "$(jq -er .version approval.json)" ]]
+            [[ "$(sha256sum "$apk" | cut -d' ' -f1)" == "$(jq -er .apk_sha256 approval.json)" ]]
+          fi
           printf 'APK=%s\nVERSION=%s\nCOMMIT=%s\nBUILD_RUN=%s\n' "$apk" "$version" "$commit" "$run" >> "$GITHUB_ENV"
 
       - name: Verify and publish the signed APK
@@ -60,8 +73,10 @@ jobs:
           [[ "$digest" == 83cf016702121d7bf2adbc358418563e074510b5e44d8ae004dc47110a2cd818 ]]
           "$tools/aapt" dump badging "$APK" > badging.txt
           head -1 badging.txt | grep -F "name='dev.oos.nativepanels'" | grep -F "versionName='$VERSION'"
+          : > notes.md
+          if [[ -f approval.json ]]; then jq -er .note approval.json >> notes.md; echo >> notes.md; fi
           gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT" \
-            --jq '.commit.message | split("\n\nRelease notes:\n") | .[1:] | join("\n\nRelease notes:\n")' > notes.md
+            --jq '.commit.message | split("\n\nRelease notes:\n") | .[1:] | join("\n\nRelease notes:\n")' >> notes.md
           printf '\nBuilt from %s. [Tested build](%s/%s/actions/runs/%s).\n' \
             "$COMMIT" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$BUILD_RUN" >> notes.md
           # An existing tag must never point users at source other than the approved build.

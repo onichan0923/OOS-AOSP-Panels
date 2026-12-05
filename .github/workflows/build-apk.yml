@@ -3,6 +3,9 @@ name: Build and test APK
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '.github/approved-release.json'
+      - '.github/workflows/publish-apk.yml'
   pull_request:
     branches: [main]
   workflow_dispatch:
