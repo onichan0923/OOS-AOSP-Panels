@@ -452,8 +452,10 @@ public final class MainActivity extends AppCompatActivity {
             if (!CombinedQsSettings.setEnabled(this, combined ? CombinedQsSettings.QUERY : key, checked)) {
               updateState();
               Snackbar.make(scroll, R.string.combined_save_failed, Snackbar.LENGTH_LONG).show();
-            } else if (combined) updateOosCards(checked, true);
-            else if (permissionDialog) permissionScope.request();
+            } else if (combined || CombinedQsSettings.HOME_BATTERY.equals(key)) {
+              if (combined) updateOosCards(checked, true);
+              request("status", null, false);
+            } else if (permissionDialog) permissionScope.request();
             else if (bluetoothDetails) bluetoothDetailsScope.request();
             else if (launcherIcons) launcherScope.request();
           } else {
@@ -750,6 +752,7 @@ public final class MainActivity extends AppCompatActivity {
             .putExtra("feature", feature)
             .putExtra("enabled", enabled)
             .addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+    if ("status".equals(command)) SystemUiStartupSettings.include(this, intent);
     sendOrderedBroadcast(
         intent,
         null,

@@ -1,6 +1,5 @@
 package dev.oos.nativepanels;
 
-import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
 import io.github.libxposed.api.XposedInterface;
@@ -14,6 +13,7 @@ final class CombinedQs {
   // Events can precede Application.onCreate's return, when translated resources are unavailable.
   volatile int status = R.string.combined_unavailable;
   volatile String error;
+  volatile String settingSource = "unread";
 
   CombinedQs(PanelRuntime runtime) {
     this.runtime = runtime;
@@ -41,17 +41,16 @@ final class CombinedQs {
           expansion.reset();
           layout.clear();
           error = null;
+          settingSource = "unread";
           if (Boolean.TRUE.equals(chain.getArg(2))) {
             status = R.string.combined_separate;
             return chain.proceed();
           }
           try {
             View window = (View) chain.getArg(1);
-            Bundle settings = window.getContext().getContentResolver().call(
-                CombinedQsSettings.URI, CombinedQsSettings.QUERY, null, null);
-            if (settings == null || !settings.containsKey(CombinedQsSettings.QUERY))
-              throw new IllegalStateException("No response from combined QS settings");
-            if (settings.getBoolean(CombinedQsSettings.QUERY)) {
+            var setting = SystemUiStartupSettings.read(window.getContext(), CombinedQsSettings.QUERY);
+            settingSource = setting.source();
+            if (setting.enabled()) {
               Object qs = stock.invokeSpecial(chain.getThisObject(), chain.getArg(0), window, false);
               if (!compose.isInstance(qs)) throw new IllegalStateException("Unexpected QS fragment: " + qs);
               layout.select((android.app.Fragment) qs);

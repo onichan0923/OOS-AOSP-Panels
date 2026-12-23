@@ -142,6 +142,7 @@ final class PanelRuntime {
     refreshCommandResources(app, intent.getStringExtra("locales"));
     String command = intent.getStringExtra("command");
     String feature = intent.getStringExtra("feature");
+    if ("status".equals(command)) SystemUiStartupSettings.remember(app, intent);
     try {
       if ("set".equals(command)) {
         if (!Protocol.isFeature(feature)) throw new IllegalArgumentException(text(R.string.unknown_panel));
@@ -493,6 +494,7 @@ final class PanelRuntime {
         + new Event(R.string.status_hooks, wifiHook, detailsHook, mediaHook, navigationHook, carrierHook,
             modesHook, channelsHook, flashlightHook, privacyHook, detailsHook && users.ready).format(res) + "\n"
         + res.getString(R.string.combined_qs) + " · " + res.getString(combinedQs.status) + "\n"
+        + "QS setting: " + combinedQs.settingSource + "\n"
         + (combinedQs.status == R.string.combined_selected ? combinedQs.expansion.report()
             + combinedQs.layout.report() + "\n" + combinedQs.editor.report() + "\n" : "")
         + homeBattery.report() + "\n"

@@ -1,7 +1,6 @@
 package dev.oos.nativepanels;
 
 import android.content.Context;
-import android.os.Bundle;
 import android.util.Log;
 import android.os.SystemClock;
 import android.view.ViewTreeObserver;
@@ -19,6 +18,7 @@ final class HomeBatteryHook {
   private final PanelRuntime runtime;
   private final Set<String> warnings = new HashSet<>();
   private volatile Boolean enabled;
+  private volatile String settingSource = "unread";
   private final IdentityHashMap<ViewGroup, HomeStatusBattery> batteryHosts = new IdentityHashMap<>();
   private Method getSlot, displayedState;
   private Class<?> containerType, mobileType;
@@ -34,6 +34,7 @@ final class HomeBatteryHook {
 
   String report() {
     return "AOSP status bar battery: enabled=" + enabled + " home=" + status + " keyguard=" + keyguardStatus
+        + " setting=" + settingSource
         + "\nbattery spacing: home=" + (homeMeter == null ? "unbound" : homeMeter.spacingReport())
         + " keyguard=" + (lockMeter == null ? "unbound" : lockMeter.spacingReport());
   }
@@ -47,9 +48,9 @@ final class HomeBatteryHook {
   private boolean enabled(Context context) {
     if (enabled != null) return enabled;
     try {
-      String key = CombinedQsSettings.HOME_BATTERY;
-      Bundle result = context.getContentResolver().call(CombinedQsSettings.URI, key, null, null);
-      if (result != null && result.containsKey(key)) enabled = result.getBoolean(key);
+      var setting = SystemUiStartupSettings.read(context, CombinedQsSettings.HOME_BATTERY);
+      settingSource = setting.source();
+      enabled = setting.enabled();
     } catch (RuntimeException e) { warning("preference", e); }
     return Boolean.TRUE.equals(enabled);
   }
