@@ -49,7 +49,7 @@ public class ScreenTest {
   @Test
   @Config(qualifiers = "ja-rJP-w360dp-h800dp-xhdpi")
   public void japaneseHomeAndDiagnostics() throws Exception {
-    checkLanguage("Shirasagi・OPlus AOSP パネル", "入力方法の選択", "診断ログ", "システム UI を再起動しますか？", "ja");
+    checkLanguage("しらさぎ", "入力方法の選択", "診断ログ", "システム UI を再起動しますか？", "ja");
   }
 
   @Test
@@ -247,13 +247,15 @@ public class ScreenTest {
       var pm = activity.getPackageManager();
       assertEquals(home, activity.getTitle().toString());
       assertEquals(home, activity.getApplicationInfo().loadLabel(pm).toString());
-      assertEquals("Shirasagi", pm.getActivityInfo(activity.getComponentName(), 0).loadLabel(pm).toString());
+      assertEquals("ja".equals(tag) ? "しらさぎ" : "Shirasagi",
+          pm.getActivityInfo(activity.getComponentName(), 0).loadLabel(pm).toString());
       int width = Math.round(320 * activity.getResources().getDisplayMetrics().density);
       decor.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
           View.MeasureSpec.makeMeasureSpec(1782, View.MeasureSpec.EXACTLY));
       decor.layout(0, 0, width, 1782);
       assertTrue(heading.getHeight() >= heading.getLayout().getHeight());
-      assertTrue(heading.getLineCount() <= 2);
+      if ("ja".equals(tag)) assertEquals(1, heading.getLineCount());
+      else assertTrue(heading.getLineCount() <= 2);
       assertNotNull(findText(decor, picker));
       assertNotNull(findText(decor, activity.getString(R.string.privacy)));
       if ("ja".equals(tag)) assertNotNull(findText(decor, "パネルの動作を確認してから、置き換えを有効にしてください。"));

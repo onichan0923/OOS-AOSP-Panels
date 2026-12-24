@@ -2,7 +2,7 @@
 
 **Shirasagi · OPlus AOSP Panels** 是為 ColorOS 17 國際版設計的 LSPosed 模組，為系統介面加入 AOSP 快速設定、通知面板與狀態列元件。
 
-Shirasagi 取名自日本國鐵時代的特急列車「しらさぎ」（白鷺）。安裝後，桌面圖示會顯示為 **Shirasagi**。
+Shirasagi 取名自日本國鐵時代的特急列車「しらさぎ」（白鷺）。日文版的應用名稱和桌面圖示都顯示為 **しらさぎ**，其他語言的桌面圖示則顯示為 **Shirasagi**。
 
 [下載正式版（GitHub Releases）](https://github.com/onichan0923/OOS-AOSP-Panels/releases) · [下載測試版（GitHub Actions）](https://github.com/onichan0923/OOS-AOSP-Panels/actions/workflows/build-apk.yml)
 
