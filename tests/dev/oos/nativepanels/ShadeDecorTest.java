@@ -204,6 +204,25 @@ public class ShadeDecorTest {
     assertNotNull(icon.getMonochrome());
   }
 
+  @Test @Config(qualifiers = "notnight")
+  public void launcherBackgroundUsesTheSystemAccent() {
+    assertLauncherBackground(android.R.color.system_accent1_600);
+  }
+
+  @Test @Config(qualifiers = "night")
+  public void launcherBackgroundUsesADarkerAccentAtNight() {
+    assertLauncherBackground(android.R.color.system_accent1_700);
+  }
+
+  private void assertLauncherBackground(int color) {
+    Context c = RuntimeEnvironment.getApplication();
+    AdaptiveIconDrawable icon = (AdaptiveIconDrawable) c.getDrawable(c.getApplicationInfo().icon);
+    var background = (android.graphics.drawable.ColorDrawable) icon.getBackground();
+    assertEquals(c.getColor(color), background.getColor());
+    assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(
+        android.graphics.Color.WHITE, background.getColor()) >= 4.5);
+  }
+
   @Test public void headerFollowsClosingAndReversingWithoutWaitingForQsExpansion() {
     Context c = RuntimeEnvironment.getApplication();
     FrameLayout frame = new FrameLayout(c);

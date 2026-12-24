@@ -49,7 +49,7 @@ public class ScreenTest {
   @Test
   @Config(qualifiers = "ja-rJP-w360dp-h800dp-xhdpi")
   public void japaneseHomeAndDiagnostics() throws Exception {
-    checkLanguage("しらさぎ", "入力方法の選択", "診断ログ", "システム UI を再起動しますか？", "ja");
+    checkLanguage("しらさぎ・OPlus AOSP パネル", "入力方法の選択", "診断ログ", "システム UI を再起動しますか？", "ja");
   }
 
   @Test

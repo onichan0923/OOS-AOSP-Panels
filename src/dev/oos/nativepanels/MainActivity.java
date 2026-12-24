@@ -6,6 +6,9 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.*;
+import android.text.Layout;
+import android.text.TextPaint;
+import android.util.TypedValue;
 import android.view.*;
 import android.widget.*;
 import androidx.activity.OnBackPressedCallback;
@@ -182,8 +185,31 @@ public final class MainActivity extends AppCompatActivity {
     oosGroup = null;
     LinearLayout page = page();
     LinearLayout top = row();
-    MaterialTextView title = label(getString(R.string.app_name), 26, true);
-    title.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+    MaterialTextView title = new MaterialTextView(this) {
+      private final TextPaint probe = new TextPaint();
+
+      @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        // Account for the diagnostics button and insets. Allow wrapping at large font scales.
+        if (MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
+          int width = MeasureSpec.getSize(widthSpec) - getCompoundPaddingLeft() - getCompoundPaddingRight();
+          probe.set(getPaint());
+          int size = 26;
+          while (size > 16) {
+            probe.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size,
+                getResources().getDisplayMetrics()));
+            if (Layout.getDesiredWidth(getText(), probe) <= width) break;
+            size--;
+          }
+          setTextSize(size);
+        }
+        super.onMeasure(widthSpec, heightSpec);
+      }
+    };
+    title.setText(R.string.app_name);
+    title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    title.setTextColor(color(com.google.android.material.R.attr.colorOnSurface));
+    title.setIncludeFontPadding(false);
+    title.setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED);
     title.setGravity(Gravity.CENTER_VERTICAL);
     title.setLetterSpacing(-.025f);
     title.setMinHeight(dp(64));
