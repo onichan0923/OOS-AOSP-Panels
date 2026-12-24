@@ -1,6 +1,5 @@
 <resources>
-    <string name="app_name">AOSP パネル</string>
-    <string name="home_title">AOSP パネル</string>
+    <string name="app_name">Shirasagi・OPlus AOSP パネル</string>
     <string name="diagnostics">診断ログ</string>
     <string name="connect">システム UI に接続</string>
     <string name="loading">状態を確認しています</string>

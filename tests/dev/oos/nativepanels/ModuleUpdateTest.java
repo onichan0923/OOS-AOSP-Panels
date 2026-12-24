@@ -126,9 +126,9 @@ public class ModuleUpdateTest {
     Resources resources = RuntimeEnvironment.getApplication().getResources();
     assertEquals(resources.getString(R.string.enabled_label),
         RuntimeReply.text(resources, R.string.enabled_label));
-    assertEquals("AOSP Panels", RuntimeReply.text(resources, 0));
-    assertEquals("AOSP Panels", RuntimeReply.text(null, R.string.enabled_label));
-    assertEquals("AOSP Panels", RuntimeReply.text(resources,
+    assertEquals("Shirasagi · OPlus AOSP Panels", RuntimeReply.text(resources, 0));
+    assertEquals("Shirasagi · OPlus AOSP Panels", RuntimeReply.text(null, R.string.enabled_label));
+    assertEquals("Shirasagi · OPlus AOSP Panels", RuntimeReply.text(resources,
         com.google.android.material.R.string.character_counter_pattern, "not a number", 2));
   }
 }

@@ -8,4 +8,4 @@ dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_P
     if (proxy) { maven { url "${proxy}/google"; allowInsecureProtocol = true; content { includeGroupByRegex 'com[.]android.*'; includeGroupByRegex 'androidx.*'; includeGroupByRegex 'com[.]google[.]android.*'; includeGroupByRegex 'com[.]google[.]testing.*' } }; maven { url "${proxy}/maven"; allowInsecureProtocol = true } }
     else { google(); mavenCentral() }
 } }
-rootProject.name = 'OOSNativePanels'
+rootProject.name = 'Shirasagi · OPlus AOSP Panels'

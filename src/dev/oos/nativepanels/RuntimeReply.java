@@ -6,6 +6,8 @@ import java.util.function.Supplier;
 
 /** Diagnostic formatting must never terminate the SystemUI broadcast receiver. */
 record RuntimeReply(int code, String report, Bundle values, RuntimeException failure) {
+  private static final String FALLBACK_NAME = "Shirasagi · OPlus AOSP Panels";
+
   static RuntimeReply capture(Supplier<RuntimeReply> action) {
     try {
       return action.get();
@@ -24,7 +26,7 @@ record RuntimeReply(int code, String report, Bundle values, RuntimeException fai
   }
 
   private static String fallback(RuntimeException error) {
-    return "AOSP Panels " + BuildConfig.VERSION_NAME + "\nSystemUI diagnostics unavailable: "
+    return FALLBACK_NAME + " " + BuildConfig.VERSION_NAME + "\nSystemUI diagnostics unavailable: "
         + error.getClass().getSimpleName();
   }
 
@@ -33,7 +35,7 @@ record RuntimeReply(int code, String report, Bundle values, RuntimeException fai
       return resources.getString(id, arguments);
     } catch (RuntimeException unavailable) {
       // Posted toasts can outlive an APK update too. Keep this fallback resource-free.
-      return "AOSP Panels";
+      return FALLBACK_NAME;
     }
   }
 }

@@ -1,6 +1,5 @@
 <resources>
-    <string name="app_name">OOS 原生面板</string>
-    <string name="home_title">原生面板</string>
+    <string name="app_name">Shirasagi・歐加原生面板</string>
     <string name="diagnostics">診斷記錄</string>
     <string name="connect">連接系統介面</string>
     <string name="loading">正在讀取狀態</string>

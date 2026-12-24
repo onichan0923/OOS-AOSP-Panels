@@ -84,4 +84,4 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" |
             jq -e --arg tag "$tag" --arg sha "$COMMIT" 'all(.[] | select(.ref == $tag); .object.sha == $sha)' >/dev/null
           gh release create "v$VERSION" "$APK" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" \
-            --title "OOS AOSP Panels $VERSION" --notes-file notes.md --latest
+            --title "Shirasagi · OPlus AOSP Panels $VERSION" --notes-file notes.md --latest

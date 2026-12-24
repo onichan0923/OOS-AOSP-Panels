@@ -63,6 +63,7 @@ public final class MainActivity extends AppCompatActivity {
   public void onCreate(Bundle state) {
     DynamicColors.applyToActivityIfAvailable(this);
     super.onCreate(state);
+    setTitle(R.string.app_name);
     permissionScope = ((PanelApplication)getApplication()).permissionScope();
     bluetoothDetailsScope = ((PanelApplication)getApplication()).bluetoothDetailsScope();
     launcherScope = ((PanelApplication)getApplication()).launcherScope();
@@ -181,7 +182,9 @@ public final class MainActivity extends AppCompatActivity {
     oosGroup = null;
     LinearLayout page = page();
     LinearLayout top = row();
-    MaterialTextView title = label(getString(R.string.home_title), 36, true);
+    MaterialTextView title = label(getString(R.string.app_name), 26, true);
+    title.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+    title.setGravity(Gravity.CENTER_VERTICAL);
     title.setLetterSpacing(-.025f);
     title.setMinHeight(dp(64));
     top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
