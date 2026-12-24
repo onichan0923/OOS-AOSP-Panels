@@ -211,7 +211,6 @@ public final class MainActivity extends AppCompatActivity {
     title.setIncludeFontPadding(false);
     title.setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED);
     title.setGravity(Gravity.CENTER_VERTICAL);
-    title.setLetterSpacing(-.025f);
     title.setMinHeight(dp(64));
     top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
     MaterialButton log = iconButton(R.drawable.ic_diagnostics, getString(R.string.diagnostics));

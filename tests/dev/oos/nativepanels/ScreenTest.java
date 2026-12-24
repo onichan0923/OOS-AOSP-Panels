@@ -12,6 +12,7 @@ import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatDelegate;
 import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.textview.MaterialTextView;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.lang.reflect.Field;
@@ -254,6 +255,7 @@ public class ScreenTest {
           View.MeasureSpec.makeMeasureSpec(1782, View.MeasureSpec.EXACTLY));
       decor.layout(0, 0, width, 1782);
       assertTrue(heading.getHeight() >= heading.getLayout().getHeight());
+      assertEquals(new MaterialTextView(activity).getLetterSpacing(), heading.getLetterSpacing(), 0f);
       assertEquals(1, heading.getLineCount());
       assertEquals(0, heading.getLayout().getEllipsisCount(0));
       assertNotNull(findText(decor, picker));
