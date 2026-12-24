@@ -66,7 +66,7 @@ public final class MainActivity extends AppCompatActivity {
   public void onCreate(Bundle state) {
     DynamicColors.applyToActivityIfAvailable(this);
     super.onCreate(state);
-    setTitle(R.string.app_name);
+    setTitle(R.string.launcher_name);
     permissionScope = ((PanelApplication)getApplication()).permissionScope();
     bluetoothDetailsScope = ((PanelApplication)getApplication()).bluetoothDetailsScope();
     launcherScope = ((PanelApplication)getApplication()).launcherScope();
@@ -205,7 +205,7 @@ public final class MainActivity extends AppCompatActivity {
         super.onMeasure(widthSpec, heightSpec);
       }
     };
-    title.setText(R.string.app_name);
+    title.setText(getTitle());
     title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
     title.setTextColor(color(com.google.android.material.R.attr.colorOnSurface));
     title.setIncludeFontPadding(false);

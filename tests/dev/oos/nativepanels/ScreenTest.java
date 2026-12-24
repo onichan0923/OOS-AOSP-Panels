@@ -235,27 +235,27 @@ public class ScreenTest {
     assertFalse(CombinedQsExpansion.isOpen(1f, 5, false, true, true));
   }
 
-  private void checkLanguage(String home, String picker, String log, String confirm, String tag)
+  private void checkLanguage(String fullName, String picker, String log, String confirm, String tag)
       throws Exception {
     try (ActivityController<MainActivity> controller =
         Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       MainActivity activity = controller.get();
       ShadowLooper.idleMainLooper();
       View decor = activity.getWindow().getDecorView();
-      TextView heading = (TextView) findText(decor, home);
+      String shortName = "ja".equals(tag) ? "しらさぎ" : "Shirasagi";
+      TextView heading = (TextView) findText(decor, shortName);
       assertNotNull(heading);
       var pm = activity.getPackageManager();
-      assertEquals(home, activity.getTitle().toString());
-      assertEquals(home, activity.getApplicationInfo().loadLabel(pm).toString());
-      assertEquals("ja".equals(tag) ? "しらさぎ" : "Shirasagi",
-          pm.getActivityInfo(activity.getComponentName(), 0).loadLabel(pm).toString());
+      assertEquals(shortName, activity.getTitle().toString());
+      assertEquals(fullName, activity.getApplicationInfo().loadLabel(pm).toString());
+      assertEquals(shortName, pm.getActivityInfo(activity.getComponentName(), 0).loadLabel(pm).toString());
       int width = Math.round(320 * activity.getResources().getDisplayMetrics().density);
       decor.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
           View.MeasureSpec.makeMeasureSpec(1782, View.MeasureSpec.EXACTLY));
       decor.layout(0, 0, width, 1782);
       assertTrue(heading.getHeight() >= heading.getLayout().getHeight());
-      if ("ja".equals(tag)) assertEquals(1, heading.getLineCount());
-      else assertTrue(heading.getLineCount() <= 2);
+      assertEquals(1, heading.getLineCount());
+      assertEquals(0, heading.getLayout().getEllipsisCount(0));
       assertNotNull(findText(decor, picker));
       assertNotNull(findText(decor, activity.getString(R.string.privacy)));
       if ("ja".equals(tag)) assertNotNull(findText(decor, "パネルの動作を確認してから、置き換えを有効にしてください。"));
