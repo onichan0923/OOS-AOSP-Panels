@@ -355,7 +355,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
   }
 
   void positionHeader(float lockProgress, float parentTranslation) {
-    header.setVisibility(View.VISIBLE);
+    header.setVisibility(sharedHeader.placed() && preview.visible() ? View.INVISIBLE : View.VISIBLE);
     boolean direct = Float.isFinite(lockProgress);
     float p = direct ? 1f : splitLayout() ? 0f : fraction;
     int extra = expandedHeight() - headerHeight();
@@ -726,21 +726,25 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     if ((context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) != styledNightMode) style();
     try {
       boolean editing = layout.isEditing();
-      boolean showSplit = !lockedShade && !editing && !preview.visible() && splitLayout() && frame.isShown();
+      boolean split = !lockedShade && !editing && splitLayout();
+      boolean mirroring = preview.visible();
+      boolean showSplit = split && !mirroring && frame.isShown();
+      // The mirror draws from the slider's live layout. Returning the header to
+      // the grid during a drag would also restore the ROM's larger pane margins.
       if (showSplit) sharedHeader.place(frame, header, headerHost, dp(16));
-      else restoreSharedHeader();
+      else if (!split || !mirroring) restoreSharedHeader();
       if (sharedHeader.placed() && lastReserve != sharedHeader.reserve) {
         lastReserve = sharedHeader.reserve;
         updateHostHeight();
         layout.measuredHeader(lastReserve, lastReserve);
       }
       splitChrome.showNativeHeader(frame, headerBound && showSplit);
-      splitChrome.syncPrivacy(sharedHeader.placed() && statusIcons != null && statusIcons.chipVisible());
-      if (lockedShade || editing || preview.visible()) layout.notificationScrim.hide();
+      splitChrome.syncPrivacy(showSplit && sharedHeader.placed() && statusIcons != null && statusIcons.chipVisible());
+      if (lockedShade || editing || mirroring) layout.notificationScrim.hide();
       else layout.notificationScrim.update(frame, layout.shadeExpansion, fraction);
       boolean cardsEnabled = runtime.enabled("notification_cards");
       layout.cards.setEnabled(cardsEnabled);
-      if (lockedShade || editing || preview.visible() || !cardsEnabled || (!layout.notificationScrim.isSplit() && fraction >= 1f)) layout.cards.clear();
+      if (lockedShade || editing || mirroring || !cardsEnabled || (!layout.notificationScrim.isSplit() && fraction >= 1f)) layout.cards.clear();
       else layout.cards.update(frame);
       if (editing) {
         resetContentMotion();

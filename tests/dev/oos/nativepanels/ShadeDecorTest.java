@@ -21,6 +21,71 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35, qualifiers = "ja-rJP")
 public class ShadeDecorTest {
+  public static final class SplitFragment extends android.app.Fragment {
+    public boolean isCustomizing() { return false; }
+  }
+
+  @Test @Config(qualifiers = "land")
+  public void splitBrightnessMirrorKeepsTheSamePaneMarginsAndHeaderSpace() throws Exception {
+    var app = RuntimeEnvironment.getApplication();
+    var runtime = new PanelRuntime(null, getClass().getClassLoader());
+    Reflect.field(PanelRuntime.class, "app").set(runtime, app);
+    ShadeLayout layout = runtime.combinedQs.layout;
+    var fragment = new SplitFragment();
+    layout.select(fragment);
+    Reflect.field(ShadeLayout.class, "editing").set(layout, SplitFragment.class.getMethod("isCustomizing"));
+    FrameLayout panel = new FrameLayout(app);
+    FrameLayout frame = new FrameLayout(app) {
+      @Override public boolean isShown() { return true; }
+      @Override public boolean hasWindowFocus() { return true; }
+    };
+    panel.setId(View.generateViewId());
+    frame.setId(View.generateViewId());
+    var panelId = Reflect.field(SplitShadeChrome.class, "panelId");
+    var qsId = Reflect.field(SplitShadeChrome.class, "qsId");
+    int oldPanel = panelId.getInt(null), oldQs = qsId.getInt(null);
+    panelId.setInt(null, panel.getId());
+    qsId.setInt(null, frame.getId());
+    var margins = new FrameLayout.LayoutParams(640, -1);
+    margins.topMargin = 120;
+    margins.bottomMargin = 70;
+    panel.addView(frame, margins);
+    panel.layout(0, 0, 1280, 588);
+    frame.layout(0, 0, 640, 588);
+    var decor = new ShadeDecor(frame, layout, runtime);
+    var visible = Reflect.field(BrightnessPreview.class, "visible");
+    try {
+      decor.install();
+      FrameLayout host = decor.createHeaderHost(app);
+      frame.addView(host);
+      View row = host.getChildAt(0);
+      decor.setOpen(true, false);
+      decor.onPreDraw();
+      assertSame(panel, row.getParent());
+      int top = margins.topMargin;
+      int spacer = decor.expandedGridHeaderHeight(true);
+      assertTrue(top < 120);
+      for (boolean mirror : new boolean[]{true, true, false, true, false}) {
+        visible.setBoolean(decor.preview, mirror);
+        decor.onPreDraw();
+        assertEquals(top, margins.topMargin);
+        assertEquals(0, margins.bottomMargin);
+        assertEquals(spacer, decor.expandedGridHeaderHeight(true));
+        assertSame(panel, row.getParent());
+        assertEquals(mirror ? View.INVISIBLE : View.VISIBLE, row.getVisibility());
+      }
+      decor.setOpen(false, false);
+      assertSame(host, row.getParent());
+      assertEquals(120, margins.topMargin);
+      assertEquals(70, margins.bottomMargin);
+    } finally {
+      visible.setBoolean(decor.preview, false);
+      panelId.setInt(null, oldPanel);
+      qsId.setInt(null, oldQs);
+      decor.dispose();
+    }
+  }
+
   @Test public void brightnessPreviewRestoresLayersOnUpAndCancelWithoutTakingInput() {
     Context context = RuntimeEnvironment.getApplication();
     FrameLayout frame = new FrameLayout(context);
