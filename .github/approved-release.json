@@ -1,6 +1,6 @@
 {
-  "version": "0.6.87",
-  "artifact_id": "17894543582",
-  "apk_sha256": "7ca80ea518d5eb7a6980f560517e8eb6b6d97ec0b4ceed465599c6142eade04c",
-  "note": "可直接覆蓋安裝。已安裝 GitHub Actions 第 65 次構建的使用者無須重裝。"
+  "version": "1.0.0",
+  "artifact_id": "17925440236",
+  "apk_sha256": "8d80b56bf1df96f1ed3be4975ef4a55973f3ab163030559aabd9ef2421f2d736",
+  "note": "僅在 ColorOS 17 國際版上測試，快速設定僅支援「經典」樣式。可直接覆蓋安裝。若首頁提示需要重啟系統介面，點按提示即可確認重啟。"
 }
