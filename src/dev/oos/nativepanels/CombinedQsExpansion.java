@@ -16,6 +16,10 @@ final class CombinedQsExpansion {
   private boolean checkingOpen;
   private int generation, resynced;
   private volatile String lastOpen = "none";
+  private boolean afterRecording;
+  private volatile String lastRecovery = "none";
+
+  void recordingEnded() { afterRecording = true; }
   static final int SHADE = 0, KEYGUARD = 1, SHADE_LOCKED = 2;
   // updateExpansion and the fragment setter run synchronously on the UI thread.
   private boolean closingUpdate;
@@ -46,6 +50,7 @@ final class CombinedQsExpansion {
   void reset() {
     generation++;
     checkingOpen = false;
+    afterRecording = false;
     lastOpen = "none";
     current.clear();
     controllerRef.clear();
@@ -71,6 +76,8 @@ final class CombinedQsExpansion {
     Field dozing = Reflect.field(controller, "mDozing");
     Method lockProgress = optionalMethod(controller, "getLockscreenShadeDragProgress");
     Method nativeVisible = optionalMethod(controller, "isQsVisible");
+    Method computeBounds = optionalMethod(controller, "setClippingBounds");
+    Method setVisible = optionalMethod(compose, "setQsVisible", boolean.class);
     Method expansionEnabled = optionalMethod(controller, "isExpansionEnabled");
     Field panelProvider = Reflect.optionalField(controller, "mPanelViewControllerLazy");
     Method getPanel = runtime.type("dagger.Lazy").getMethod("get");
@@ -140,26 +147,36 @@ final class CombinedQsExpansion {
                 checkingOpen = settled;
                 int pull = ++generation;
                 View root = fragment.getView();
-                if (settled && root != null && nativeVisible != null && expansionEnabled != null)
+                if (settled && root != null && nativeVisible != null && expansionEnabled != null && setVisible != null)
                   root.postDelayed(() -> {
                     if (pull != generation || fragment != current.get() || root != fragment.getView()
                         || !root.isAttachedToWindow() || controllerRef.get() != host) return;
                     lastOpen = describe(fragment);
                     try {
-                      // A late OOS visibility write can remove the Compose subtree even
-                      // though its host still considers the shade visible. Only replay
-                      // the two native setters for an idle, fully open, unlocked panel.
+                      // A recording can start and finish entirely outside the shade.
+                      // Wait for the first idle, unlocked pull before remeasuring.
                       if (bar.getInt(host) != SHADE || dozing.getBoolean(host) || runtime.locked()
-                          || !(Boolean)nativeVisible.invoke(host) || !(Boolean)expansionEnabled.invoke(host)
-                          || runtime.settingsLaunch.isTracking(root) || runtime.combinedQs.layout.isEditing()
-                          || !runtime.combinedQs.layout.isSelected(qs.get(host))) return;
+                          || !(Boolean)expansionEnabled.invoke(host) || qs.get(host) != fragment
+                          || !runtime.combinedQs.layout.acceptsPullMotion(fragment)
+                          || pane() == ShadePullMotion.Pane.STOCK) return;
                       Object vm = Reflect.get(fragment, "viewModel");
-                      if (!needsPlacement(shadeFraction.getFloat(host), (Boolean)Reflect.call(vm, "isQsEnabled"),
-                          (Boolean)Reflect.call(root, "getQsVisible"),
-                          (Boolean)Reflect.call(vm, "isQsVisibleAndAnyShadeExpanded"))) return;
-                      compose.getMethod("setQsVisible", boolean.class).invoke(fragment, true);
-                      setPanelExpanded.invoke(fragment, true);
-                      root.invalidate();
+                      float shade = shadeFraction.getFloat(host);
+                      boolean allowed = (Boolean)Reflect.call(vm, "isQsEnabled");
+                      boolean visibleNow = (Boolean)nativeVisible.invoke(host);
+                      boolean missing = needsPlacement(shade, allowed, (Boolean)Reflect.call(root, "getQsVisible"),
+                          (Boolean)Reflect.call(vm, "isQsVisibleAndAnyShadeExpanded"));
+                      if (!refreshBounds(shade, allowed, afterRecording, visibleNow, missing)) return;
+                      lastRecovery = (afterRecording ? "post-record" : "visibility")
+                          + " host=" + visibleNow + " " + lastOpen;
+                      afterRecording = false;
+                      // setClippingBounds owns both mVisible and the exclusion path.
+                      // Replaying just the fragment setters leaves those stale.
+                      if (computeBounds != null) computeBounds.invoke(host);
+                      if ((Boolean)nativeVisible.invoke(host)) {
+                        setVisible.invoke(fragment, true);
+                        setPanelExpanded.invoke(fragment, true);
+                      }
+                      invalidatePlacement(root);
                       resynced++;
                     } catch (Throwable unsupported) { runtime.combinedQs.layout.warn(unsupported); }
                   }, 180);
@@ -335,8 +352,24 @@ final class CombinedQsExpansion {
         .getDeclaredMethod("invoke"));
   }
 
-  private static Method optionalMethod(Class<?> controller, String name) {
-    try { return Reflect.method(controller, name); }
+  private static void invalidatePlacement(View root) {
+    // FrameLayoutTouchPassthrough.setClipData skips equal values. Rebuild the
+    // cached Path for this frame's size, retaining SystemUI's actual clip data.
+    try {
+      Field dirty = Reflect.optionalField(root.getClass(), "dirtyClipData");
+      if (dirty != null && dirty.getType() == boolean.class) dirty.setBoolean(root, true);
+    } catch (IllegalAccessException | RuntimeException ignored) {}
+    if (root instanceof ViewGroup frame && frame.getChildCount() > 0) {
+      View content = frame.getChildAt(0);
+      content.requestLayout();
+      content.invalidate();
+    }
+    root.requestLayout();
+    root.invalidate();
+  }
+
+  private static Method optionalMethod(Class<?> controller, String name, Class<?>... args) {
+    try { return Reflect.method(controller, name, args); }
     catch (NoSuchMethodException missing) { return null; }
   }
 
@@ -349,12 +382,17 @@ final class CombinedQsExpansion {
     return fraction >= .999f && fraction <= 1f && enabled && (!frameVisible || !placed);
   }
 
+  static boolean refreshBounds(float shade, boolean enabled, boolean afterRecording, boolean host, boolean missing) {
+    return enabled && shade >= .999f && shade <= 1f && (afterRecording || !host || missing);
+  }
+
   String report() {
     Fragment fragment = current.get();
     String live = fragment == null ? "no controller update" : describe(fragment);
     String close = previousCloseMs < 0 ? "" : " lockedCloseMs(ROM/scene)=" + previousCloseMs + "/" + appliedCloseMs;
     String pull = motion == null ? "" : motion.notificationPullReport();
     return "QS now: " + live + close + pull + "\nQS last open: " + lastOpen + " resynced=" + resynced
+        + "\nQS recovery: " + lastRecovery
         + "\n" + (bridgeError.isEmpty() ? "" : bridgeError + "\n");
   }
 
@@ -372,9 +410,17 @@ final class CombinedQsExpansion {
           + " qsEnabled=" + Reflect.call(vm, "isQsEnabled")
           + " shade=" + Reflect.call(vm, "getPanelExpansionFraction")
           + " alpha=" + Reflect.call(vm, "getViewAlpha")
-          + " qqsHeight=" + Reflect.call(vm, "getQqsHeight");
+          + " qqsHeight=" + Reflect.call(vm, "getQqsHeight")
+          + " frameAlpha=" + frame.getAlpha() + "/" + frame.getTransitionAlpha()
+          + " child=" + (child == null ? "none" : child.getHeight() + "/" + child.getAlpha() + "/" + child.getTranslationY())
+          + " clip=" + clipData(frame);
     } catch (Throwable e) {
       return geometry + " (" + e + ")";
     }
+  }
+
+  private static String clipData(View frame) {
+    try { return String.valueOf(Reflect.call(frame, "getClipData")); }
+    catch (Throwable unsupported) { return "unknown"; }
   }
 }

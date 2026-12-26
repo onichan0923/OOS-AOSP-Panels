@@ -22,6 +22,7 @@ final class PanelRuntime {
   final ClipboardPreviewStyle clipboard = new ClipboardPreviewStyle();
   final ClipboardSyncToasts clipboardToasts = new ClipboardSyncToasts();
   final LockscreenOverflow overflow = new LockscreenOverflow();
+  final LockscreenCapsuleColors capsuleColors = new LockscreenCapsuleColors();
   final HomeBatteryHook homeBattery = new HomeBatteryHook(this);
   final RecordingUi recordingUi = new RecordingUi(this);
   final CombinedSettingsLaunch settingsLaunch = new CombinedSettingsLaunch(this);
@@ -224,6 +225,7 @@ final class PanelRuntime {
       case Protocol.CLIPBOARD -> clipboard.ready;
       case Protocol.CLIPBOARD_TOAST -> clipboardToasts.ready;
       case Protocol.LOCK_OVERFLOW -> overflow.ready;
+      case Protocol.LOCK_CAPSULE_COLORS -> capsuleColors.ready;
       case Protocol.QS_CLOCK_SECONDS -> combinedQs.status == R.string.combined_selected;
       case "notification_cards" -> combinedQs.layout.cards.isReady() && combinedQs.status == R.string.combined_selected;
       case "ime" -> imeMenu != null;
@@ -434,6 +436,7 @@ final class PanelRuntime {
       case Protocol.CLIPBOARD -> R.string.clipboard_overlay;
       case Protocol.CLIPBOARD_TOAST -> R.string.clipboard_sync_toast;
       case Protocol.LOCK_OVERFLOW -> R.string.lock_overflow;
+      case Protocol.LOCK_CAPSULE_COLORS -> R.string.lock_capsule_colors;
       case Protocol.QS_CLOCK_SECONDS -> R.string.qs_clock_seconds;
       case "notification_cards" -> R.string.notification_cards;
       case "flashlight" -> R.string.flashlight;
@@ -512,7 +515,7 @@ final class PanelRuntime {
         + new Event(R.string.status_hooks, wifiHook, detailsHook, mediaHook, navigationHook, carrierHook,
             modesHook, channelsHook, flashlightHook, privacyHook, detailsHook && users.ready).format(res) + "\n"
         + channels.report() + "\n"
-        + clipboard.report() + "\n" + clipboardToasts.report() + "\n" + overflow.report() + "\n"
+        + clipboard.report() + "\n" + clipboardToasts.report() + "\n" + overflow.report() + capsuleColors.report() + "\n"
         + res.getString(R.string.combined_qs) + " · " + res.getString(combinedQs.status) + "\n"
         + "QS setting: " + combinedQs.settingSource + "\n"
         + (combinedQs.status == R.string.combined_selected ? combinedQs.expansion.report()

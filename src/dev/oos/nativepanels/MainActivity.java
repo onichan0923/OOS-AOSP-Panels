@@ -536,11 +536,14 @@ public final class MainActivity extends AppCompatActivity {
         });
     body.addView(actions);
     card.addView(body);
-    if (combined || screenshot) card.setShapeAppearanceModel(card.getShapeAppearanceModel().toBuilder()
+    boolean withOptions = combined || screenshot || Protocol.LOCK_OVERFLOW.equals(key);
+    if (withOptions) card.setShapeAppearanceModel(card.getShapeAppearanceModel().toBuilder()
         .setBottomLeftCornerSize(dp(4)).setBottomRightCornerSize(dp(4)).build());
-    margin(card, 0, combined || screenshot ? 2 : 12);
+    margin(card, 0, withOptions ? 2 : 12);
     page.addView(card);
     if (combined) addOptionRow(page, Protocol.QS_CLOCK_SECONDS, R.string.qs_clock_seconds, R.drawable.ic_clock);
+    if (Protocol.LOCK_OVERFLOW.equals(key))
+      addOptionRow(page, Protocol.LOCK_CAPSULE_COLORS, R.string.lock_capsule_colors, R.drawable.ic_notification_pill);
     if (screenshot) {
       addOptionRow(page, CombinedQsSettings.HIDE_MIND_SPACE, R.string.screenshot_hide_mind_space, R.drawable.ic_bookmark_add);
       addOptionRow(page, CombinedQsSettings.SHOW_DELETE, R.string.screenshot_show_delete, R.drawable.ic_screenshot_delete);
@@ -551,7 +554,7 @@ public final class MainActivity extends AppCompatActivity {
     MaterialCardView item = card(color(com.google.android.material.R.attr.colorSurfaceContainer), 28);
     boolean middle = CombinedQsSettings.HIDE_MIND_SPACE.equals(key);
     boolean screenshot = CombinedQsSettings.screenshotOption(key);
-    if (screenshot || Protocol.QS_CLOCK_SECONDS.equals(key)) {
+    if (screenshot || Protocol.QS_CLOCK_SECONDS.equals(key) || Protocol.LOCK_CAPSULE_COLORS.equals(key)) {
       var shape = item.getShapeAppearanceModel().toBuilder().setTopLeftCornerSize(dp(4)).setTopRightCornerSize(dp(4));
       if (middle) shape.setBottomLeftCornerSize(dp(4)).setBottomRightCornerSize(dp(4));
       item.setShapeAppearanceModel(shape.build());

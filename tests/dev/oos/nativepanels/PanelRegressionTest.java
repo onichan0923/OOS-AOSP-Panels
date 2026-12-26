@@ -63,6 +63,27 @@ public class PanelRegressionTest {
     assertFalse(CombinedQsExpansion.needsPlacement(Float.NaN, true, false, false));
   }
 
+  @Test public void staleHostAndFirstPullAfterRecordingRecomputeOnlySettledEnabledBounds() {
+    assertTrue(CombinedQsExpansion.refreshBounds(.99998f, true, true, true, false));
+    assertTrue(CombinedQsExpansion.refreshBounds(1, true, false, false, false));
+    assertTrue(CombinedQsExpansion.refreshBounds(1, true, false, true, true));
+    assertFalse(CombinedQsExpansion.refreshBounds(1, true, false, true, false));
+    assertFalse(CombinedQsExpansion.refreshBounds(1, false, true, false, true));
+    assertFalse(CombinedQsExpansion.refreshBounds(.9f, true, true, true, true));
+    assertFalse(CombinedQsExpansion.refreshBounds(Float.NaN, true, true, false, true));
+  }
+
+  @Test public void bottomCapsuleUsesShortcutPaletteAndLeavesTallCardsAndDozeAlone() {
+    assertEquals(android.R.color.system_neutral2_800, LockscreenCapsuleColors.background(true));
+    assertEquals(android.R.color.system_neutral1_100, LockscreenCapsuleColors.foreground(true));
+    assertEquals(android.R.color.system_neutral2_50, LockscreenCapsuleColors.background(false));
+    assertEquals(android.R.color.system_neutral1_800, LockscreenCapsuleColors.foreground(false));
+    assertTrue(LockscreenCapsuleColors.compact(650, 191, 3.5f, android.view.Display.STATE_ON));
+    assertFalse(LockscreenCapsuleColors.compact(650, 191, 3.5f, android.view.Display.STATE_DOZE));
+    assertFalse(LockscreenCapsuleColors.compact(650, 375, 3.5f, android.view.Display.STATE_ON));
+    assertFalse(LockscreenCapsuleColors.compact(0, 0, 3.5f, android.view.Display.STATE_ON));
+  }
+
   @Test public void fullyExpandedTilesFollowTheClosingShadeWithoutReexpanding() {
     assertEquals(1f, CombinedSettingsLaunch.closingExpansion(1, 1), 0);
     assertEquals(.48f, CombinedSettingsLaunch.closingExpansion(1, .48f), 0);

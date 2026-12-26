@@ -4,6 +4,17 @@ import static org.junit.Assert.*;
 import org.junit.Test;
 
 public class NativeRecordingTest {
+  @Test public void genericProjectionUsesCardOwnerAndConflictingHostsNeverMerge() {
+    String app = Protocol.TARGET;
+    assertEquals(app, RecordingUi.alertOwner(app, null));
+    assertEquals(app, RecordingUi.alertOwner(app, ""));
+    assertEquals(app, RecordingUi.alertOwner(null, app));
+    assertEquals(app, RecordingUi.alertOwner(app, app));
+    assertNull(RecordingUi.alertOwner(null, null));
+    assertNull(RecordingUi.alertOwner(app, "other"));
+    assertNull(RecordingUi.alertOwner("other", app));
+  }
+
   @Test public void onlyMergeTheSystemUiProjectionWithAControllableRecording() {
     String app = Protocol.TARGET;
     assertTrue(RecordingUi.sameRecording("ScreenRecord", app, "ShareToApp", app, true));

@@ -550,6 +550,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     lockedShade = restricted;
     open = value;
     if (layout != null && (!value || restricted)) {
+      layout.media.frames.reset();
       layout.touch.cancelGestures();
       layout.notificationScrim.endPull();
       layout.cards.clear();
@@ -758,6 +759,8 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
       boolean editing = layout.isEditing();
       boolean split = !lockedShade && !editing && splitLayout();
       boolean mirroring = preview.visible();
+      if (lockedShade || editing || split || mirroring) layout.media.frames.reset();
+      else layout.media.frames.sample(fraction, layout.media.currentScenes(), System.nanoTime());
       boolean showSplit = split && !mirroring && frame.isShown();
       // The mirror draws from the slider's live layout. Returning the header to
       // the grid during a drag would also restore the ROM's larger pane margins.

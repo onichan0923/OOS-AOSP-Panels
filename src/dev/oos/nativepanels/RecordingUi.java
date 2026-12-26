@@ -13,8 +13,6 @@ import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
-import java.util.ArrayList;
-import java.util.List;
 
 /** Presentation only. SystemUI owns the recording, clock, chip model and composable. */
 final class RecordingUi {
@@ -22,7 +20,8 @@ final class RecordingUi {
   private static final String LIVE = "com.oplus.systemui.statusbar.seeding.";
   private final PanelRuntime runtime;
   private WeakReference<View> bar = new WeakReference<>(null);
-  private Class<?> active, countdown;
+  private Class<?> active, countdown, recordingTimer;
+  private boolean recording;
   private Method content, seconds, icon, chip;
   private View host;
   private Object current;
@@ -30,6 +29,7 @@ final class RecordingUi {
   private volatile String status = "unavailable";
   private volatile int oldIcon, savedIcon, replaced;
   private volatile int carried, merged;
+  private volatile String alertState = "unavailable";
 
   RecordingUi(PanelRuntime runtime) { this.runtime = runtime; }
 
@@ -74,6 +74,13 @@ final class RecordingUi {
         && Protocol.TARGET.equals(recorder) && Protocol.TARGET.equals(sharing);
   }
 
+  // The generic projection chip has no managing package. The accompanying
+  // OOS card can still identify its owner. Never guess when the two disagree.
+  static String alertOwner(String card, String managing) {
+    if (card == null || card.isEmpty()) return managing;
+    return managing == null || managing.isEmpty() || card.equals(managing) ? card : null;
+  }
+
   void installAlerts() throws ReflectiveOperationException {
     Class<?> model = runtime.type(CHIPS + "model.OngoingActivityChipModel");
     Class<?> running = runtime.type(model.getName() + "$Active");
@@ -103,36 +110,56 @@ final class RecordingUi {
         + "ScreenRecordChipViewModel$special$$inlined$map$2$2")
         .getDeclaredMethod("emit", Object.class, runtime.type("kotlin.coroutines.Continuation")));
 
-    Class<?> alert = runtime.type(LIVE + "LiveAlertChipModel");
-    Class<?> record = runtime.type(alert.getName() + "$ScreenRecordChipModel");
-    Class<?> share = runtime.type(alert.getName() + "$ShareToAppChipModel");
-    Method value = alert.getMethod("getModel"), type = alert.getMethod("getChipType");
-    Method replace = share.getMethod("copy", type.getReturnType(), model);
     var inactive = runtime.type(model.getName() + "$Inactive").getConstructor(int.class);
     Method owner = card.getReturnType().getMethod("getPackageName");
     Method stop = card.getReturnType().getMethod("getStopIntent");
     Method callback = card.getReturnType().getMethod("getPositivePair");
     Method managing = running.getMethod("getManagingPackageName");
+    // Hook the Function4 called by Flow.combine directly. Its invokeSuspend
+    // helper can be inlined. Only change the OOS alert adapter's share input.
     Method combined = runtime.type(LIVE + "OplusLiveAlertViewModel$internalChips$1")
-        .getDeclaredMethod("invokeSuspend", Object.class);
+        .getDeclaredMethod("invoke", Object.class, Object.class, Object.class, Object.class);
     runtime.module.hook(combined).setId("native-panels:record-live-alert")
         .setExceptionMode(ExceptionMode.PROTECTIVE).intercept(c -> {
-          Object result = c.proceed();
-          if (!(result instanceof List<?> items) || items.size() < 2
-              || !record.isInstance(items.get(0)) || !share.isInstance(items.get(1))) return result;
-          Object recording = value.invoke(items.get(0)), sharing = value.invoke(items.get(1));
-          if (!running.isInstance(recording) || !running.isInstance(sharing)
-              || !timer.isInstance(body.invoke(recording))) return result;
-          Object controls = card.invoke(recording);
-          if (controls == null || !sameRecording((String)key.invoke(recording), (String)owner.invoke(controls),
-              (String)key.invoke(sharing), (String)managing.invoke(sharing),
-              stop.invoke(controls) != null && callback.invoke(controls) != null)) return result;
-          // OOS requires an Inactive entry to withdraw a previously sent Live Alert.
-          // Leave the projection state, system privacy indicators and cast entry alone.
-          var output = new ArrayList<Object>(items);
-          output.set(1, replace.invoke(items.get(1), type.invoke(items.get(1)), inactive.newInstance(1)));
+          Object recording = c.getArg(0), sharing = c.getArg(1);
+          if (!running.isInstance(recording) || !timer.isInstance(body.invoke(recording))
+              || !running.isInstance(sharing)) return c.proceed();
+          alertState = "pair";
+          Object controls = card.invoke(recording), projection = card.invoke(sharing);
+          boolean canStop = controls != null && stop.invoke(controls) != null && callback.invoke(controls) != null;
+          String recorder = alertOwner(controls == null ? null : (String)owner.invoke(controls),
+              (String)managing.invoke(recording));
+          String host = alertOwner(projection == null ? null : (String)owner.invoke(projection),
+              (String)managing.invoke(sharing));
+          if (!sameRecording((String)key.invoke(recording), recorder, (String)key.invoke(sharing), host, canStop)) {
+            alertState = !canStop ? "no-stop" : !Protocol.TARGET.equals(recorder) ? "recorder-owner"
+                : !Protocol.TARGET.equals(host) ? "share-owner" : "keys";
+            return c.proceed();
+          }
+          // Inactive withdraws an earlier Live Alert without changing the
+          // underlying projection, privacy indicators or cast state.
+          Object[] args = c.getArgs().toArray();
+          args[1] = inactive.newInstance(1);
+          Object result = c.proceed(args);
           merged++;
-          return output;
+          alertState = "merged";
+          return result;
+        });
+    alertState = "waiting";
+    Class<?> alert = runtime.type(LIVE + "LiveAlertChipModel");
+    Class<?> record = runtime.type(alert.getName() + "$ScreenRecordChipModel");
+    Method value = alert.getMethod("getModel");
+    Method notification = alert.getDeclaredMethod("toNotification", Icon.class, Context.class, android.os.UserHandle.class);
+    runtime.module.hook(notification).setId("native-panels:record-live-icon")
+        .setExceptionMode(ExceptionMode.PROTECTIVE).intercept(c -> {
+          if (savedIcon == 0 || !record.isInstance(c.getThisObject())) return c.proceed();
+          Object item = value.invoke(c.getThisObject());
+          if (!running.isInstance(item) || !timer.isInstance(body.invoke(item))) return c.proceed();
+          Object controls = card.invoke(item);
+          if (controls == null || !Protocol.TARGET.equals(owner.invoke(controls))) return c.proceed();
+          Object[] args = c.getArgs().toArray();
+          args[0] = Icon.createWithResource(Protocol.TARGET, savedIcon);
+          return c.proceed(args);
         });
   }
 
@@ -140,6 +167,7 @@ final class RecordingUi {
     Class<?> model = runtime.type(CHIPS + "model.OngoingActivityChipModel");
     active = runtime.type(model.getName() + "$Active");
     countdown = runtime.type(model.getName() + "$Content$Countdown");
+    recordingTimer = runtime.type(model.getName() + "$Content$Timer");
     content = active.getMethod("getContent");
     icon = active.getMethod("getIcon");
     seconds = countdown.getMethod("getSecondsUntilStarted");
@@ -165,6 +193,9 @@ final class RecordingUi {
   private void update(Object value) {
     try {
       Object body = active.isInstance(value) ? content.invoke(value) : null;
+      boolean wasRecording = recording;
+      recording = recordingTimer.isInstance(body);
+      if (wasRecording && !active.isInstance(value)) runtime.combinedQs.expansion.recordingEnded();
       // Countdown is the only iconless, noninteractive recording chip. All
       // other states stay on the OEM path, including cancel and recording.
       if (!countdown.isInstance(body) || (Long)seconds.invoke(body) <= 0 || icon.invoke(value) != null
@@ -219,5 +250,5 @@ final class RecordingUi {
   }
 
   String report() { return "Recording: countdown=" + status + " savedIcons=" + replaced
-      + " restoredControls=" + carried + " mergedAlerts=" + merged; }
+      + " restoredControls=" + carried + " mergedAlerts=" + merged + " pair=" + alertState; }
 }

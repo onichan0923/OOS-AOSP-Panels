@@ -138,11 +138,13 @@ public class ScreenTest {
       host.runtime.clipboard.ready = true;
       host.runtime.clipboardToasts.ready = true;
       host.runtime.overflow.ready = true;
+      host.runtime.capsuleColors.ready = true;
       try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup()) {
         ShadowLooper.idleMainLooper();
         View root = controller.get().getWindow().getDecorView();
         assertFalse(((MaterialSwitch) root.findViewWithTag("combined_qs")).isChecked());
-        for (String key : new String[]{Protocol.CLIPBOARD_TOAST, Protocol.CLIPBOARD, Protocol.LOCK_OVERFLOW}) {
+        for (String key : new String[]{Protocol.CLIPBOARD_TOAST, Protocol.CLIPBOARD,
+            Protocol.LOCK_CAPSULE_COLORS, Protocol.LOCK_OVERFLOW}) {
           MaterialSwitch toggle = root.findViewWithTag(key);
           assertTrue(toggle.isEnabled());
           assertFalse(toggle.isChecked());
@@ -151,6 +153,7 @@ public class ScreenTest {
           assertTrue(toggle.isChecked());
           assertTrue(host.preferences.getBoolean(key, false));
           if (key.equals(Protocol.CLIPBOARD_TOAST)) assertFalse(host.preferences.getBoolean(Protocol.CLIPBOARD, false));
+          if (key.equals(Protocol.LOCK_CAPSULE_COLORS)) assertFalse(host.preferences.getBoolean(Protocol.LOCK_OVERFLOW, false));
         }
         assertFalse(host.preferences.getBoolean("notification_cards", false));
       }

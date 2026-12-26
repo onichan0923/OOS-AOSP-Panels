@@ -32,6 +32,10 @@ final class CombinedMedia {
   private Method getState, setState, getEntries, getValue, getId, getToken, isPlaying,
       hasActive, hasAny, isSwipedAway, add, remove, addListener, removeListener;
   private boolean installed, rendered;
+  private boolean movablePlayer;
+  private Scenes currentScenes = Scenes.LEGACY;
+  final QsExpansionFrames frames = new QsExpansionFrames();
+  Scenes currentScenes() { return currentScenes; }
   private record Feed(Object repository, Object interactor) {}
 
   // Stored inside the scene's replace group. Never share callbacks between the
@@ -110,6 +114,7 @@ final class CombinedMedia {
     Class<?> keys = runtime.type(MEDIA + "remedia.ui.compose.Media$Elements");
     Object carousel = keys.getMethod("getMediaCarousel").invoke(keys.getField("INSTANCE").get(null));
     Method element = scene.getMethod("Element", key, modifier, three, composer, int.class);
+    MovableMedia movable = MovableMedia.resolve(runtime, modifier, three, composer, base);
     Object compactLocation = location.getField("SHADE").get(null);
     Method remember = runtime.type("androidx.compose.runtime.internal.ComposableLambdaKt")
         .getMethod("rememberComposableLambda", int.class, boolean.class, Object.class, composer, int.class);
@@ -122,19 +127,24 @@ final class CombinedMedia {
     // receives all the dependencies for the Android 17 Compose player.
     runtime.module.hook(slot).setId("native-panels:systemui-media").intercept(c -> {
       Object composition = c.getArg(10);
-      if (layout.compositionOwner(composition) == null) return c.proceed();
+      ShadeDecor owner = layout.compositionOwner(composition);
+      if (owner == null) return c.proceed();
       Scenes scenes = scenes();
+      currentScenes = scenes;
       if (scenes == Scenes.LEGACY) return c.proceed();
       Object where = c.getArg(8);
       boolean compact = where == compactLocation;
+      boolean move = scenes == Scenes.SHARED && movable != null && !owner.splitLayout()
+          && movable.supports(c.getArg(0), compact, model);
       // These groups keep a disappearing slot from retaining its old scene element.
-      begin.invoke(composition, 0x14c1d74 + scenes.ordinal());
+      begin.invoke(composition, move ? 0x14c1d79 : 0x14c1d74 + scenes.ordinal());
       try {
         if (!scenes.visible(compact)) return null;
         Object placement = c.getArg(2) == null ? base : c.getArg(2);
         Object vmFactory = c.getArg(3), presentation = c.getArg(4), dismiss = c.getArg(5), uiBehavior = c.getArg(6);
         Object visible = c.getArg(7), expansion = c.getArg(9);
         rendered = true;
+        movablePlayer = move;
         if (scenes == Scenes.EXPANDED_ONLY) {
           // QuickSettingsContent already owns the grid's native fade and anchored translation.
           // An independent shared element with no visible QQS counterpart can switch in at the endpoint.
@@ -144,13 +154,14 @@ final class CombinedMedia {
         }
         // A fresh proxy on every recomposition invalidates rememberComposableLambda
         // and forces both players to compose again during the shared transition.
+        Object preferred = endpoint.modifier(compact, presentation, base);
         Object previous = cached.invoke(composition);
         Slot slotState;
         if (previous instanceof Slot prior && prior.matches(vmFactory, presentation, uiBehavior,
             dismiss, visible, where, expansion)) {
           slotState = prior;
         } else {
-          Object player = endpoint.modifier(compact, presentation, base);
+          Object player = move ? base : preferred;
           Object block = Proxy.newProxyInstance(runtime.loader, new Class<?>[]{three}, (proxy, m, args) ->
               switch (m.getName()) {
                 case "invoke" -> {
@@ -163,12 +174,13 @@ final class CombinedMedia {
                 case "toString" -> "SystemUI media carousel";
                 default -> throw new UnsupportedOperationException(m.getName());
               });
-          slotState = new Slot(vmFactory, presentation, uiBehavior, dismiss, visible, where, expansion, block);
+          slotState = new Slot(vmFactory, presentation, uiBehavior, dismiss, visible, where, expansion,
+              move ? movable.wrap(runtime.loader, three, block, unit) : block);
           save.invoke(composition, slotState);
         }
-        // Leave the outer shared element free to interpolate between its endpoints.
         Object content = remember.invoke(null, 0x14c1d76, true, slotState.content, composition, 0x36);
-        element.invoke(c.getArg(0), carousel, placement, content, composition, 0);
+        if (move) movable.place(c.getArg(0), placement, content, composition);
+        else element.invoke(c.getArg(0), carousel, placement, content, composition, 0);
         return null;
       } finally { end.invoke(composition); }
     });
@@ -177,6 +189,7 @@ final class CombinedMedia {
       runtime.module.hook(vm.getDeclaredMethod(name)).setId("native-panels:" + name).intercept(c -> {
         if (c.getThisObject() != model) return c.proceed();
         Scenes scenes = scenes();
+        currentScenes = scenes;
         if (scenes == Scenes.LEGACY) return c.proceed();
         return scenes.visible(quick);
       });
@@ -380,7 +393,13 @@ final class CombinedMedia {
     return Scenes.fromCards(any, active, dismissed);
   }
 
-  void bind(Object owner) { stop(); model = owner; rendered = false; }
+  void bind(Object owner) {
+    stop();
+    model = owner;
+    rendered = movablePlayer = false;
+    currentScenes = Scenes.LEGACY;
+    frames.reset();
+  }
 
   void start(Context context) {
     if (!installed || model == null || runtime.locked()) return;
@@ -490,7 +509,8 @@ final class CombinedMedia {
     }
     return "QS media: listening=" + listening + " bridged=" + entries.size()
         + " nativeRendered=" + rendered + " scenes=" + state
+        + " movable=" + (movablePlayer && currentScenes == Scenes.SHARED)
         + " transport=" + transportReady + " restoredActions=" + restoredActions
-        + " reusedActions=" + transport.hits();
+        + " reusedActions=" + transport.hits() + "\n" + frames.report();
   }
 }

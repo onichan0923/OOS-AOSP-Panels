@@ -5,6 +5,32 @@ import static org.junit.Assert.*;
 import org.junit.Test;
 
 public class MediaScenesTest {
+  @Test public void movementTimingKeepsSeparateCompletedPullsAndIgnoresMidDragChanges() {
+    var frames = new QsExpansionFrames();
+    for (var scene : new CombinedMedia.Scenes[]{SHARED, EMPTY}) {
+      frames.sample(0, scene, 1);
+      frames.sample(.1f, scene, 1_000_000_000L);
+      frames.sample(.1f, scene, 1_002_000_000L);
+      frames.sample(.6f, scene, 1_010_000_000L);
+      frames.sample(1f, scene, scene == SHARED ? 1_050_000_000L : 1_020_000_000L);
+    }
+    String result = frames.report();
+    assertTrue(result.contains("withMedia=2/25.0/40.0 noMedia=2/10.0/10.0"));
+    for (var scene : new CombinedMedia.Scenes[]{SHARED, EMPTY}) {
+      frames.sample(0, scene, 0);
+      frames.sample(.1f, scene, 10);
+      frames.sample(.4f, scene, 25);
+      frames.sample(.8f, scene, 600_000_000L);
+      frames.sample(1f, scene, 610_000_000L);
+      frames.sample(0, scene, 0);
+      frames.sample(.1f, scene, 10);
+      frames.sample(.6f, scene, 20);
+      frames.sample(.7f, EXPANDED_ONLY, 40);
+      frames.sample(1f, scene, 60);
+      assertEquals(result, frames.report());
+    }
+  }
+
   @Test public void onlyTheCompressedEndpointInTheCompactSceneGetsAPreferredHeight() {
     Object compressed = new Object(), preferred = new Object(), base = new Object();
     var endpoint = new CombinedMedia.CompactEndpoint(compressed, preferred);
