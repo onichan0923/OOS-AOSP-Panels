@@ -3,6 +3,8 @@ package dev.oos.nativepanels;
 import static org.junit.Assert.*;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
+import android.graphics.Typeface;
 import android.graphics.drawable.AdaptiveIconDrawable;
 import android.os.BatteryManager;
 import android.view.MotionEvent;
@@ -288,6 +290,56 @@ public class ShadeDecorTest {
     decor.positionHeader(Float.NaN, 0f);
     assertEquals(android.view.View.INVISIBLE, big.getVisibility());
     assertEquals(1f, small.getAlpha(), .001f);
+    decor.dispose();
+  }
+
+  @Test public void headerUsesTheEmphasizedClockAndMediumDateWithoutRestylingBattery() {
+    Context context = RuntimeEnvironment.getApplication();
+    ShadeDecor decor = new ShadeDecor(new FrameLayout(context), null, null);
+    decor.install();
+    FrameLayout host = decor.createHeaderHost(context);
+    LinearLayout row = (LinearLayout) host.getChildAt(0);
+    TextClock clock = (TextClock) row.getChildAt(0);
+    TextClock date = (TextClock) row.getChildAt(1);
+    TextView battery = (TextView) row.getChildAt(2);
+    TextClock big = (TextClock) host.getChildAt(1);
+    Typeface family = Typeface.create("variable-body-medium-emphasized", Typeface.NORMAL);
+    if (Typeface.DEFAULT.equals(family)) assertEquals(500, clock.getTypeface().getWeight());
+    else assertEquals(family, clock.getTypeface());
+    assertEquals(clock.getTypeface(), big.getTypeface());
+    assertEquals(500, date.getTypeface().getWeight());
+    assertEquals(0f, date.getLetterSpacing(), .001f);
+    assertEquals(new TextView(context).getTypeface(), battery.getTypeface());
+    decor.dispose();
+  }
+
+  @Test public void largerSystemFontsKeepTheClockScaleAndSeparateDateRow() {
+    Context app = RuntimeEnvironment.getApplication();
+    Configuration config = new Configuration(app.getResources().getConfiguration());
+    config.fontScale = 1.5f;
+    config.densityDpi = 560;
+    Context context = app.createConfigurationContext(config);
+    ShadeDecor decor = new ShadeDecor(new FrameLayout(context), null, null);
+    decor.install();
+    FrameLayout host = decor.createHeaderHost(context);
+    LinearLayout row = (LinearLayout) host.getChildAt(0);
+    TextClock clock = (TextClock) row.getChildAt(0);
+    TextClock date = (TextClock) row.getChildAt(1);
+    TextClock big = (TextClock) host.getChildAt(1);
+    row.dispatchConfigurationChanged(config);
+    decor.expansion(1f);
+    decor.positionHeader(Float.NaN, 0f);
+    host.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(decor.expandedHeight(), View.MeasureSpec.EXACTLY));
+    host.layout(0, 0, 1440, decor.expandedHeight());
+    // View resolves the requested text direction during measurement.
+    assertEquals(View.TEXT_DIRECTION_LOCALE, clock.getTextDirection());
+    assertEquals(clock.getTextDirection(), big.getTextDirection());
+    assertEquals(2.57f, big.getTextSize() / clock.getTextSize(), .001f);
+    assertEquals(500, date.getTypeface().getWeight());
+    assertTrue(big.getHeight() >= big.getLineHeight());
+    assertTrue(date.getHeight() >= date.getLineHeight());
+    assertTrue(big.getY() + big.getHeight() <= row.getY() + date.getY());
     decor.dispose();
   }
 

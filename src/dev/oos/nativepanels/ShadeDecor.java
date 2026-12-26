@@ -9,6 +9,7 @@ import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.database.ContentObserver;
 import android.graphics.Insets;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.BatteryManager;
@@ -18,6 +19,7 @@ import android.os.UserManager;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewTreeObserver;
@@ -140,6 +142,8 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     header = new LinearLayout(context) {
       @Override protected void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
+        applyHeaderTypography();
+        refreshInsets = true;
         checkOrientation();
         if (statusIcons != null) statusIcons.updateSpacing();
       }
@@ -153,20 +157,20 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     expandedClock.setVisibility(View.INVISIBLE);
     int scaleId = id("qqs_expand_clock_scale", "dimen");
     if (scaleId != 0) {
-      android.util.TypedValue scale = new android.util.TypedValue();
+      TypedValue scale = new TypedValue();
       context.getResources().getValue(scaleId, scale, true);
-      if (scale.type == android.util.TypedValue.TYPE_FLOAT && scale.getFloat() >= 1f) clockScale = scale.getFloat();
+      if (scale.type == TypedValue.TYPE_FLOAT && scale.getFloat() >= 1f) clockScale = scale.getFloat();
     }
-    expandedClock.setTextSize(14f * clockScale);
     date = new TextClock(context);
     battery = new TextView(context);
+    battery.setTextSize(14);
     for (TextView text : new TextView[]{clock, date, battery}) {
       text.setSingleLine(true);
-      text.setTextSize(14);
       text.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
       text.setGravity(Gravity.CENTER_VERTICAL);
       text.setIncludeFontPadding(false);
     }
+    applyHeaderTypography();
     date.setEllipsize(TextUtils.TruncateAt.END);
     header.addView(clock, new LinearLayout.LayoutParams(-2, -1));
     LinearLayout.LayoutParams fill = new LinearLayout.LayoutParams(0, -2, 1f);
@@ -176,6 +180,26 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     header.addView(battery);
     statusIcons = runtime == null ? null : new CombinedStatusIcons(runtime, header, battery);
     header.setVisibility(View.INVISIBLE);
+  }
+
+  private void applyHeaderTypography() {
+    // Android 17's QS header theme and VariableDayDate share this family. Only
+    // bodyMediumEmphasized (the date) explicitly requests weight 500.
+    Typeface family = Typeface.create("variable-body-medium-emphasized", Typeface.NORMAL);
+    Typeface medium = Typeface.create(family, 500, false);
+    // Android silently returns DEFAULT when the ROM lacks the named family.
+    Typeface time = Typeface.DEFAULT.equals(family) ? medium : family;
+    clock.setTypeface(time);
+    expandedClock.setTypeface(time);
+    date.setTypeface(medium);
+    date.setLetterSpacing(0f);
+    date.setTextSize(14f);
+    int size = id("status_bar_clock_size", "dimen");
+    if (size == 0) clock.setTextSize(14f);
+    else clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, context.getResources().getDimension(size));
+    // ShadeHeader scales the rendered clock. Converting a larger sp value separately
+    // would shrink the ratio when Android's nonlinear font scaling is active.
+    expandedClock.setTextSize(TypedValue.COMPLEX_UNIT_PX, clock.getTextSize() * clockScale);
   }
 
   ImageButton createBrightnessButton(Context host) {
@@ -449,11 +473,13 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
   }
 
   private static TextClock headerClock(Context context) {
-    return new TextClock(context) {
+    TextClock clock = new TextClock(context) {
       @Override public CharSequence getAccessibilityClassName() {
         return isClickable() ? android.widget.Button.class.getName() : super.getAccessibilityClassName();
       }
     };
+    clock.setTextDirection(View.TEXT_DIRECTION_LOCALE);
+    return clock;
   }
 
   private void bindClockAction() {
