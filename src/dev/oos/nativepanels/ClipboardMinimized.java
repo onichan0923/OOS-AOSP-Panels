@@ -104,7 +104,7 @@ final class ClipboardMinimized {
 
     private static Drawable content(ShelfPalette p) {
       LayerDrawable row = new LayerDrawable(new Drawable[]{p.round(p.accent, 24),
-          new ShelfIcon(ShelfIcon.Action.CLIPBOARD, p.foreground), new ShelfIcon(ShelfIcon.Action.CHEVRON, p.foreground)});
+          ShelfIcon.CLIPBOARD.load(p), ShelfIcon.CHEVRON.load(p)});
       for (int i = 1; i <= 2; i++) {
         row.setLayerSize(i, p.dp(24), p.dp(24));
         row.setLayerGravity(i, Gravity.CENTER_VERTICAL | Gravity.START);

@@ -157,6 +157,36 @@ public class ScreenTest {
     }
   }
 
+  @Test public void screenshotListOptionsSurviveRecreationWithoutSystemUi() throws Exception {
+    try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      ShadowLooper.idleMainLooper();
+      View root = controller.get().getWindow().getDecorView();
+      MaterialSwitch hide = root.findViewWithTag(CombinedQsSettings.HIDE_MIND_SPACE);
+      MaterialSwitch trash = root.findViewWithTag(CombinedQsSettings.SHOW_DELETE);
+      assertFalse(hide.isEnabled());
+      assertFalse(trash.isEnabled());
+      assertFalse(hide.isChecked());
+      assertFalse(trash.isChecked());
+      root.findViewWithTag(CombinedQsSettings.SCREENSHOT).performClick();
+      assertTrue(hide.isEnabled());
+      assertTrue(trash.isEnabled());
+      hide.performClick();
+      assertFalse(trash.isChecked());
+      controller.recreate();
+      ShadowLooper.idleMainLooper();
+      root = controller.get().getWindow().getDecorView();
+      hide = root.findViewWithTag(CombinedQsSettings.HIDE_MIND_SPACE);
+      trash = root.findViewWithTag(CombinedQsSettings.SHOW_DELETE);
+      assertTrue(hide.isChecked());
+      assertFalse(trash.isChecked());
+      trash.performClick();
+      assertTrue(CombinedQsSettings.enabled(controller.get(), CombinedQsSettings.SHOW_DELETE));
+      assertTrue(CombinedQsSettings.enabled(controller.get(), CombinedQsSettings.HIDE_MIND_SPACE));
+      trash.requestRectangleOnScreen(new android.graphics.Rect(0, 0, trash.getWidth(), trash.getHeight()), true);
+      capture(root, "screenshot-settings.png");
+    }
+  }
+
   @Test public void inactiveCardHookKeepsAnOffSwitchDisabled() throws Exception {
     try (TestSystemUiReceiver host = new TestSystemUiReceiver();
         ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup()) {
@@ -414,7 +444,8 @@ public class ScreenTest {
   private void assertHomeSwitches(View decor) {
     String[] settings = {"combined_qs", CombinedQsSettings.HOME_BATTERY,
         CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.BLUETOOTH_DETAILS,
-        CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.SCREENSHOT};
+        CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.SCREENSHOT,
+        CombinedQsSettings.HIDE_MIND_SPACE, CombinedQsSettings.SHOW_DELETE};
     for (String key : Protocol.KEYS) assertTrue(key, decor.findViewWithTag(key) instanceof MaterialSwitch);
     for (String key : settings) assertTrue(key, decor.findViewWithTag(key) instanceof MaterialSwitch);
     assertEquals(Protocol.KEYS.length + settings.length, countSwitches(decor));

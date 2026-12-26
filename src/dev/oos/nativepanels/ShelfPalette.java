@@ -7,6 +7,12 @@ import android.graphics.drawable.GradientDrawable;
 /** Android 17 dynamic colors shared by the screenshot and clipboard shelves. */
 class ShelfPalette {
   final Context context;
+  private android.content.res.Resources resources;
+
+  android.content.res.Resources resources() {
+    if (resources == null) resources = ShelfIcon.resources(context);
+    return resources;
+  }
   final int surface, accent, foreground;
 
   ShelfPalette(Context context) {

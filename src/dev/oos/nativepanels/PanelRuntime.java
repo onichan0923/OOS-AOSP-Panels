@@ -141,6 +141,8 @@ final class PanelRuntime {
   }
 
   RuntimeReply handleCommand(Intent intent) {
+    if (Protocol.RECORD_TILE.equals(intent.getStringExtra("command")))
+      return new RuntimeReply(NativeRecording.command(this, intent.getBooleanExtra("click", false)), "", Bundle.EMPTY, null);
     int code = 1;
     refreshCommandResources(app, intent.getStringExtra("locales"));
     String command = intent.getStringExtra("command");

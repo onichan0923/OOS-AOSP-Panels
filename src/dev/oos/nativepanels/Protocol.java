@@ -7,6 +7,7 @@ final class Protocol {
   static final String ACTION = "dev.oos.nativepanels.COMMAND." + BuildConfig.SYSTEM_UI_REVISION;
   static final String PERMISSION = "dev.oos.nativepanels.permission.CONTROL";
   static final String TARGET = "com.android.systemui";
+  static final String RECORD_TILE = "native_recording_tile";
   static final String QS_CLOCK_SECONDS = "qs_clock_seconds";
   static final String CLIPBOARD = "clipboard_overlay";
   static final String CLIPBOARD_TOAST = "clipboard_sync_toast";

@@ -206,4 +206,10 @@
     <string name="restart_screenshot">スクリーンショットを再起動</string>
     <string name="screenshot_restarted">次の撮影から変更が反映されます。</string>
     <string name="screenshot_restart_failed">再起動できませんでした。root 権限を確認してください。</string>
+    <string name="native_recording">標準の画面録画</string>
+    <string name="native_recording_unavailable">標準の画面録画を利用できません</string>
+    <string name="screenshot_trash_failed">スクリーンショットをゴミ箱に移動できませんでした</string>
+    <string name="screenshot_trash">スクリーンショットをゴミ箱に移動</string>
+    <string name="screenshot_hide_mind_space">Mind Space を非表示</string>
+    <string name="screenshot_show_delete">削除ボタンを表示</string>
 </resources>

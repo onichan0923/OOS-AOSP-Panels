@@ -28,6 +28,7 @@ final class ClipboardPreviewStyle {
   private String last = "idle";
 
   void install(PanelRuntime runtime) throws ReflectiveOperationException {
+    ShelfIcon.module = runtime.module.getModuleApplicationInfo();
     Class<?> overlay = runtime.type("com.android.systemui.clipboardoverlay.ClipboardOverlayView");
     Constraints constraints = new Constraints(runtime.type("androidx.constraintlayout.widget.ConstraintLayout$LayoutParams"));
     runtime.module.hook(overlay.getDeclaredMethod("onFinishInflate"))
@@ -214,8 +215,8 @@ final class ClipboardPreviewStyle {
     v.actions.setGravity(Gravity.CENTER_VERTICAL);
     v.actions.setPadding(0, 0, 0, 0);
     v.actions.setBackground(null);
-    palette.chip(v.share, new ShelfIcon(ShelfIcon.Action.SHARE, palette.foreground));
-    palette.chip(v.remote, new ShelfIcon(ShelfIcon.Action.DEVICES, palette.foreground));
+    palette.chip(v.share, ShelfIcon.SHARE.load(palette));
+    palette.chip(v.remote, ShelfIcon.DEVICES.load(palette));
     // SystemUI can add smart actions after the initial inflation.
     v.actions.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> {
       for (int i = 0; i < v.actions.getChildCount(); i++) {

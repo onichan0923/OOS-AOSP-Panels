@@ -1,0 +1,12 @@
+Apache License 2.0 (see LICENSE in this directory)
+
+The Android Open Source Project, platform/frameworks/base
+  packages/SystemUI/res/drawable/ic_screenshot_{share,delete,scroll}.xml
+  packages/SystemUI/res/drawable/ic_baseline_devices_24.xml
+  packages/SystemUI/res/drawable/ic_content_paste.xml
+  packages/SystemUI/res/drawable/ic_screenrecord.xml
+  core/res/res/drawable/ic_chevron_end.xml
+
+Google Material Design Icons (https://github.com/google/material-design-icons)
+  src/action/{bookmark_add,bug_report,account_balance_wallet}/materialicons/24px.svg
+  Paths converted to Android vector drawable format.

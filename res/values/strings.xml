@@ -206,4 +206,10 @@
     <string name="restart_screenshot">Restart Screenshot</string>
     <string name="screenshot_restarted">The change will take effect with the next screenshot.</string>
     <string name="screenshot_restart_failed">Could not restart Screenshot. Check root access and try again.</string>
+    <string name="native_recording">Native screen recording</string>
+    <string name="native_recording_unavailable">Native screen recording is unavailable</string>
+    <string name="screenshot_trash_failed">Could not move this screenshot to trash</string>
+    <string name="screenshot_trash">Move screenshot to trash</string>
+    <string name="screenshot_hide_mind_space">Hide Mind Space</string>
+    <string name="screenshot_show_delete">Show delete button</string>
 </resources>

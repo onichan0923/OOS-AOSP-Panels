@@ -4,6 +4,9 @@ import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.content.Context;
+import android.animation.ObjectAnimator;
+import android.animation.PropertyValuesHolder;
+import android.net.Uri;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.graphics.drawable.ColorDrawable;
@@ -123,16 +126,27 @@ public class ScreenshotPreviewTest {
       bitmap.eraseColor(0);
       button.draw(new Canvas(bitmap));
       assertEquals(shelf.colors.accent, bitmap.getPixel(8, 24));
-      int pixels = 0;
+      int pixels = 0, solid = 0;
       for (int y = 12; y < 36; y++) for (int x = 12; x < 36; x++)
-        if (bitmap.getPixel(x, y) == shelf.colors.foreground) pixels++;
-      assertTrue(button.getText().toString(), pixels > 20);
+        if (bitmap.getPixel(x, y) != shelf.colors.accent) {
+          pixels++;
+          if (bitmap.getPixel(x, y) == shelf.colors.foreground) solid++;
+        }
+      // The AOSP scroll vector is two thin chevrons with a clear centre.
+      assertTrue(button.getText() + " " + pixels + "/" + solid, pixels > 24 && solid > 0);
     }
     // The host changes availability without measuring again.
+    bitmap.eraseColor(0);
+    longer.draw(new Canvas(bitmap));
+    assertEquals(shelf.colors.accent, bitmap.getPixel(24, 24));
+    int index = -1;
+    for (int i = 12 * 48; i < 36 * 48; i++)
+      if (bitmap.getPixel(i % 48, i / 48) == shelf.colors.foreground) { index = i; break; }
+    assertTrue(index >= 0);
     longer.setTextColor(0x4dffffff);
     longer.draw(new Canvas(bitmap));
-    assertNotEquals(shelf.colors.accent, bitmap.getPixel(24, 24));
-    assertNotEquals(shelf.colors.foreground, bitmap.getPixel(24, 24));
+    assertNotEquals(shelf.colors.accent, bitmap.getPixel(index % 48, index / 48));
+    assertNotEquals(shelf.colors.foreground, bitmap.getPixel(index % 48, index / 48));
     bitmap.recycle();
   }
 
@@ -184,6 +198,64 @@ public class ScreenshotPreviewTest {
     assertEquals(200, actions.getMinimumHeight());
   }
 
+  public static class Layer { public Request n; }
+  public static class Request { public Bitmap d; public Capture g; }
+  public static class Capture { public Bitmap a; public android.graphics.Rect b; public Uri o; }
+
+  @Test public void screenshotOptionsAreIndependentAndNeverDuplicateOrReserveEmptySpace() {
+    var binding = ScreenshotTrash.Binding.resolve(Layer.class);
+    assertNotNull(binding);
+    assertNull(ScreenshotTrash.Binding.resolve(View.class));
+    var shelf = ScreenshotPreview.apply(panel, image, actions, buttons, 411, binding, true);
+    measure(411);
+    assertNotNull(shelf.trash);
+    assertEquals(View.VISIBLE, shelf.trash.getVisibility());
+    assertEquals(View.VISIBLE, collect.getVisibility());
+    assertTrue(panel.getRight() <= 395);
+    assertEquals(48, shelf.trash.getWidth());
+    assertEquals(share.getRight() + 8, shelf.trash.getLeft());
+    ScreenshotPreview.apply(panel, image, actions, buttons, 411, binding, false);
+    measure(411);
+    assertEquals(5, actions.getChildCount());
+    assertEquals(View.GONE, collect.getVisibility());
+    assertEquals(0, longer.getLeft());
+    assertEquals(View.VISIBLE, shelf.trash.getVisibility());
+    ScreenshotPreview.apply(panel, image, actions, buttons, 411, null, false);
+    measure(411);
+    assertEquals(View.GONE, shelf.trash.getVisibility());
+    assertEquals(share.getRight(), actions.getWidth());
+  }
+
+  @Test public void trashAcceptsOnlySpecificExternalImages() {
+    assertTrue(ScreenshotTrash.imageItem(Uri.parse("content://media/external/images/media/12")));
+    assertTrue(ScreenshotTrash.imageItem(Uri.parse("content://media/external_primary/images/media/3")));
+    assertFalse(ScreenshotTrash.imageItem(null));
+    for (String bad : new String[]{"content://media/external/images/media", "content://media/internal/images/media/2",
+        "content://media/external/images/media/0", "content://media/external/images/media/3?x=y",
+        "content://media/external/video/media/1", "file:///Pictures/1", "content://other/external/images/media/1"})
+      assertFalse(bad, ScreenshotTrash.imageItem(Uri.parse(bad)));
+  }
+
+  @Test public void dismissalMovesTheWholeShelfOffscreenAndFadesItWithTheThumbnail() {
+    ScreenshotPreview.apply(panel, image, actions, buttons, 411);
+    measure(411);
+    var host = Robolectric.buildActivity(android.app.Activity.class).setup();
+    host.get().setContentView(window);
+    measure(411);
+    var exit = ObjectAnimator.ofPropertyValuesHolder(panel,
+        PropertyValuesHolder.ofFloat(View.TRANSLATION_X, 0, -image.getWidth()));
+    exit.setDuration(200);
+    exit.start();
+    ScreenshotMotion.fitExit(panel, exit, true);
+    exit.setCurrentPlayTime(100);
+    assertEquals(.5f, panel.getAlpha(), .01f);
+    assertEquals(-panel.getRight() / 2f, panel.getTranslationX(), 1f);
+    exit.end();
+    assertEquals(0f, panel.getAlpha(), .01f);
+    assertTrue(panel.getRight() + panel.getTranslationX() <= 0);
+    host.pause().stop().destroy();
+  }
+
   @Test public void optionalSystemProcessCanReadOnlyItsOwnSwitch() {
     var provider = Robolectric.setupContentProvider(ScreenshotSettingsProvider.class);
     String key = CombinedQsSettings.SCREENSHOT;
@@ -198,7 +270,13 @@ public class ScreenshotPreviewTest {
     shadowOf(app.getPackageManager()).installPackage(info);
     try {
       ShadowBinder.setCallingUid(info.applicationInfo.uid);
-      assertTrue(app.getContentResolver().call(CombinedQsSettings.SCREENSHOT_URI, key, null, null).getBoolean(key));
+      var settings = app.getContentResolver().call(CombinedQsSettings.SCREENSHOT_URI, key, null, null);
+      assertTrue(settings.getBoolean(key));
+      assertFalse(settings.getBoolean(CombinedQsSettings.SHOW_DELETE, true));
+      assertFalse(settings.getBoolean(CombinedQsSettings.HIDE_MIND_SPACE, true));
+      assertTrue(CombinedQsSettings.setEnabled(app, CombinedQsSettings.SHOW_DELETE, true));
+      assertTrue(provider.call(key, null, null).getBoolean(CombinedQsSettings.SHOW_DELETE));
+      assertFalse(provider.call(key, null, null).getBoolean(CombinedQsSettings.HIDE_MIND_SPACE));
       assertThrows(IllegalArgumentException.class, () -> provider.call(CombinedQsSettings.LAUNCHER_ICONS, null, null));
       ShadowBinder.setCallingUid(10612);
       assertThrows(SecurityException.class, () -> provider.call(key, null, null));

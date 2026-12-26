@@ -32,7 +32,10 @@ final class LockscreenOverflow {
   private Pill rest, touchTarget;
   private LockscreenNotificationCenter center;
   private float reveal;
-  private int settlingFrames;
+  private Method currentFold;
+  private WeakReference<View> firstEdge = new WeakReference<>(null);
+  private float restFold, lastSpring;
+  private boolean returning;
   private int surface, foreground;
   private ViewGroup drawing;
   private Class<?> rowType;
@@ -46,6 +49,11 @@ final class LockscreenOverflow {
     Class<?> stack = runtime.type(NOTIF + "stack.NotificationStackScrollLayout");
     Class<?> row = runtime.type(NOTIF + "row.ExpandableNotificationRow");
     resolve(stack, row);
+    try {
+      currentFold = runtime.type("com.oplus.systemui.notification.stackednotification.transformer."
+          + "NotificationStackedProgressTransformer").getMethod("getCurrProgress",
+              runtime.type(NOTIF + "row.ExpandableView"));
+    } catch (ReflectiveOperationException ignored) { /* Older ROMs only expose the centre spring. */ }
     Method dispatch = stack.getDeclaredMethod("dispatchDraw", Canvas.class);
     Method child = stack.getDeclaredMethod("drawChild", Canvas.class, View.class, long.class);
     if (child.getReturnType() != boolean.class || dispatch.getReturnType() != void.class) return;
@@ -161,7 +169,9 @@ final class LockscreenOverflow {
   }
 
   private void reset() {
-    settlingFrames = 0;
+    returning = false;
+    lastSpring = restFold = 0;
+    firstEdge.clear();
     touchTarget = rest = null;
     lastAnchor.clear();
     java.util.Arrays.fill(sources, null);
@@ -186,33 +196,39 @@ final class LockscreenOverflow {
       reset();
       return null;
     }
-    if (!locked) {
-      if (barState != null && barState.getInt(list) == 2 && center != null) {
-        float spring = center.returnProgress(list);
-        if (!Float.isFinite(spring) || (spring == 0f && settlingFrames == 0)) return null;
-        Pill pill = transition(list, spring);
-        // Allow the spring's zero frame plus a layout and draw on KEYGUARD.
-        if (spring > 0f) settlingFrames = pill == null ? 0 : 3;
-        else settlingFrames--;
-        return pill;
-      }
+    if (!locked && (barState == null || barState.getInt(list) != 2 || center == null)) {
       reset();
       return null;
+    }
+    if (center != null && rest != null) {
+      float spring = center.returnProgress(list);
+      boolean closing = center.collapsing(list);
+      if (Float.isFinite(spring)) {
+        if (closing || (!locked && spring < lastSpring)) returning = true;
+        else if (spring > lastSpring) returning = false;
+        lastSpring = spring;
+        // OOS animates child properties without necessarily redrawing the parent's
+        // display list. Follow the return all the way through the bar-state change.
+        if (closing) list.postInvalidateOnAnimation();
+        if (!locked || closing || (returning && spring > 0f)) {
+          if (spring == 0 && !returning) return null;
+          return transition(list, returning ? returnAmount(list, spring) : spring);
+        }
+      } else if (!locked) return null;
     }
     float gesture = center == null ? 0f : center.progress(list);
     float amount = Math.max(opening.getFloat(env), gesture);
     if (!Float.isFinite(amount)) return null;
-    // OOS can post the row-state update after switching back to KEYGUARD.
-    // Keep the final clip across that handoff, never across an unlock or a new drag.
-    if (settlingFrames > 0 && gesture == 0f) {
-      settlingFrames--;
-      list.postInvalidateOnAnimation();
-      return transition(list, 0f);
+    if (returning && gesture == 0f) {
+      View edge = firstEdge.get();
+      if (edge != null && edge.getParent() == list && (!onKeyguard.getBoolean(edge) || amount > 0f))
+        return transition(list, 0f);
     }
-    settlingFrames = 0;
+    returning = false;
     if (amount > 0f) return transition(list, amount);
-    rest = null;
     View anchor = null;
+    View edge = null;
+    float edgeFold = 0;
     float bottom = 0f;
     boolean privateMode = hideSensitive.getBoolean(env);
     for (int i = 0; i < list.getChildCount(); i++) {
@@ -238,6 +254,7 @@ final class LockscreenOverflow {
         // intermediate fractions during the handoff to the expanded list.
         if (folded < .49f || anchor == null) return null;
         int index = stacked.size();
+        if (index == 0) { edge = v; edgeFold = folded; }
         if (index < LIMIT) icon(index, v, privateMode || showingPublic.getBoolean(v));
         stacked.put(v, Boolean.TRUE);
       }
@@ -251,6 +268,8 @@ final class LockscreenOverflow {
             == Configuration.UI_MODE_NIGHT_YES);
     if (pill != null) {
       if (lastAnchor.get() != anchor) lastAnchor = new WeakReference<>(anchor);
+      if (firstEdge.get() != edge) firstEdge = new WeakReference<>(edge);
+      restFold = edgeFold;
       rest = pill;
       surface = list.getContext().getColor(pill.dark ? android.R.color.system_surface_container_high_dark
           : android.R.color.system_surface_container_high_light);
@@ -263,14 +282,32 @@ final class LockscreenOverflow {
     return pill;
   }
 
+  // getViewState() is the *target*. getCurrProgress() tracks the independently
+  // animated cover on the actual row. Once it folds, never expose the native
+  // summary while the slower notification centre spring is still settling.
+  private float returnAmount(ViewGroup list, float spring) {
+    View edge = firstEdge.get();
+    if (edge == null || edge.getParent() != list || currentFold == null || restFold <= 0f) return spring;
+    try {
+      float applied = (Float) currentFold.invoke(null, edge);
+      if (Float.isFinite(applied) && applied > 0f)
+        return Math.min(spring, .7f * Math.max(0f, 1f - applied / restFold));
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+      currentFold = null;
+    }
+    return spring;
+  }
+
   // The view states switch to their final unstacked positions before the OOS
   // spring finishes. Use the last complete row as the moving reveal origin.
   private Pill transition(ViewGroup list, float amount) throws ReflectiveOperationException {
     View anchor = lastAnchor.get();
+    View edge = firstEdge.get();
+    if (edge == null || edge.getParent() != list || (Boolean) removed.invoke(edge)) return null;
     if (rest == null || anchor == null || anchor.getParent() != list || anchor.getVisibility() != View.VISIBLE
         || amount >= .7f) return null;
     int start = list.indexOfChild(anchor);
-    if (start < 0) return null;
+    if (start < 0 || list.indexOfChild(edge) <= start) return null;
     for (int i = start + 1; i < list.getChildCount(); i++) {
       View child = list.getChildAt(i);
       if (!rowType.isInstance(child) || child.getVisibility() == View.GONE || (Boolean) removed.invoke(child)) continue;

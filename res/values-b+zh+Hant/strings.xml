@@ -205,4 +205,10 @@
     <string name="restart_screenshot">重啟截圖</string>
     <string name="screenshot_restarted">下次截圖時生效。</string>
     <string name="screenshot_restart_failed">無法重啟「截圖」，請檢查 root 權限後再試。</string>
+    <string name="native_recording">原生錄屏</string>
+    <string name="native_recording_unavailable">無法使用原生錄屏</string>
+    <string name="screenshot_trash_failed">無法將這張截圖移到垃圾桶</string>
+    <string name="screenshot_trash">將截圖移到垃圾桶</string>
+    <string name="screenshot_hide_mind_space">隱藏 Mind Space</string>
+    <string name="screenshot_show_delete">顯示刪除按鈕</string>
 </resources>

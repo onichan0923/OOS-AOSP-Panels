@@ -13,6 +13,11 @@ final class CombinedQsSettings {
   static final String BLUETOOTH_DETAILS = "native_bluetooth_details";
   static final String ABOUT_PHONE = "about_phone_m3e";
   static final String SCREENSHOT = "screenshot_preview";
+  static final String HIDE_MIND_SPACE = "screenshot_hide_mind_space";
+  static final String SHOW_DELETE = "screenshot_show_delete";
+  static boolean screenshotOption(String key) {
+    return HIDE_MIND_SPACE.equals(key) || SHOW_DELETE.equals(key);
+  }
   static final Uri SCREENSHOT_URI = Uri.parse("content://dev.oos.nativepanels.screenshot");
   static final String LAUNCHER_ICONS = "launcher_monet_icons";
   static boolean standalone(String key) {

@@ -10,6 +10,7 @@ import java.lang.reflect.Method;
 final class LockscreenNotificationCenter {
   private final Field extension, controller, fraction, drag;
   private final Method expand;
+  private Method collapsing;
   private float x, y;
   private int slop;
   private boolean tracking;
@@ -20,6 +21,8 @@ final class LockscreenNotificationCenter {
     fraction = Reflect.field(center, "rawFraction");
     drag = Reflect.field(center, "notificationDragAmount");
     expand = center.getMethod("gotoShadeLockState", boolean.class, String.class, float.class);
+    try { collapsing = center.getMethod("isAnimatingToCollapse"); }
+    catch (NoSuchMethodException older) { /* Fall back to the spring position. */ }
   }
 
   private Object controller(ViewGroup list) throws IllegalAccessException {
@@ -42,6 +45,11 @@ final class LockscreenNotificationCenter {
   float returnProgress(ViewGroup list) throws IllegalAccessException {
     Object target = controller(list);
     return target == null ? Float.NaN : Math.max(0f, fraction.getFloat(target));
+  }
+
+  boolean collapsing(ViewGroup list) throws ReflectiveOperationException {
+    Object target = controller(list);
+    return target != null && collapsing != null && Boolean.TRUE.equals(collapsing.invoke(target));
   }
 
   void open(ViewGroup list) throws ReflectiveOperationException {

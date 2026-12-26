@@ -39,6 +39,8 @@ public class LockscreenOverflowTest {
   }
   static final class Center {
     float rawFraction, notificationDragAmount;
+    boolean closing;
+    public boolean isAnimatingToCollapse() { return closing; }
     int opened;
     public void gotoShadeLockState(boolean animate, String reason, float velocity) {
       assertTrue(animate);
@@ -46,10 +48,12 @@ public class LockscreenOverflowTest {
       opened++;
     }
   }
+
+  public static float getCurrProgress(View row) { return ((Row) row).applied; }
   public static final class Row extends View {
     boolean mOnKeyguard = true, mShowingPublic, headsUp;
     final Row mExpandableViewStateEx = this;
-    float folded, contentTranslation;
+    float folded, applied, contentTranslation;
     int reads;
     Row(Context c, float folded) { super(c); this.folded = folded; }
     public Row getViewState() { return this; }
@@ -248,6 +252,53 @@ public class LockscreenOverflowTest {
     assertEquals(closed, overflow.begin(list));
     overflow.end();
     row.folded = 0;
+    assertNull(overflow.begin(list));
+  }
+
+  @Test public void rowFoldsBeforeTheSpringAndStaysCoveredUntilKeyguardRebinds() throws Exception {
+    overflow.bindCenter(ListView.class, Extension.class, Center.class);
+    Reflect.field(LockscreenOverflow.class, "currentFold").set(overflow,
+        getClass().getMethod("getCurrProgress", View.class));
+    add(0, 300);
+    Row row = add(.5f, 320);
+    var closed = overflow.begin(list);
+    assertNotNull(closed);
+    overflow.end();
+    // The target positions can change one traversal before the drag starts.
+    row.folded = 0;
+    assertNull(overflow.begin(list));
+    overflow.end();
+    list.keyguard = false;
+    list.mStatusBarState = 2;
+    row.mOnKeyguard = false;
+    Center center = list.mExt.shadeTransitionControllerEx;
+    center.rawFraction = 1;
+    assertNull(overflow.begin(list));
+    overflow.end();
+    center.closing = true;
+    row.folded = .5f;
+    row.applied = .25f;
+    var halfway = overflow.begin(list);
+    assertNotNull(halfway);
+    assertTrue(halfway.y() < closed.y());
+    assertTrue(overflow.replaces(list, row));
+    overflow.end();
+    row.applied = .5f;
+    for (int i = 0; i < 24; i++) {
+      center.rawFraction = Math.max(0, 1 - i / 6f);
+      if (i == 12) {
+        center.closing = false;
+        list.mStatusBarState = 1;
+        list.keyguard = true;
+      }
+      assertEquals(closed, overflow.begin(list));
+      assertTrue(overflow.replaces(list, row));
+      overflow.end();
+    }
+    row.mOnKeyguard = true;
+    assertEquals(closed, overflow.begin(list));
+    overflow.end();
+    row.folded = row.applied = 0;
     assertNull(overflow.begin(list));
   }
 

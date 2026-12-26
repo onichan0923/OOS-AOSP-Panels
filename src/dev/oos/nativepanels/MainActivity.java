@@ -352,6 +352,7 @@ public final class MainActivity extends AppCompatActivity {
     feature(page, "ime", getString(R.string.ime), getString(R.string.ime_desc),
         R.drawable.ic_keyboard, com.google.android.material.R.attr.colorSecondaryContainer,
         com.google.android.material.R.attr.colorOnSecondaryContainer);
+    addOptionRow(page, Protocol.CLIPBOARD_TOAST, R.string.clipboard_sync_toast, R.drawable.ic_dnd);
     MaterialTextView hint = label(getString(R.string.try_hint), 13, false);
     hint.setGravity(Gravity.CENTER);
     hint.setTextColor(color(com.google.android.material.R.attr.colorOnSurfaceVariant));
@@ -525,26 +526,36 @@ public final class MainActivity extends AppCompatActivity {
             } else if (permissionDialog) permissionScope.request();
             else if (bluetoothDetails) bluetoothDetailsScope.request();
             else if (launcherIcons) launcherScope.request();
-            else if (screenshot) screenshotScope.request();
+            else if (screenshot) {
+              updateState();
+              screenshotScope.request();
+            }
           } else {
             request("set", key, checked);
           }
         });
     body.addView(actions);
     card.addView(body);
-    boolean clipboard = Protocol.CLIPBOARD.equals(key);
-    if (combined || clipboard) card.setShapeAppearanceModel(card.getShapeAppearanceModel().toBuilder()
+    if (combined || screenshot) card.setShapeAppearanceModel(card.getShapeAppearanceModel().toBuilder()
         .setBottomLeftCornerSize(dp(4)).setBottomRightCornerSize(dp(4)).build());
-    margin(card, 0, combined || clipboard ? 2 : 12);
+    margin(card, 0, combined || screenshot ? 2 : 12);
     page.addView(card);
     if (combined) addOptionRow(page, Protocol.QS_CLOCK_SECONDS, R.string.qs_clock_seconds, R.drawable.ic_clock);
-    if (clipboard) addOptionRow(page, Protocol.CLIPBOARD_TOAST, R.string.clipboard_sync_toast, R.drawable.ic_dnd);
+    if (screenshot) {
+      addOptionRow(page, CombinedQsSettings.HIDE_MIND_SPACE, R.string.screenshot_hide_mind_space, R.drawable.ic_bookmark_add);
+      addOptionRow(page, CombinedQsSettings.SHOW_DELETE, R.string.screenshot_show_delete, R.drawable.ic_screenshot_delete);
+    }
   }
 
   private void addOptionRow(LinearLayout page, String key, int label, int icon) {
     MaterialCardView item = card(color(com.google.android.material.R.attr.colorSurfaceContainer), 28);
-    item.setShapeAppearanceModel(item.getShapeAppearanceModel().toBuilder()
-        .setTopLeftCornerSize(dp(4)).setTopRightCornerSize(dp(4)).build());
+    boolean middle = CombinedQsSettings.HIDE_MIND_SPACE.equals(key);
+    boolean screenshot = CombinedQsSettings.screenshotOption(key);
+    if (screenshot || Protocol.QS_CLOCK_SECONDS.equals(key)) {
+      var shape = item.getShapeAppearanceModel().toBuilder().setTopLeftCornerSize(dp(4)).setTopRightCornerSize(dp(4));
+      if (middle) shape.setBottomLeftCornerSize(dp(4)).setBottomRightCornerSize(dp(4));
+      item.setShapeAppearanceModel(shape.build());
+    }
     MaterialSwitch toggle = new MaterialSwitch(this);
     toggle.setTag(key);
     toggle.setText(label);
@@ -560,11 +571,16 @@ public final class MainActivity extends AppCompatActivity {
     if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true))
       toggle.setBackgroundResource(ripple.resourceId);
     toggle.setOnCheckedChangeListener((button, checked) -> {
-      if (!updating) request("set", key, checked);
+      if (updating) return;
+      if (!screenshot) request("set", key, checked);
+      else if (!CombinedQsSettings.setEnabled(this, key, checked)) {
+        updateState();
+        Snackbar.make(scroll, R.string.combined_save_failed, Snackbar.LENGTH_LONG).show();
+      }
     });
     switches.put(key, toggle);
     item.addView(toggle, new FrameLayout.LayoutParams(-1, -2));
-    margin(item, 0, 12);
+    margin(item, 0, middle ? 2 : 12);
     page.addView(item);
   }
 
@@ -914,7 +930,10 @@ public final class MainActivity extends AppCompatActivity {
     for (Map.Entry<String, MaterialSwitch> entry : switches.entrySet()) {
       String key = entry.getKey();
       MaterialSwitch toggle = entry.getValue();
-      if ("combined_qs".equals(key) || CombinedQsSettings.standalone(key)) {
+      if (CombinedQsSettings.screenshotOption(key)) {
+        toggle.setEnabled(CombinedQsSettings.enabled(this, CombinedQsSettings.SCREENSHOT));
+        toggle.setChecked(CombinedQsSettings.enabled(this, key));
+      } else if ("combined_qs".equals(key) || CombinedQsSettings.standalone(key)) {
         toggle.setChecked(CombinedQsSettings.enabled(this, "combined_qs".equals(key) ? CombinedQsSettings.QUERY : key));
       } else {
         boolean stored = Boolean.TRUE.equals(values.get(key));
