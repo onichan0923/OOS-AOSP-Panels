@@ -20,6 +20,11 @@ import org.robolectric.annotation.Config;
 public class PanelRegressionTest {
   private final Context ctx = RuntimeEnvironment.getApplication();
 
+  @Test public void recordingTileKeepsItsManifestLabelWhenSystemUiHasNoMatchingResource() {
+    assertEquals("", NativeRecording.tileLabel(null));
+    assertEquals("", NativeRecording.tileLabel(ctx));
+  }
+
   private void activity(String pkg, String name, String action, String category) {
     ActivityInfo info = new ActivityInfo();
     info.name = name;
@@ -43,6 +48,19 @@ public class PanelRegressionTest {
     activity("com.coloros.calculator", "com.coloros.calculator.Main", CalculatorLaunch.VENDOR_ACTION, Intent.CATEGORY_DEFAULT);
     assertNull(CalculatorLaunch.launcher(ctx.getPackageManager(), true));
     assertEquals(intent.getComponent(), CalculatorLaunch.launcher(ctx.getPackageManager(), false).getComponent());
+  }
+
+  @Test public void staleExitCannotBlankTheNextOpenOrOverrideDisabledQs() {
+    assertTrue(CombinedSettingsLaunch.hideAtRest(0, 99, 100));
+    assertFalse(CombinedSettingsLaunch.hideAtRest(0, 100, 100));
+    assertFalse(CombinedSettingsLaunch.hideAtRest(.001f, 99, 100));
+    assertFalse(CombinedSettingsLaunch.hideAtRest(Float.NaN, 99, 100));
+    assertTrue(CombinedQsExpansion.needsPlacement(1f, true, false, false));
+    assertTrue(CombinedQsExpansion.needsPlacement(1f, true, true, false));
+    assertFalse(CombinedQsExpansion.needsPlacement(1f, true, true, true));
+    assertFalse(CombinedQsExpansion.needsPlacement(1f, false, false, false));
+    assertFalse(CombinedQsExpansion.needsPlacement(.98f, true, false, false));
+    assertFalse(CombinedQsExpansion.needsPlacement(Float.NaN, true, false, false));
   }
 
   @Test public void fullyExpandedTilesFollowTheClosingShadeWithoutReexpanding() {

@@ -67,11 +67,18 @@ public class LockscreenOverflowTest {
       return icon;
     }
     public float getNotificationStackedProgress() { return folded; }
+    public Row getRowAnimationStateEx() { return this; }
+    float stackedScale = 1;
+    public Scale getRowScale(Object key) {
+      assertEquals("key_stacked_notification", key);
+      return new Scale(stackedScale);
+    }
     public int getActualHeight() { return 100; }
     public float getTranslation() { return contentTranslation; }
     public boolean isHeadsUpState() { return headsUp; }
     public boolean isRemoved() { return false; }
   }
+  public record Scale(float scale) { public float getScaleY() { return scale; } }
 
   private final Context app = RuntimeEnvironment.getApplication();
   private final ListView list = new ListView(app);
@@ -139,6 +146,38 @@ public class LockscreenOverflowTest {
     assertNotNull(overflow.begin(list));
     assertTrue(overflow.replaces(list, first));
     overflow.end();
+  }
+
+  @Test public void fingerprintBoundaryWithMediaAndACompressedButUncoveredRow() throws Exception {
+    list.setPadding(0, 0, 0, 265);
+    list.addView(new View(app)); // Keyguard media, outside the notification rows
+    Row anchor = add(0, 420), first = add(0, 522);
+    first.stackedScale = .95f;
+    assertNull(overflow.begin(list)); // Compression alone is insufficient.
+    overflow.end();
+    Row second = add(.19f, 545), third = add(0, 551);
+    second.stackedScale = .88f;
+    third.stackedScale = .8f;
+    var pill = overflow.begin(list);
+    assertNotNull(pill);
+    assertEquals(3, pill.count());
+    assertEquals(526, pill.y(), .01f);
+    assertTrue(pill.y() + pill.height() <= list.getHeight() - list.getPaddingBottom());
+    assertFalse(overflow.replaces(list, anchor));
+    assertTrue(overflow.replaces(list, first));
+    assertTrue(overflow.replaces(list, second));
+    assertTrue(overflow.replaces(list, third));
+    overflow.end();
+    list.mAmbientState.mFractionToShade = .3f;
+    assertNotNull(overflow.begin(list));
+    assertTrue(overflow.replaces(list, first));
+    overflow.end();
+    list.mAmbientState.mFractionToShade = 0;
+    first.stackedScale = second.stackedScale = third.stackedScale = 1;
+    second.folded = 0;
+    second.setScaleY(.85f); // An ordinary animation must not count as a stack.
+    assertNull(overflow.begin(list));
+    assertFalse(overflow.replaces(list, second));
   }
 
   @Test public void sectionBlurResetIsConfinedToTheLockedStack() throws Exception {

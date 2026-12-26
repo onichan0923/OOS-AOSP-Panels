@@ -23,6 +23,7 @@ final class PanelRuntime {
   final ClipboardSyncToasts clipboardToasts = new ClipboardSyncToasts();
   final LockscreenOverflow overflow = new LockscreenOverflow();
   final HomeBatteryHook homeBattery = new HomeBatteryHook(this);
+  final RecordingUi recordingUi = new RecordingUi(this);
   final CombinedSettingsLaunch settingsLaunch = new CombinedSettingsLaunch(this);
   final DiagnosticSnapshot snapshots = new DiagnosticSnapshot(this);
   final WifiBridge wifi;
@@ -82,6 +83,7 @@ final class PanelRuntime {
   synchronized void attach(Application a) {
     if (registered) return;
     app = a;
+    recordingUi.resolveIcons(a);
     try {
       // R.string IDs belong to the module APK. SystemUI has a different resource table.
       Context moduleContext = a.createPackageContext("dev.oos.nativepanels", 0);
@@ -142,7 +144,8 @@ final class PanelRuntime {
 
   RuntimeReply handleCommand(Intent intent) {
     if (Protocol.RECORD_TILE.equals(intent.getStringExtra("command")))
-      return new RuntimeReply(NativeRecording.command(this, intent.getBooleanExtra("click", false)), "", Bundle.EMPTY, null);
+      return new RuntimeReply(NativeRecording.command(this, intent.getBooleanExtra("click", false)),
+          NativeRecording.tileLabel(app), Bundle.EMPTY, null);
     int code = 1;
     refreshCommandResources(app, intent.getStringExtra("locales"));
     String command = intent.getStringExtra("command");
@@ -161,7 +164,6 @@ final class PanelRuntime {
         } else {
           prefs.edit().putBoolean(feature, enable).apply();
           if (Protocol.QS_CLOCK_SECONDS.equals(feature)) combinedQs.layout.refreshClockFormat();
-          if (Protocol.QS_OOS_MEDIA.equals(feature)) combinedQs.layout.media.switchPlayer();
           if (Protocol.LOCK_OVERFLOW.equals(feature)) overflow.refresh();
           note(R.string.hook_state, featureName(feature), enable);
         }
@@ -222,7 +224,7 @@ final class PanelRuntime {
       case Protocol.CLIPBOARD -> clipboard.ready;
       case Protocol.CLIPBOARD_TOAST -> clipboardToasts.ready;
       case Protocol.LOCK_OVERFLOW -> overflow.ready;
-      case Protocol.QS_CLOCK_SECONDS, Protocol.QS_OOS_MEDIA -> combinedQs.status == R.string.combined_selected;
+      case Protocol.QS_CLOCK_SECONDS -> combinedQs.status == R.string.combined_selected;
       case "notification_cards" -> combinedQs.layout.cards.isReady() && combinedQs.status == R.string.combined_selected;
       case "ime" -> imeMenu != null;
       case "internet" -> graph != null && (wifiHook || detailsHook);
@@ -433,7 +435,6 @@ final class PanelRuntime {
       case Protocol.CLIPBOARD_TOAST -> R.string.clipboard_sync_toast;
       case Protocol.LOCK_OVERFLOW -> R.string.lock_overflow;
       case Protocol.QS_CLOCK_SECONDS -> R.string.qs_clock_seconds;
-      case Protocol.QS_OOS_MEDIA -> R.string.qs_oos_media;
       case "notification_cards" -> R.string.notification_cards;
       case "flashlight" -> R.string.flashlight;
       case "ime" -> R.string.ime;
@@ -516,7 +517,7 @@ final class PanelRuntime {
         + "QS setting: " + combinedQs.settingSource + "\n"
         + (combinedQs.status == R.string.combined_selected ? combinedQs.expansion.report()
             + combinedQs.layout.report() + "\n" + combinedQs.editor.report() + "\n" : "")
-        + homeBattery.report() + "\n"
+        + homeBattery.report() + "\n" + recordingUi.report() + "\n"
         + (combinedQs.error == null ? "" : combinedQs.error + "\n")
         + res.getString(R.string.last_result, last.format(res)) + "\n\n" + log;
   }

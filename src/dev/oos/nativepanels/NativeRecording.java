@@ -10,6 +10,14 @@ final class NativeRecording {
   private static final String STATUS = "com.android.systemui.screenrecord.shared.model.ScreenRecordingStatus$";
   private static final int STOP_QS_TILE = 5;
 
+  static String tileLabel(android.content.Context systemUi) {
+    if (systemUi == null) return "";
+    var resources = systemUi.getResources();
+    int id = resources.getIdentifier("quick_settings_screen_record_label", "string", Protocol.TARGET);
+    try { return id == 0 ? "" : resources.getString(id); }
+    catch (android.content.res.Resources.NotFoundException unavailable) { return ""; }
+  }
+
   static int command(PanelRuntime runtime, boolean click) {
     try {
       if (runtime.graph == null || (click && runtime.locked())) return Tile.STATE_UNAVAILABLE;

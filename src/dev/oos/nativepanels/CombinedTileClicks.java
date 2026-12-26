@@ -68,6 +68,16 @@ final class CombinedTileClicks {
     return state == 2 ? "qs_auto_rotate_icon_on" : "qs_auto_rotate_icon_off";
   }
 
+  static String gridDrawable(String spec, int state) {
+    if ("rotation".equals(spec)) return rotationDrawable(state);
+    if ("custom(dev.oos.nativepanels/.NativeRecordingTile)".equals(spec)
+        || "custom(dev.oos.nativepanels/dev.oos.nativepanels.NativeRecordingTile)".equals(spec))
+      return state == 2 ? "qs_screen_record_icon_on" : "qs_screen_record_icon_off";
+    if (recorderSpec(spec))
+      return state == 0 ? "status_bar_qs_screenrecord_disable" : "status_bar_qs_screenrecord_full_record";
+    return null;
+  }
+
   static void installRotation(PanelRuntime r) throws Exception {
     Class<?> state = r.type("com.android.systemui.plugins.qs.QSTile$State");
     Field spec = state.getField("spec"), status = state.getField("state"), icon = state.getField("icon");
@@ -77,11 +87,14 @@ final class CombinedTileClicks {
     Method mapper = r.type("com.android.systemui.qs.panels.ui.viewmodel.TileUiStateKt").getMethod("toIconProvider", state);
     r.module.hook(mapper).setId("native-panels:rotation-icon").intercept(c -> {
       Object original = c.getArg(0);
-      if (!"rotation".equals(spec.get(original))) return c.proceed();
+      String resource = gridDrawable((String)spec.get(original), status.getInt(original));
+      if (resource == null) return c.proceed();
       ShadeDecor owner = r.combinedQs.layout.hapticOwner();
       if (owner == null) return c.proceed();
       android.content.Context ctx = owner.frame.getContext();
-      int id = ctx.getResources().getIdentifier(rotationDrawable(status.getInt(original)), "drawable", Protocol.TARGET);
+      // Use the same 24dp SystemUI resource path for both recorders. A CustomTile's
+      // service icon otherwise gets an extra inset before the grid sizes it.
+      int id = ctx.getResources().getIdentifier(resource, "drawable", Protocol.TARGET);
       if (id == 0) return c.proceed();
       Object replacement = load.invoke(null, id, ctx);
       if (replacement == null) return c.proceed();

@@ -50,6 +50,14 @@ public final class NativeRecordingTile extends TileService {
         if (!listening) return;
         Tile tile = getQsTile();
         if (tile == null) return;
+        // The manifest label is the fallback for discovery before SystemUI
+        // binds this tile. The active tile uses SystemUI's own locale/overlays.
+        String label = getResultData();
+        if ((result == Tile.STATE_ACTIVE || result == Tile.STATE_INACTIVE)
+            && label != null && !label.isBlank()) {
+          tile.setLabel(label);
+          tile.setContentDescription(label);
+        }
         tile.setState(result == Tile.STATE_ACTIVE ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
         tile.updateTile();
         if (click || result == Tile.STATE_ACTIVE) main.postDelayed(refresh, click ? 400 : 1000);

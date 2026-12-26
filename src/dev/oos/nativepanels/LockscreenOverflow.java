@@ -33,6 +33,7 @@ final class LockscreenOverflow {
   private LockscreenNotificationCenter center;
   private float reveal;
   private Method currentFold;
+  private Method rowAnimation, rowScale, scaleY;
   private WeakReference<View> firstEdge = new WeakReference<>(null);
   private float restFold, lastSpring;
   private boolean returning;
@@ -169,6 +170,11 @@ final class LockscreenOverflow {
     viewState = row.getMethod("getViewState");
     extension = Reflect.field(viewState.getReturnType(), "mExpandableViewStateEx");
     progress = extension.getType().getMethod("getNotificationStackedProgress");
+    try {
+      rowAnimation = extension.getType().getMethod("getRowAnimationStateEx");
+      rowScale = rowAnimation.getReturnType().getMethod("getRowScale", Object.class);
+      scaleY = rowScale.getReturnType().getMethod("getScaleY");
+    } catch (ReflectiveOperationException unavailable) { scaleY = null; }
     actualHeight = row.getMethod("getActualHeight");
     headsUp = row.getMethod("isHeadsUpState");
     removed = row.getMethod("isRemoved");
@@ -213,7 +219,25 @@ final class LockscreenOverflow {
         && doze.getFloat(env) == 0 && opening.getFloat(env) == 0 && center.progress(list) <= 0;
   }
 
-  String report() { return "Lock overflow: hook=" + ready + " center=" + (center != null) + " peak=" + peak + " last=" + last; }
+  String report() { return "Lock overflow: hook=" + ready + " center=" + (center != null)
+      + " scale=" + (scaleY != null) + " peak=" + peak + " last=" + last; }
+
+  // DynamicStackAlgorithm requests a scale before it computes how much of the
+  // row is covered. The first compressed row can still have zero cover.
+  // Read only this request, since unlock and insertion also scale the View.
+  private boolean compressed(Object extra) {
+    if (scaleY == null) return false;
+    try {
+      Object animation = rowAnimation.invoke(extra);
+      Object state = animation == null ? null : rowScale.invoke(animation, "key_stacked_notification");
+      if (state == null) return false;
+      float scale = (Float) scaleY.invoke(state);
+      return scale > 0f && scale < 1f;
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+      scaleY = null;
+      return false;
+    }
+  }
 
   Pill begin(ViewGroup list) throws ReflectiveOperationException {
     reveal = 0;
@@ -258,6 +282,7 @@ final class LockscreenOverflow {
     View edge = null;
     float edgeFold = 0;
     float bottom = 0f;
+    boolean scaledEdge = false, overlap = false;
     boolean privateMode = hideSensitive.getBoolean(env);
     for (int i = 0; i < list.getChildCount(); i++) {
       View v = list.getChildAt(i);
@@ -271,10 +296,11 @@ final class LockscreenOverflow {
       if (extra == null) return null;
       float folded = (Float) progress.invoke(extra);
       if (!Float.isFinite(folded) || folded < 0f || folded > 1f) return null;
-      if (folded == 0f) {
+      boolean scaled = folded < .49f && compressed(extra);
+      if ((folded == 0f && !scaled) || (anchor == null && scaled)) {
         if (v.getVisibility() != View.VISIBLE || v.getAlpha() <= 0f) continue;
         // Do not collapse a transient mix of old and newly inserted rows.
-        if (!stacked.isEmpty()) return null;
+        if (!stacked.isEmpty()) { last = "mixed rows"; return null; }
         float end = v.getY() + (Integer) actualHeight.invoke(v);
         if (end > bottom) { bottom = end; anchor = v; }
       } else {
@@ -283,17 +309,24 @@ final class LockscreenOverflow {
         // Require actual overlap for a shallow fold, not just a target state
         // queued for the next animation. Gestures are handled above.
         if (anchor == null) { last = "no anchor"; return null; }
-        if (folded < .49f && stacked.isEmpty() && !(v.getY() < bottom)) {
+        if (!scaled && folded < .49f && stacked.isEmpty() && !(v.getY() < bottom)) {
           last = "waiting for overlap";
           return null;
         }
         int index = stacked.size();
-        if (index == 0) { edge = v; edgeFold = folded; }
+        if (index == 0) { edge = v; edgeFold = folded; scaledEdge = scaled; }
+        if (scaledEdge && !overlap) {
+          // A single scaled but unobscured row still fits. Require a real
+          // overlap with the preceding card or a further folded row.
+          float previousEnd = index == 0 ? bottom : edge.getY() + (Integer) actualHeight.invoke(edge);
+          overlap = v.getY() < previousEnd || (index > 0 && folded > 0f);
+        }
         if (index < LIMIT) icon(index, v, privateMode || showingPublic.getBoolean(v));
         stacked.put(v, Boolean.TRUE);
       }
     }
     if (anchor == null || stacked.isEmpty()) return null;
+    if (scaledEdge && !overlap) { last = "waiting for scaled stack"; return null; }
     float density = list.getResources().getDisplayMetrics().density;
     boolean rtl = list.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
     float inset = rtl ? list.getWidth() - anchor.getRight() : anchor.getLeft();
@@ -311,7 +344,7 @@ final class LockscreenOverflow {
           : android.R.color.system_on_surface_light);
       drawing = list;
       peak = Math.max(peak, stacked.size());
-      last = edgeFold < .49f ? "dynamic" : "drawn";
+      last = scaledEdge ? "scaled" : edgeFold < .49f ? "dynamic" : "drawn";
     } else last = "no space";
     return pill;
   }

@@ -8,6 +8,19 @@ public class ScreenRecorderTileTest {
   private static final String PLATFORM = "com.oplus.systemui.qs.tiles.ScreenRecorderTile";
   private static final String SERVICE = "com.android.systemui.qs.external.CustomTile";
 
+  @Test public void bothRecorderTypesUseTheirOwnSystemUiResources() {
+    String nativeTile = "custom(dev.oos.nativepanels/.NativeRecordingTile)";
+    assertFalse(CombinedTileClicks.recorderSpec(nativeTile));
+    assertEquals("qs_screen_record_icon_off", CombinedTileClicks.gridDrawable(nativeTile, 1));
+    assertEquals("qs_screen_record_icon_on", CombinedTileClicks.gridDrawable(
+        "custom(dev.oos.nativepanels/dev.oos.nativepanels.NativeRecordingTile)", 2));
+    assertEquals("status_bar_qs_screenrecord_full_record", CombinedTileClicks.gridDrawable("screenrecord", 2));
+    assertEquals("status_bar_qs_screenrecord_disable", CombinedTileClicks.gridDrawable("screenrecord", 0));
+    assertNull(CombinedTileClicks.gridDrawable("custom(com.other/.NativeRecordingTile)", 1));
+    assertNull(CombinedTileClicks.gridDrawable(null, 1));
+    assertEquals("qs_auto_rotate_icon_on", CombinedTileClicks.gridDrawable("rotation", 2));
+  }
+
   @Test public void platformAndBothServiceNamesIdentifyTheOosRecorder() {
     assertTrue(CombinedTileClicks.recorderBackend("screenrecord", PLATFORM));
     for (String component : new String[]{"com.oplus.screenrecorder/.floatwindow.services.QuickPanelService",

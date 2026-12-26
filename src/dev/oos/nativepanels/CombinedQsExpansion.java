@@ -13,6 +13,9 @@ import java.lang.reflect.Method;
 /** Connect the OOS shade fraction to the placement condition in QSFragmentCompose. */
 final class CombinedQsExpansion {
   private WeakReference<Fragment> current = new WeakReference<>(null);
+  private boolean checkingOpen;
+  private int generation, resynced;
+  private volatile String lastOpen = "none";
   static final int SHADE = 0, KEYGUARD = 1, SHADE_LOCKED = 2;
   // updateExpansion and the fragment setter run synchronously on the UI thread.
   private boolean closingUpdate;
@@ -41,6 +44,9 @@ final class CombinedQsExpansion {
   private String bridgeError = "";
 
   void reset() {
+    generation++;
+    checkingOpen = false;
+    lastOpen = "none";
     current.clear();
     controllerRef.clear();
     if (backdrop != null) backdrop.release();
@@ -129,6 +135,35 @@ final class CombinedQsExpansion {
               setPanelExpanded.invoke(fragment, expanded);
               if (expanded && header != null) runtime.combinedQs.layout.bindHeader(fragment, header.get(host));
               runtime.combinedQs.layout.setOpen(fragment, expanded, lockedShade || asleep);
+              boolean settled = expanded && !lockedShade && fraction >= .999f;
+              if (settled != checkingOpen) {
+                checkingOpen = settled;
+                int pull = ++generation;
+                View root = fragment.getView();
+                if (settled && root != null && nativeVisible != null && expansionEnabled != null)
+                  root.postDelayed(() -> {
+                    if (pull != generation || fragment != current.get() || root != fragment.getView()
+                        || !root.isAttachedToWindow() || controllerRef.get() != host) return;
+                    lastOpen = describe(fragment);
+                    try {
+                      // A late OOS visibility write can remove the Compose subtree even
+                      // though its host still considers the shade visible. Only replay
+                      // the two native setters for an idle, fully open, unlocked panel.
+                      if (bar.getInt(host) != SHADE || dozing.getBoolean(host) || runtime.locked()
+                          || !(Boolean)nativeVisible.invoke(host) || !(Boolean)expansionEnabled.invoke(host)
+                          || runtime.settingsLaunch.isTracking(root) || runtime.combinedQs.layout.isEditing()
+                          || !runtime.combinedQs.layout.isSelected(qs.get(host))) return;
+                      Object vm = Reflect.get(fragment, "viewModel");
+                      if (!needsPlacement(shadeFraction.getFloat(host), (Boolean)Reflect.call(vm, "isQsEnabled"),
+                          (Boolean)Reflect.call(root, "getQsVisible"),
+                          (Boolean)Reflect.call(vm, "isQsVisibleAndAnyShadeExpanded"))) return;
+                      compose.getMethod("setQsVisible", boolean.class).invoke(fragment, true);
+                      setPanelExpanded.invoke(fragment, true);
+                      root.invalidate();
+                      resynced++;
+                    } catch (Throwable unsupported) { runtime.combinedQs.layout.warn(unsupported); }
+                  }, 180);
+              }
             }
           } catch (Throwable e) {
             if (bridgeError.isEmpty()) bridgeError = android.util.Log.getStackTraceString(e);
@@ -310,13 +345,17 @@ final class CombinedQsExpansion {
     return state == SHADE || ((state == KEYGUARD || state == SHADE_LOCKED) && visible && enabled);
   }
 
+  static boolean needsPlacement(float fraction, boolean enabled, boolean frameVisible, boolean placed) {
+    return fraction >= .999f && fraction <= 1f && enabled && (!frameVisible || !placed);
+  }
+
   String report() {
     Fragment fragment = current.get();
     String live = fragment == null ? "no controller update" : describe(fragment);
-    // Reflective snapshots are collected only when a diagnostic report is requested.
     String close = previousCloseMs < 0 ? "" : " lockedCloseMs(ROM/scene)=" + previousCloseMs + "/" + appliedCloseMs;
     String pull = motion == null ? "" : motion.notificationPullReport();
-    return "QS now: " + live + close + pull + "\n" + (bridgeError.isEmpty() ? "" : bridgeError + "\n");
+    return "QS now: " + live + close + pull + "\nQS last open: " + lastOpen + " resynced=" + resynced
+        + "\n" + (bridgeError.isEmpty() ? "" : bridgeError + "\n");
   }
 
   private static String describe(Fragment fragment) {

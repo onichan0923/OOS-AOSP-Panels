@@ -149,7 +149,6 @@
     <string name="combined_qs">AOSP Quick Settings</string>
     <string name="combined_desc">Experimental. In combined mode, use the AOSP tiles and brightness slider. Restart System UI after changing this setting.</string>
     <string name="qs_clock_seconds">Show seconds on the clock</string>
-    <string name="qs_oos_media">Use OOS media cards</string>
     <string name="combined_unavailable">Factory hook unavailable</string>
     <string name="combined_waiting">Waiting for the QS factory</string>
     <string name="combined_separate">OOS separate mode</string>
@@ -207,7 +206,7 @@
     <string name="restart_screenshot">Restart Screenshot</string>
     <string name="screenshot_restarted">The change will take effect with the next screenshot.</string>
     <string name="screenshot_restart_failed">Could not restart Screenshot. Check root access and try again.</string>
-    <string name="native_recording">Native screen recording</string>
+    <string name="native_recording">Screen record</string>
     <string name="native_recording_unavailable">Native screen recording is unavailable</string>
     <string name="screenshot_trash_failed">Could not move this screenshot to trash</string>
     <string name="screenshot_trash">Move screenshot to trash</string>

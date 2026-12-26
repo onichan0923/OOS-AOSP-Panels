@@ -149,6 +149,7 @@ final class HomeBatteryHook {
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(c -> {
           Object result = c.proceed();
           View bar = (View)c.getThisObject();
+          if (!keyguard) runtime.recordingUi.attach(bar);
           if (enabled(bar.getContext())) new Binding(bar, keyguard).start();
           return result;
         });

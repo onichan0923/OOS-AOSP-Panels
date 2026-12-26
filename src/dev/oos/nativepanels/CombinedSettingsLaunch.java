@@ -18,6 +18,7 @@ final class CombinedSettingsLaunch {
   private final ThreadLocal<Request> dispatch = new ThreadLocal<>();
   private WeakReference<View> frame = new WeakReference<>(null);
   private WeakReference<View> hidden = new WeakReference<>(null);
+  private long hiddenUntil;
   private Object panel, exitController;
   private Method updateExpansion;
   private float exitScene = Float.NaN, exitTranslation;
@@ -56,6 +57,20 @@ final class CombinedSettingsLaunch {
       hidden.clear();
       previous.invalidate();
     }
+  }
+
+  // One final stale Compose draw can follow a zero-height collapse. A missed
+  // setClosing(false) or a reordered callback must never blank the next pull.
+  private void hideClosingFrame() {
+    View target = frame.get();
+    if (target == null) return;
+    hidden = new WeakReference<>(target);
+    hiddenUntil = SystemClock.uptimeMillis() + 64;
+    target.postInvalidateDelayed(65);
+  }
+
+  static boolean hideAtRest(float shade, long now, long until) {
+    return shade == 0f && now < until;
   }
 
   void interruptForTouch() {
@@ -97,7 +112,7 @@ final class CombinedSettingsLaunch {
     if (open || restricted) revealFrame();
     if (!wasOpen || (open && !restricted)) return;
     // Compose can still draw its previous scene after the panel reports height zero.
-    if (!open && !restricted && !Float.isNaN(exitScene)) hidden = new WeakReference<>(frame.get());
+    if (!open && !restricted && !Float.isNaN(exitScene)) hideClosingFrame();
     pending = null;
     stopWatching();
   }
@@ -251,7 +266,7 @@ final class CombinedSettingsLaunch {
   private void finishOrCancel(Object target) throws ReflectiveOperationException {
     boolean complete = (Float)height.invoke(target) <= 0f;
     Object controller = exitController;
-    if (complete) hidden = new WeakReference<>(frame.get());
+    if (complete) hideClosingFrame();
     stopWatching();
     if (!complete) refreshScene(controller);
   }
@@ -301,11 +316,14 @@ final class CombinedSettingsLaunch {
     });
     Class<?> host = r.type("com.android.systemui.qs.composefragment.FrameLayoutTouchPassthrough");
     r.module.hook(host.getDeclaredMethod("dispatchDraw", Canvas.class)).setId("native-panels:qs-settings-travel").intercept(c -> {
-      if (c.getThisObject() == hidden.get()) return null;
+      if (c.getThisObject() == hidden.get()) {
+        if (hideAtRest(r.combinedQs.layout.shadeExpansion, SystemClock.uptimeMillis(), hiddenUntil)) return null;
+        revealFrame();
+      }
       View view = frame.get();
       if (panel == null || view != c.getThisObject()) return c.proceed();
       float now = (Float)height.invoke(panel);
-      if (!Float.isNaN(exitScene) && now > lastHeight + 1f) {
+      if (!Float.isNaN(exitScene) && (now > lastHeight + 1f || SystemClock.uptimeMillis() > watchUntil)) {
         // A new pull took over. Refresh after this traversal so Compose can remeasure.
         Object controller = exitController;
         stopWatching();

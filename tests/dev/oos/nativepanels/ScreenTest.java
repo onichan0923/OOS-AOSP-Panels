@@ -109,22 +109,11 @@ public class ScreenTest {
         ShadowLooper.idleMainLooper();
         View decor = controller.get().getWindow().getDecorView();
         MaterialSwitch seconds = decor.findViewWithTag(Protocol.QS_CLOCK_SECONDS);
-        MaterialSwitch player = decor.findViewWithTag(Protocol.QS_OOS_MEDIA);
-        assertFalse(player.isChecked());
-        assertFalse(player.isEnabled());
         assertFalse(seconds.isChecked());
         assertFalse(seconds.isEnabled());
         decor.findViewWithTag("combined_qs").performClick();
         ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
         assertTrue(seconds.isEnabled());
-        assertTrue(player.isEnabled());
-        player.performClick();
-        assertFalse(player.isChecked());
-        ShadowLooper.idleMainLooper();
-        assertTrue(player.isChecked());
-        assertTrue(host.preferences.getBoolean(Protocol.QS_OOS_MEDIA, false));
-        assertFalse(host.preferences.getBoolean("media", false));
-        assertFalse(seconds.isChecked());
         seconds.performClick();
         assertFalse(seconds.isChecked());
         assertFalse(seconds.isEnabled());
@@ -135,15 +124,11 @@ public class ScreenTest {
         ShadowLooper.idleMainLooper();
         decor = controller.get().getWindow().getDecorView();
         seconds = decor.findViewWithTag(Protocol.QS_CLOCK_SECONDS);
-        player = decor.findViewWithTag(Protocol.QS_OOS_MEDIA);
-        assertTrue(player.isChecked());
         assertTrue(seconds.isChecked());
         assertTrue(seconds.isEnabled());
         decor.findViewWithTag("combined_qs").performClick();
         assertFalse(seconds.isEnabled());
         assertTrue(seconds.isChecked());
-        assertFalse(player.isEnabled());
-        assertTrue(player.isChecked());
       }
     }
   }

@@ -149,7 +149,6 @@
     <string name="combined_qs">AOSP クイック設定</string>
     <string name="combined_desc">試験機能です。統合表示で AOSP のタイルと明るさスライダーを使います。切り替えたらシステム UI を再起動してください。</string>
     <string name="qs_clock_seconds">時計に秒を表示</string>
-    <string name="qs_oos_media">OOS のメディアカードを使用</string>
     <string name="combined_unavailable">クイック設定の生成処理に接続できません</string>
     <string name="combined_waiting">クイック設定の生成待ち</string>
     <string name="combined_separate">OOS の分割表示</string>
@@ -207,7 +206,7 @@
     <string name="restart_screenshot">スクリーンショットを再起動</string>
     <string name="screenshot_restarted">次の撮影から変更が反映されます。</string>
     <string name="screenshot_restart_failed">再起動できませんでした。root 権限を確認してください。</string>
-    <string name="native_recording">標準の画面録画</string>
+    <string name="native_recording">スクリーン レコード</string>
     <string name="native_recording_unavailable">標準の画面録画を利用できません</string>
     <string name="screenshot_trash_failed">スクリーンショットをゴミ箱に移動できませんでした</string>
     <string name="screenshot_trash">スクリーンショットをゴミ箱に移動</string>

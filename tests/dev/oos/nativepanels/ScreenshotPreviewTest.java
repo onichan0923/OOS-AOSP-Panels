@@ -5,7 +5,10 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.content.Context;
 import android.content.ContentValues;
+import android.database.MatrixCursor;
+import android.os.Bundle;
 import android.os.Looper;
+import android.provider.MediaStore;
 import android.view.MotionEvent;
 import java.time.Duration;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -216,32 +219,66 @@ public class ScreenshotPreviewTest {
       removeAllViews();
     }
   }
-  public static class Request { public Bitmap d; public Capture g; }
+  public static class Request { public Bitmap d; public Capture g; public Mapper c0; }
+  public static class Mapper { public volatile Uri b; }
   public static class Capture { public Bitmap a; public android.graphics.Rect b; public Uri o; public SavedFile l; }
   public static class SavedFile { public Uri g; }
 
   private static final class Media extends android.content.ContentProvider {
     final LinkedBlockingQueue<Uri> updates = new LinkedBlockingQueue<>();
-    volatile boolean pending;
+    final LinkedBlockingQueue<Uri> reads = new LinkedBlockingQueue<>();
+    final LinkedBlockingQueue<Uri> confirmations = new LinkedBlockingQueue<>();
+    @Override public Bundle call(String method, String arg, Bundle extras) {
+      assertEquals("create_trash_request", method);
+      android.content.ClipData data = extras.getParcelable("clip_data");
+      ContentValues values = extras.getParcelable("content_values");
+      assertEquals(Boolean.TRUE, values.getAsBoolean("is_trashed"));
+      assertEquals(1, data.getItemCount());
+      Bundle reply = new Bundle();
+      reply.putParcelable("result", android.app.PendingIntent.getActivity(getContext(), 0,
+          new android.content.Intent(getContext(), android.app.Activity.class),
+          android.app.PendingIntent.FLAG_IMMUTABLE));
+      confirmations.add(data.getItemAt(0).getUri());
+      return reply;
+    }
+    volatile boolean pending, trashed, ignore, flagOnly;
     @Override public boolean onCreate() { return true; }
     @Override public String getType(Uri uri) { return null; }
     @Override public android.database.Cursor query(Uri uri, String[] projection, String selection,
         String[] args, String sort) { throw new AssertionError(); }
+    @Override public android.database.Cursor query(Uri uri, String[] projection, Bundle args,
+        android.os.CancellationSignal cancel) {
+      assertEquals(MediaStore.MATCH_INCLUDE, args.getInt(MediaStore.QUERY_ARG_MATCH_TRASHED));
+      assertEquals(MediaStore.MATCH_INCLUDE, args.getInt(MediaStore.QUERY_ARG_MATCH_PENDING));
+      assertArrayEquals(new String[]{"is_pending", "is_trashed", "_data"}, projection);
+      MatrixCursor result = new MatrixCursor(projection);
+      result.addRow(new Object[]{pending ? 1 : 0, trashed ? 1 : 0,
+          trashed && !flagOnly ? "/Pictures/.trashed-12345-test.png" : "/Pictures/test.png"});
+      reads.add(uri);
+      return result;
+    }
     @Override public Uri insert(Uri uri, ContentValues values) { throw new AssertionError(); }
     @Override public int delete(Uri uri, String where, String[] args) { throw new AssertionError(); }
     @Override public int update(Uri uri, ContentValues values, String where, String[] args) {
-      assertNotSame(Looper.getMainLooper().getThread(), Thread.currentThread());
-      assertEquals("is_pending=0", where);
+      throw new AssertionError();
+    }
+    @Override public int update(Uri uri, ContentValues values, Bundle options) {
+      assertTrue(options.getBoolean("android:query-arg-allow-movement"));
+      assertEquals(MediaStore.MATCH_EXCLUDE, options.getInt(MediaStore.QUERY_ARG_MATCH_PENDING));
+      assertEquals(MediaStore.MATCH_INCLUDE, options.getInt(MediaStore.QUERY_ARG_MATCH_TRASHED));
       assertEquals(1, values.size());
       assertEquals(Integer.valueOf(1), values.getAsInteger("is_trashed"));
-      int changed = pending ? 0 : 1;
+      assertFalse(pending);
+      trashed = !ignore;
       updates.add(uri);
-      return changed;
+      return 1;
     }
   }
 
   private ScreenshotTrash action(Media media) {
-    media.attachInfo(app, null);
+    android.content.pm.ProviderInfo info = new android.content.pm.ProviderInfo();
+    info.authority = MediaStore.AUTHORITY;
+    media.attachInfo(app, info);
     org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("media", media);
     var binding = ScreenshotTrash.Binding.resolve(Layer.class);
     var shelf = ScreenshotPreview.apply(panel, image, actions, buttons, 411, binding, true);
@@ -279,12 +316,14 @@ public class ScreenshotPreviewTest {
     Media media = new Media();
     media.pending = true;
     Capture original = window.n.g = new Capture();
-    Uri item = original.o = Uri.parse("content://media/external_primary/images/media/8");
+    Mapper mapper = window.n.c0 = new Mapper();
+    Uri item = mapper.b = Uri.parse("content://media/external_primary/images/media/8");
     var trash = action(media);
     trash.performClick();
     trash.performClick();
-    assertEquals(item, media.updates.poll(3, TimeUnit.SECONDS));
-    original.o = Uri.parse("content://media/external_primary/images/media/9");
+    assertEquals(item, media.reads.poll(3, TimeUnit.SECONDS));
+    assertTrue(media.updates.isEmpty());
+    mapper.b = original.o = Uri.parse("content://media/external_primary/images/media/9");
     media.pending = false;
     for (int i = 0; i < 12 && media.updates.isEmpty(); i++) {
       shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150));
@@ -292,6 +331,52 @@ public class ScreenshotPreviewTest {
     }
     assertEquals(item, media.updates.poll());
     assertEquals(1, window.exits);
+  }
+
+  @Test public void ignoresThePreliminaryInsertAndUsesTheCompletedRequestOnly() throws Exception {
+    Media media = new Media();
+    Mapper original = window.n.c0 = new Mapper();
+    window.n.g = new Capture();
+    window.n.g.o = Uri.parse("content://media/external/images/media/41");
+    action(media).performClick();
+    window.n = new Request();
+    window.n.c0 = new Mapper();
+    window.n.c0.b = Uri.parse("content://media/external/images/media/43");
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(250));
+    assertTrue(media.reads.isEmpty());
+    original.b = Uri.parse("content://media/external/images/media/42");
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150));
+    assertEquals(original.b, media.updates.poll(3, TimeUnit.SECONDS));
+    assertEquals(original.b, media.reads.poll(3, TimeUnit.SECONDS));
+    assertEquals(original.b, media.reads.poll(3, TimeUnit.SECONDS));
+    assertEquals(1, window.exits);
+  }
+
+  @Test public void ignoredUpdateRequestsConfirmationForTheSameScreenshotOnly() throws Exception {
+    Media media = new Media();
+    media.ignore = true;
+    Uri item = Uri.parse("content://media/external/images/media/91");
+    Mapper original = window.n.c0 = new Mapper();
+    original.b = item;
+    action(media).performClick();
+    assertEquals(item, media.confirmations.poll(3, TimeUnit.SECONDS));
+    assertEquals(1, window.exits);
+    assertFalse(media.trashed);
+  }
+
+  @Test public void providerRowCountAloneDoesNotConfirmTrash() {
+    Media media = new Media();
+    action(media);
+    Uri item = Uri.parse("content://media/external/images/media/90");
+    media.ignore = true;
+    assertEquals(ScreenshotTrash.Result.VISIBLE, ScreenshotTrash.trash(app.getContentResolver(), item));
+    media.ignore = false;
+    media.flagOnly = true;
+    assertEquals(ScreenshotTrash.Result.UNMOVED, ScreenshotTrash.trash(app.getContentResolver(), item));
+    media.flagOnly = false;
+    media.trashed = false;
+    assertEquals(ScreenshotTrash.Result.TRASHED, ScreenshotTrash.trash(app.getContentResolver(), item));
+    assertEquals(3, media.updates.size());
   }
 
   @Test public void screenshotOptionsAreIndependentAndNeverDuplicateOrReserveEmptySpace() {
@@ -369,9 +454,13 @@ public class ScreenshotPreviewTest {
       assertTrue(CombinedQsSettings.setEnabled(app, CombinedQsSettings.SHOW_DELETE, true));
       assertTrue(provider.call(key, null, null).getBoolean(CombinedQsSettings.SHOW_DELETE));
       assertFalse(provider.call(key, null, null).getBoolean(CombinedQsSettings.HIDE_MIND_SPACE));
+      provider.call(key, "TRASHED", null);
+      assertEquals("\nScreenshot trash: TRASHED", ScreenshotSettingsProvider.diagnostic(app));
+      assertThrows(IllegalArgumentException.class, () -> provider.call(key, "file:///private", null));
       assertThrows(IllegalArgumentException.class, () -> provider.call(CombinedQsSettings.LAUNCHER_ICONS, null, null));
       ShadowBinder.setCallingUid(10612);
       assertThrows(SecurityException.class, () -> provider.call(key, null, null));
+      assertThrows(SecurityException.class, () -> provider.call(key, "FAILED", null));
     } finally { ShadowBinder.reset(); }
   }
 }

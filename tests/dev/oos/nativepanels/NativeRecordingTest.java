@@ -4,6 +4,26 @@ import static org.junit.Assert.*;
 import org.junit.Test;
 
 public class NativeRecordingTest {
+  @Test public void onlyMergeTheSystemUiProjectionWithAControllableRecording() {
+    String app = Protocol.TARGET;
+    assertTrue(RecordingUi.sameRecording("ScreenRecord", app, "ShareToApp", app, true));
+    assertFalse(RecordingUi.sameRecording("ScreenRecord", app, "ShareToApp", app, false));
+    assertFalse(RecordingUi.sameRecording("ScreenRecord", app, "CastToOtherDevice", app, true));
+    assertFalse(RecordingUi.sameRecording("ScreenRecord", app, "ShareToApp", "other", true));
+    assertFalse(RecordingUi.sameRecording("ScreenRecord", null, "ShareToApp", app, true));
+    assertFalse(RecordingUi.sameRecording("Other", app, "ShareToApp", app, true));
+  }
+
+  @Test public void replaceOnlyTheSystemRecorderSavedMask() {
+    String channel = "screen_record", group = "screen_record_saved";
+    assertTrue(RecordingUi.saved(channel, group, Protocol.TARGET, 14, 14, 24));
+    assertFalse(RecordingUi.saved(channel, null, Protocol.TARGET, 14, 14, 24));
+    assertFalse(RecordingUi.saved("live_alert", group, Protocol.TARGET, 14, 14, 24));
+    assertFalse(RecordingUi.saved(channel, group, "other", 14, 14, 24));
+    assertFalse(RecordingUi.saved(channel, group, Protocol.TARGET, 24, 14, 24));
+    assertFalse(RecordingUi.saved(channel, group, Protocol.TARGET, 14, 14, 0));
+  }
+
   static final class Controller {
     boolean starting, recording, cancelled;
     int stopReason;
