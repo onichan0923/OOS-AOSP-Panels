@@ -149,6 +149,7 @@
     <string name="combined_qs">AOSP クイック設定</string>
     <string name="combined_desc">試験機能です。統合表示で AOSP のタイルと明るさスライダーを使います。切り替えたらシステム UI を再起動してください。</string>
     <string name="qs_clock_seconds">時計に秒を表示</string>
+    <string name="qs_oos_media">OOS のメディアカードを使用</string>
     <string name="combined_unavailable">クイック設定の生成処理に接続できません</string>
     <string name="combined_waiting">クイック設定の生成待ち</string>
     <string name="combined_separate">OOS の分割表示</string>

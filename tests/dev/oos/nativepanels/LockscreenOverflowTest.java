@@ -119,6 +119,42 @@ public class LockscreenOverflowTest {
     assertNull(overflow.begin(list));
   }
 
+  @Test public void dynamicStackAboveFingerprintCanSettleBelowHalfFold() throws Exception {
+    Row anchor = add(0, 430), first = add(.18f, 512), second = add(.41f, 571);
+    var pill = overflow.begin(list);
+    assertNotNull(pill);
+    assertEquals(2, pill.count());
+    assertEquals(536, pill.y(), .01f);
+    assertTrue(pill.x() + pill.width() < list.getWidth() / 2f - 48);
+    assertFalse(overflow.replaces(list, anchor));
+    assertTrue(overflow.replaces(list, first));
+    assertTrue(overflow.replaces(list, second));
+    overflow.end();
+    first.setTranslationY(534);
+    assertNull(overflow.begin(list));
+    assertFalse(overflow.replaces(list, first));
+    overflow.end();
+    first.setTranslationY(512);
+    list.mAmbientState.mFractionToShade = .2f;
+    assertNotNull(overflow.begin(list));
+    assertTrue(overflow.replaces(list, first));
+    overflow.end();
+  }
+
+  @Test public void sectionBlurResetIsConfinedToTheLockedStack() throws Exception {
+    View header = new FrameLayout(app);
+    var status = Reflect.field(ListView.class, "mStatusBarState");
+    assertFalse(LockscreenOverflow.lockedHeader(header, status));
+    list.addView(header);
+    header.setAlpha(.75f);
+    assertTrue(LockscreenOverflow.lockedHeader(header, status));
+    list.mStatusBarState = 2;
+    assertTrue(LockscreenOverflow.lockedHeader(header, status));
+    assertEquals(.75f, header.getAlpha(), .01f);
+    list.mStatusBarState = 0;
+    assertFalse(LockscreenOverflow.lockedHeader(header, status));
+  }
+
   @Test public void nativeDrawDuringShadeDragDozeHeadsUpSwipeAndUnlock() throws Exception {
     add(0, 300);
     Row row = add(.5f, 330);

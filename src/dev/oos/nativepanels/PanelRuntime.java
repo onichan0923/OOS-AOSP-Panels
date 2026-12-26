@@ -161,6 +161,7 @@ final class PanelRuntime {
         } else {
           prefs.edit().putBoolean(feature, enable).apply();
           if (Protocol.QS_CLOCK_SECONDS.equals(feature)) combinedQs.layout.refreshClockFormat();
+          if (Protocol.QS_OOS_MEDIA.equals(feature)) combinedQs.layout.media.switchPlayer();
           if (Protocol.LOCK_OVERFLOW.equals(feature)) overflow.refresh();
           note(R.string.hook_state, featureName(feature), enable);
         }
@@ -221,7 +222,7 @@ final class PanelRuntime {
       case Protocol.CLIPBOARD -> clipboard.ready;
       case Protocol.CLIPBOARD_TOAST -> clipboardToasts.ready;
       case Protocol.LOCK_OVERFLOW -> overflow.ready;
-      case Protocol.QS_CLOCK_SECONDS -> combinedQs.status == R.string.combined_selected;
+      case Protocol.QS_CLOCK_SECONDS, Protocol.QS_OOS_MEDIA -> combinedQs.status == R.string.combined_selected;
       case "notification_cards" -> combinedQs.layout.cards.isReady() && combinedQs.status == R.string.combined_selected;
       case "ime" -> imeMenu != null;
       case "internet" -> graph != null && (wifiHook || detailsHook);
@@ -432,6 +433,7 @@ final class PanelRuntime {
       case Protocol.CLIPBOARD_TOAST -> R.string.clipboard_sync_toast;
       case Protocol.LOCK_OVERFLOW -> R.string.lock_overflow;
       case Protocol.QS_CLOCK_SECONDS -> R.string.qs_clock_seconds;
+      case Protocol.QS_OOS_MEDIA -> R.string.qs_oos_media;
       case "notification_cards" -> R.string.notification_cards;
       case "flashlight" -> R.string.flashlight;
       case "ime" -> R.string.ime;

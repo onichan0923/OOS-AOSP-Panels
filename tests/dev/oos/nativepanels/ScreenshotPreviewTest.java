@@ -4,6 +4,12 @@ import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.content.Context;
+import android.content.ContentValues;
+import android.os.Looper;
+import android.view.MotionEvent;
+import java.time.Duration;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import android.animation.ObjectAnimator;
 import android.animation.PropertyValuesHolder;
 import android.net.Uri;
@@ -31,7 +37,7 @@ import org.robolectric.shadows.ShadowBinder;
 @Config(sdk = 35, qualifiers = "w411dp-h891dp-mdpi")
 public class ScreenshotPreviewTest {
   private final Context app = RuntimeEnvironment.getApplication();
-  private final FrameLayout window = new FrameLayout(app);
+  private final Layer window = new Layer(app);
   private final LinearLayout panel = new LinearLayout(app), actions = new LinearLayout(app);
   private final FrameLayout image = new FrameLayout(app);
   private final Button share = new Button(app), longer = new Button(app), collect = new Button(app);
@@ -198,9 +204,95 @@ public class ScreenshotPreviewTest {
     assertEquals(200, actions.getMinimumHeight());
   }
 
-  public static class Layer { public Request n; }
+  public static class Layer extends FrameLayout {
+    Layer(Context context) { super(context); }
+    public Request n = new Request();
+    boolean exiting;
+    int exits;
+    public void setNotTouchableWhenExit(boolean value) { exiting = value; }
+    public void s(boolean animate) {
+      assertTrue(animate && exiting);
+      exits++;
+      removeAllViews();
+    }
+  }
   public static class Request { public Bitmap d; public Capture g; }
-  public static class Capture { public Bitmap a; public android.graphics.Rect b; public Uri o; }
+  public static class Capture { public Bitmap a; public android.graphics.Rect b; public Uri o; public SavedFile l; }
+  public static class SavedFile { public Uri g; }
+
+  private static final class Media extends android.content.ContentProvider {
+    final LinkedBlockingQueue<Uri> updates = new LinkedBlockingQueue<>();
+    volatile boolean pending;
+    @Override public boolean onCreate() { return true; }
+    @Override public String getType(Uri uri) { return null; }
+    @Override public android.database.Cursor query(Uri uri, String[] projection, String selection,
+        String[] args, String sort) { throw new AssertionError(); }
+    @Override public Uri insert(Uri uri, ContentValues values) { throw new AssertionError(); }
+    @Override public int delete(Uri uri, String where, String[] args) { throw new AssertionError(); }
+    @Override public int update(Uri uri, ContentValues values, String where, String[] args) {
+      assertNotSame(Looper.getMainLooper().getThread(), Thread.currentThread());
+      assertEquals("is_pending=0", where);
+      assertEquals(1, values.size());
+      assertEquals(Integer.valueOf(1), values.getAsInteger("is_trashed"));
+      int changed = pending ? 0 : 1;
+      updates.add(uri);
+      return changed;
+    }
+  }
+
+  private ScreenshotTrash action(Media media) {
+    media.attachInfo(app, null);
+    org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("media", media);
+    var binding = ScreenshotTrash.Binding.resolve(Layer.class);
+    var shelf = ScreenshotPreview.apply(panel, image, actions, buttons, 411, binding, true);
+    measure(411);
+    Robolectric.buildActivity(android.app.Activity.class).setup().visible().get().setContentView(window);
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+    return shelf.trash;
+  }
+
+  @Test public void tapClosesNowAndTrashesOnlyTheOriginalSaveAfterDetach() throws Exception {
+    Media media = new Media();
+    Capture original = window.n.g = new Capture();
+    ScreenshotTrash trash = action(media);
+    assertTrue(trash.isAttachedToWindow());
+    for (int what : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
+      MotionEvent event = MotionEvent.obtain(1, 2, what, 20, 20, 0);
+      assertTrue(trash.dispatchTouchEvent(event));
+      event.recycle();
+    }
+    shadowOf(Looper.getMainLooper()).idle();
+    assertFalse(trash.isAttachedToWindow());
+    assertEquals(1, window.exits);
+    assertTrue(media.updates.isEmpty());
+    window.n = new Request();
+    window.n.g = new Capture();
+    window.n.g.o = Uri.parse("content://media/external/images/media/92");
+    original.l = new SavedFile();
+    original.l.g = Uri.parse("content://media/external/images/media/91");
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150));
+    assertEquals(original.l.g, media.updates.poll(3, TimeUnit.SECONDS));
+    assertEquals(1, window.exits);
+  }
+
+  @Test public void pendingImageRetriesOnlyThePinnedItemAndNeverClosesAnotherShelf() throws Exception {
+    Media media = new Media();
+    media.pending = true;
+    Capture original = window.n.g = new Capture();
+    Uri item = original.o = Uri.parse("content://media/external_primary/images/media/8");
+    var trash = action(media);
+    trash.performClick();
+    trash.performClick();
+    assertEquals(item, media.updates.poll(3, TimeUnit.SECONDS));
+    original.o = Uri.parse("content://media/external_primary/images/media/9");
+    media.pending = false;
+    for (int i = 0; i < 12 && media.updates.isEmpty(); i++) {
+      shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150));
+      if (media.updates.peek() == null) Thread.sleep(10);
+    }
+    assertEquals(item, media.updates.poll());
+    assertEquals(1, window.exits);
+  }
 
   @Test public void screenshotOptionsAreIndependentAndNeverDuplicateOrReserveEmptySpace() {
     var binding = ScreenshotTrash.Binding.resolve(Layer.class);

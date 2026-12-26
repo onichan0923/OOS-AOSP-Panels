@@ -45,6 +45,34 @@ final class LockscreenOverflow {
   private int peak;
   private String last = "idle";
 
+  // OOS uses the section's alpha twice: once for its fade and again to blur
+  // the label and clear button. Only reset the latter in the locked shade.
+  static void installHeader(PanelRuntime runtime) throws ReflectiveOperationException {
+    Class<?> header = runtime.type(NOTIF + "stack.SectionHeaderView");
+    Field status = Reflect.field(runtime.type(NOTIF + "stack.NotificationStackScrollLayout"), "mStatusBarState");
+    Method blur = runtime.type("com.oplus.systemui.statusbar.notification.stack.SectionHeaderViewExImpl")
+        .getDeclaredMethod("checkIfNeedUpdateSectionHeaderBlurRadius", View.class, float.class);
+    if (status.getType() != int.class || blur.getReturnType() != void.class) return;
+    runtime.module.hook(blur).setId("native-panels:locked-section-blur")
+        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
+          View view = (View) chain.getArg(0);
+          if (!header.isInstance(view) || !lockedHeader(view, status) || !runtime.enabled(Protocol.LOCK_OVERFLOW))
+            return chain.proceed();
+          // Zero is the vendor's reset path, including its cached alpha.
+          Object result = chain.proceed(new Object[]{view, 0f});
+          view.setRenderEffect(null);
+          return result;
+        });
+    runtime.module.deoptimize(header.getDeclaredMethod("setAlpha", float.class));
+  }
+
+  static boolean lockedHeader(View view, Field status) throws IllegalAccessException {
+    Object parent = view.getParent();
+    if (!status.getDeclaringClass().isInstance(parent)) return false;
+    int state = status.getInt(parent);
+    return state == 1 || state == 2; // KEYGUARD or SHADE_LOCKED
+  }
+
   void install(PanelRuntime runtime) throws ReflectiveOperationException {
     Class<?> stack = runtime.type(NOTIF + "stack.NotificationStackScrollLayout");
     Class<?> row = runtime.type(NOTIF + "row.ExpandableNotificationRow");
@@ -250,9 +278,15 @@ final class LockscreenOverflow {
         float end = v.getY() + (Integer) actualHeight.invoke(v);
         if (end > bottom) { bottom = end; anchor = v; }
       } else {
-        // OOS uses .5 and 1 for the two static edges. Dynamic stacks have
-        // intermediate fractions during the handoff to the expanded list.
-        if (folded < .49f || anchor == null) return null;
+        // Static stacks use .5 and 1. With less space above the fingerprint
+        // area, OOS can keep a dynamic stack at rest at any positive fraction.
+        // Require actual overlap for a shallow fold, not just a target state
+        // queued for the next animation. Gestures are handled above.
+        if (anchor == null) { last = "no anchor"; return null; }
+        if (folded < .49f && stacked.isEmpty() && !(v.getY() < bottom)) {
+          last = "waiting for overlap";
+          return null;
+        }
         int index = stacked.size();
         if (index == 0) { edge = v; edgeFold = folded; }
         if (index < LIMIT) icon(index, v, privateMode || showingPublic.getBoolean(v));
@@ -277,8 +311,8 @@ final class LockscreenOverflow {
           : android.R.color.system_on_surface_light);
       drawing = list;
       peak = Math.max(peak, stacked.size());
-      last = "drawn";
-    }
+      last = edgeFold < .49f ? "dynamic" : "drawn";
+    } else last = "no space";
     return pill;
   }
 

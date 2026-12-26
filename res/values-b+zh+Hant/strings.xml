@@ -148,6 +148,7 @@
     <string name="combined_qs">AOSP 快速設定</string>
     <string name="combined_desc">實驗功能。在合併模式使用 AOSP 磁貼與亮度滑桿。切換後請重啟系統介面。</string>
     <string name="qs_clock_seconds">時鐘顯示秒數</string>
+    <string name="qs_oos_media">使用 OOS 媒體卡片</string>
     <string name="combined_unavailable">無法接入快速設定的建立流程</string>
     <string name="combined_waiting">等待系統建立快速設定</string>
     <string name="combined_separate">OOS 分離模式</string>

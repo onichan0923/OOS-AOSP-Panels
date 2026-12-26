@@ -540,7 +540,10 @@ public final class MainActivity extends AppCompatActivity {
         .setBottomLeftCornerSize(dp(4)).setBottomRightCornerSize(dp(4)).build());
     margin(card, 0, combined || screenshot ? 2 : 12);
     page.addView(card);
-    if (combined) addOptionRow(page, Protocol.QS_CLOCK_SECONDS, R.string.qs_clock_seconds, R.drawable.ic_clock);
+    if (combined) {
+      addOptionRow(page, Protocol.QS_CLOCK_SECONDS, R.string.qs_clock_seconds, R.drawable.ic_clock);
+      addOptionRow(page, Protocol.QS_OOS_MEDIA, R.string.qs_oos_media, R.drawable.ic_audio);
+    }
     if (screenshot) {
       addOptionRow(page, CombinedQsSettings.HIDE_MIND_SPACE, R.string.screenshot_hide_mind_space, R.drawable.ic_bookmark_add);
       addOptionRow(page, CombinedQsSettings.SHOW_DELETE, R.string.screenshot_show_delete, R.drawable.ic_screenshot_delete);
@@ -549,9 +552,9 @@ public final class MainActivity extends AppCompatActivity {
 
   private void addOptionRow(LinearLayout page, String key, int label, int icon) {
     MaterialCardView item = card(color(com.google.android.material.R.attr.colorSurfaceContainer), 28);
-    boolean middle = CombinedQsSettings.HIDE_MIND_SPACE.equals(key);
+    boolean middle = CombinedQsSettings.HIDE_MIND_SPACE.equals(key) || Protocol.QS_CLOCK_SECONDS.equals(key);
     boolean screenshot = CombinedQsSettings.screenshotOption(key);
-    if (screenshot || Protocol.QS_CLOCK_SECONDS.equals(key)) {
+    if (screenshot || Protocol.QS_CLOCK_SECONDS.equals(key) || Protocol.QS_OOS_MEDIA.equals(key)) {
       var shape = item.getShapeAppearanceModel().toBuilder().setTopLeftCornerSize(dp(4)).setTopRightCornerSize(dp(4));
       if (middle) shape.setBottomLeftCornerSize(dp(4)).setBottomRightCornerSize(dp(4));
       item.setShapeAppearanceModel(shape.build());
@@ -940,7 +943,7 @@ public final class MainActivity extends AppCompatActivity {
         toggle.setChecked(stored);
         // An unavailable hook can still be turned off if the host confirms it was enabled.
         toggle.setEnabled(connected && !pendingSettings.contains(key)
-            && (combined || !Protocol.QS_CLOCK_SECONDS.equals(key))
+            && (combined || (!Protocol.QS_CLOCK_SECONDS.equals(key) && !Protocol.QS_OOS_MEDIA.equals(key)))
             && (availableFeatures.getBoolean(key) || (stored && !"ime".equals(key))));
       }
     }

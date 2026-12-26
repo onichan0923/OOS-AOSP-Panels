@@ -6,6 +6,8 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.AdaptiveIconDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.ColorDrawable;
 import android.os.BatteryManager;
 import android.view.MotionEvent;
 import android.view.View;
@@ -268,18 +270,38 @@ public class ShadeDecorTest {
     assertEquals(0f, ShadeDecor.remainingTranslation(0f, -10f), .001f);
   }
 
-  @Test public void onlyOosContainerGlyphsAreReplacedInThePrimaryMediaButton() {
-    assertTrue(CombinedMedia.isOosTransportContainer("qs_media_container_action_pause"));
-    assertTrue(CombinedMedia.isOosTransportContainer("qs_media_container_action_play"));
-    assertFalse(CombinedMedia.isOosTransportContainer("ic_media_play_button"));
-    assertFalse(CombinedMedia.isOosTransportContainer("qs_media_container_action_next"));
-    assertFalse(CombinedMedia.isOosTransportContainer(null));
+  @Test public void mapsOnlyOosStandardTransportActionsToSystemUiGlyphs() {
+    assertEquals("ic_media_play_button", CombinedMedia.transportResource("qs_media_container_action_pause"));
+    assertEquals("ic_media_play_button", CombinedMedia.transportResource("qs_media_container_action_play"));
+    assertEquals("ic_media_prev", CombinedMedia.transportResource("qs_media_container_action_pre"));
+    assertEquals("ic_media_next", CombinedMedia.transportResource("qs_media_container_action_after"));
+    assertNull(CombinedMedia.transportResource("ic_media_play_button"));
+    assertNull(CombinedMedia.transportResource("qs_media_container_like_song"));
+    assertNull(CombinedMedia.transportResource(null));
   }
 
-  @Test public void compressedMediaHeightTracksBothDirectionsAndKeepsItsEndpoints() {
-    for (float t : new float[]{0f, .25f, .6f, 1f, .6f, .25f, 0f})
-      assertEquals(100f + 80f * t, CombinedMedia.mediaHeight(100f,180f,t), .001f);
-    assertEquals(100f, CombinedMedia.mediaHeight(100f,180f,Float.NaN), .001f);
+  public record Action(Drawable icon, Runnable getAction, CharSequence getContentDescription,
+      Drawable getBackground, Integer getRebindId, Object getMediaActionEx) {
+    public Action copy(Drawable glyph, Runnable callback, CharSequence label, Drawable bg, Integer id, Object extra) {
+      return new Action(glyph, callback, label, bg, id, extra);
+    }
+  }
+
+  @Test public void restoresMissingDrawableWithoutChangingTheOosActionOrInventingCallbacks() throws Exception {
+    int[] clicks = {0};
+    var actions = new CombinedMedia.ActionCopy(Action.class);
+    var original = new Action(null, () -> clicks[0]++, "Previous", new ColorDrawable(), 71, new Object());
+    Drawable glyph = new ColorDrawable();
+    var supplied = (Action) actions.withIcon(original, glyph, original.getMediaActionEx());
+    assertNull(original.icon());
+    assertSame(glyph, supplied.icon());
+    assertEquals(original, supplied.copy(null, supplied.getAction(), supplied.getContentDescription(),
+        supplied.getBackground(), supplied.getRebindId(), supplied.getMediaActionEx()));
+    assertEquals(0, clicks[0]);
+    supplied.getAction().run();
+    assertEquals(1, clicks[0]);
+    assertNull(actions.withIcon(new Action(null, null, "", null, null, null), glyph, null));
+    assertNull(actions.withIcon(original, null, null));
   }
 
   @Test public void oneClockMovesAndScalesContinuouslyThroughReversals() {

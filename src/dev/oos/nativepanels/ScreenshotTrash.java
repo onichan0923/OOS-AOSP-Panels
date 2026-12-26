@@ -6,27 +6,42 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
+import android.util.Log;
 import android.view.View;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.List;
 import java.util.concurrent.ForkJoinPool;
 
 /** OOS Screenshot 17.11.10. Bind only to the CaptureData belonging to the displayed request. */
 final class ScreenshotTrash extends TextView {
-  record Binding(Field request, Field data, Field uri) {
+  record Binding(Field request, Field data, Field uri, Field file, Field savedUri, Method exiting, Method dismiss) {
     static Binding resolve(Class<?> layer) {
       try {
         Field request = layer.getDeclaredField("n");
         Field data = request.getType().getDeclaredField("g");
         Field uri = data.getType().getDeclaredField("o");
+        Field file = data.getType().getDeclaredField("l");
+        Field savedUri = file.getType().getDeclaredField("g");
+        Method exiting = layer.getMethod("setNotTouchableWhenExit", boolean.class);
+        Method dismiss = layer.getDeclaredMethod("s", boolean.class);
         // The request and save data have obfuscated names. Reject a changed schema.
-        if (uri.getType() != Uri.class || data.getType().getDeclaredField("a").getType() != android.graphics.Bitmap.class
+        if (uri.getType() != Uri.class || savedUri.getType() != Uri.class
+            || exiting.getReturnType() != void.class || dismiss.getReturnType() != void.class
+            || data.getType().getDeclaredField("a").getType() != android.graphics.Bitmap.class
             || data.getType().getDeclaredField("b").getType() != android.graphics.Rect.class
             || request.getType().getDeclaredField("d").getType() != android.graphics.Bitmap.class) return null;
-        return new Binding(request, data, uri);
+        return new Binding(request, data, uri, file, savedUri, exiting, dismiss);
       } catch (ReflectiveOperationException | RuntimeException unsupported) { return null; }
+    }
+
+    Uri item(Object capture) throws IllegalAccessException {
+      if (capture == null) return null;
+      Object result = file.get(capture);
+      Uri saved = result == null ? null : (Uri) savedUri.get(result);
+      return saved != null ? saved : (Uri) uri.get(capture);
     }
   }
 
@@ -51,6 +66,7 @@ final class ScreenshotTrash extends TextView {
   private final Binding binding;
   private final Handler main = new Handler(Looper.getMainLooper());
   private final String failure;
+  private Object submitted;
 
   ScreenshotTrash(View layer, Binding binding, ShelfPalette palette) {
     super(layer.getContext());
@@ -59,54 +75,62 @@ final class ScreenshotTrash extends TextView {
     failure = palette.resources().getString(R.string.screenshot_trash_failed);
     setContentDescription(palette.resources().getString(R.string.screenshot_trash));
     setTextColor(palette.foreground);
-    setOnClickListener(v -> {
-      if (!isEnabled()) return;
-      try {
-        Object request = binding.request.get(layer);
-        if (request == null) { failed(); return; }
-        setEnabled(false);
-        waitForSave(request, binding.data.get(request), null, 20);
-      } catch (ReflectiveOperationException | RuntimeException error) { failed(); }
-    });
+    setOnClickListener(v -> submit());
   }
 
-  // Saving may still be in flight. Never substitute "the latest image" or follow a new capture.
-  private void waitForSave(Object request, Object data, Uri expected, int retries) {
+  private void submit() {
     try {
-      if (!isAttachedToWindow() || binding.request.get(layer) != request) { setEnabled(true); return; }
-      Object current = binding.data.get(request);
-      if (data != null && current != data) { failed(); return; }
-      Uri uri = current == null ? null : (Uri) binding.uri.get(current);
-      if (expected != null && !expected.equals(uri)) { failed(); return; }
-      if (uri == null && retries > 0) {
-        main.postDelayed(() -> waitForSave(request, current, uri, retries - 1), 80);
+      Object request = binding.request.get(layer);
+      if (request == null) { failed("missing request"); return; }
+      if (request == submitted) return;
+      Object capture = binding.data.get(request);
+      Uri item = binding.item(capture);
+      if (item != null && !imageItem(item)) { failed("unsupported item"); return; }
+      submitted = request;
+      // Same exit as FloatWindowLayer's ClickExit. A background performClick can
+      // be ignored by the host, and a later callback could close a newer window.
+      try {
+        binding.exiting.invoke(layer, true);
+        binding.dismiss.invoke(layer, true);
+      } catch (ReflectiveOperationException | RuntimeException error) {
+        binding.exiting.invoke(layer, false);
+        submitted = null;
+        failed("dismiss");
         return;
       }
-      if (!imageItem(uri)) { failed(); return; }
-      ContentResolver resolver = getContext().getContentResolver();
-      ForkJoinPool.commonPool().execute(() -> {
-        boolean moved;
-        try { moved = trash(resolver, uri); }
-        catch (RuntimeException denied) { main.post(this::failed); return; }
-        main.post(() -> {
-          try {
-            if (!moved && retries > 0) {
-              waitForSave(request, current, uri, retries - 1);
-              return;
-            }
-            setEnabled(true);
-            if (!moved) { failed(); return; }
-            if (isAttachedToWindow() && binding.request.get(layer) == request && binding.data.get(request) == current
-                && uri.equals(binding.uri.get(current)))
-              layer.performClick();
-          } catch (ReflectiveOperationException | RuntimeException ignored) { setEnabled(true); }
-        });
-      });
-    } catch (ReflectiveOperationException | RuntimeException error) { failed(); }
+      waitForSave(request, capture, item, 50);
+    } catch (ReflectiveOperationException | RuntimeException error) { failed(error.getClass().getSimpleName()); }
   }
 
-  private void failed() {
-    setEnabled(true);
-    Toast.makeText(getContext(), failure, Toast.LENGTH_SHORT).show();
+  // The window can be gone by the time OOS publishes FileData. Follow only
+  // this request until it has an item, then retry only that exact MediaStore ID.
+  private void waitForSave(Object request, Object capture, Uri item, int retries) {
+    try {
+      if (item == null) {
+        Object data = capture == null ? binding.data.get(request) : capture;
+        Uri saved = binding.item(data);
+        if (saved == null) {
+          if (retries == 0) { failed("save timeout"); return; }
+          main.postDelayed(() -> waitForSave(request, data, null, retries - 1), 100);
+          return;
+        }
+        waitForSave(request, data, saved, retries);
+        return;
+      }
+      if (!imageItem(item)) { failed("unsupported item"); return; }
+      ContentResolver resolver = getContext().getContentResolver();
+      ForkJoinPool.commonPool().execute(() -> {
+        try {
+          if (trash(resolver, item)) return;
+          if (retries == 0) main.post(() -> failed("item still pending"));
+          else main.postDelayed(() -> waitForSave(null, null, item, retries - 1), 100);
+        } catch (RuntimeException error) { main.post(() -> failed(error.getClass().getSimpleName())); }
+      });
+    } catch (ReflectiveOperationException | RuntimeException error) { failed(error.getClass().getSimpleName()); }
+  }
+
+  private void failed(String reason) {
+    Log.w("Shirasagi", "Screenshot trash failed: " + reason);
+    Toast.makeText(getContext().getApplicationContext(), failure, Toast.LENGTH_SHORT).show();
   }
 }

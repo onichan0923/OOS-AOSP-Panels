@@ -1,16 +1,16 @@
 package dev.oos.nativepanels;
 
 import android.content.Context;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import io.github.libxposed.api.XposedInterface;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
-import java.util.Collections;
 import java.util.Map;
-import java.util.WeakHashMap;
 
 /** Hosts SystemUI's Compose media carousel and feeds it SystemUI's own filtered MediaData. */
 final class CombinedMedia {
@@ -21,7 +21,11 @@ final class CombinedMedia {
   private final MediaEntryBridge entries = new MediaEntryBridge();
   private Object model, filter, listener, published;
   private MediaPlayerEvents playerEvents;
+  private OosMediaHosts oos;
   private volatile Object repository;
+  private volatile Context mediaContext;
+  private volatile boolean transportReady;
+  private int restoredActions;
   private Field userEntries;
   private Class<?> listenerType;
   private Method getState, setState, getEntries, getValue, getId, getToken, isPlaying,
@@ -32,7 +36,7 @@ final class CombinedMedia {
   // Stored inside the scene's replace group. Never share callbacks between the
   // two scenes, or retain the Composer, Xposed chain or a disposed fragment.
   record Slot(Object factory, Object presentation, Object behavior, Object dismiss,
-      Object visible, Object location, Object expansion, Object measure, Object content) {
+      Object visible, Object location, Object expansion, Object content) {
     boolean matches(Object factory, Object presentation, Object behavior, Object dismiss,
         Object visible, Object location, Object expansion) {
       return this.factory == factory && this.presentation == presentation && this.behavior == behavior
@@ -101,7 +105,6 @@ final class CombinedMedia {
     Class<?> scene = runtime.type("com.android.compose.animation.scene.ContentScope");
     Class<?> key = runtime.type("com.android.compose.animation.scene.ElementKey");
     Class<?> three = runtime.type("kotlin.jvm.functions.Function3");
-    Class<?> one = runtime.type("kotlin.jvm.functions.Function1");
     Class<?> keys = runtime.type(MEDIA + "remedia.ui.compose.Media$Elements");
     Object carousel = keys.getMethod("getMediaCarousel").invoke(keys.getField("INSTANCE").get(null));
     Method element = scene.getMethod("Element", key, modifier, three, composer, int.class);
@@ -109,13 +112,6 @@ final class CombinedMedia {
     Method remember = runtime.type("androidx.compose.runtime.internal.ComposableLambdaKt")
         .getMethod("rememberComposableLambda", int.class, boolean.class, Object.class, composer, int.class);
     Object unit = runtime.type("kotlin.Unit").getField("INSTANCE").get(null);
-    Method height = runtime.type("com.android.compose.modifiers.SizeKt").getMethod("height", modifier, one);
-    Method round = runtime.type("androidx.compose.ui.unit.Density").getMethod("roundToPx-0680j_4", float.class);
-    Method progress = function.getMethod("invoke");
-    Class<?> media = runtime.type(MEDIA + "remedia.ui.compose.Media");
-    float shortDp = media.getField("COMPRESSED_HEIGHT").getFloat(null);
-    float fullDp = media.getField("DEFAULT_HEIGHT").getFloat(null);
-    Object compressed = style.getField("Compressed").get(null);
     Method begin = composer.getMethod("startReplaceGroup", int.class);
     Method end = composer.getMethod("endReplaceGroup");
     Method cached = composer.getMethod("rememberedValue");
@@ -152,16 +148,6 @@ final class CombinedMedia {
             dismiss, visible, where, expansion)) {
           slotState = prior;
         } else {
-          Object measure = presentation != compressed ? null :
-              Proxy.newProxyInstance(runtime.loader, new Class<?>[]{one}, (proxy, m, args) ->
-                  switch (m.getName()) {
-                    // Read progress in measurement, so the same callback follows direction changes.
-                    case "invoke" -> round.invoke(args[0], mediaHeight(shortDp, fullDp, (Float)progress.invoke(expansion)));
-                    case "equals" -> proxy == args[0];
-                    case "hashCode" -> System.identityHashCode(proxy);
-                    case "toString" -> "QS compressed media height";
-                    default -> throw new UnsupportedOperationException(m.getName());
-                  });
           Object block = Proxy.newProxyInstance(runtime.loader, new Class<?>[]{three}, (proxy, m, args) ->
               switch (m.getName()) {
                 case "invoke" -> {
@@ -174,11 +160,13 @@ final class CombinedMedia {
                 case "toString" -> "SystemUI media carousel";
                 default -> throw new UnsupportedOperationException(m.getName());
               });
-          slotState = new Slot(vmFactory, presentation, uiBehavior, dismiss, visible, where, expansion, measure, block);
+          slotState = new Slot(vmFactory, presentation, uiBehavior, dismiss, visible, where, expansion, block);
           save.invoke(composition, slotState);
         }
-        // Always apply this composition's modifier. It contains the current input/placement nodes.
-        if (slotState.measure != null) placement = height.invoke(null, placement, slotState.measure);
+        // Media.kt already interpolates Compressed -> Default in its own height
+        // modifier. Reading the same progress from the outer scene element also
+        // invalidates QQS measurement and republishes its height on every frame.
+        // Keep the scene's original placement and pass live progress only to Media.
         Object content = remember.invoke(null, 0x14c1d76, true, slotState.content, composition, 0x36);
         element.invoke(c.getArg(0), carousel, placement, content, composition, 0);
         return null;
@@ -188,8 +176,10 @@ final class CombinedMedia {
       boolean quick = name.equals("getQqsMediaVisible");
       runtime.module.hook(vm.getDeclaredMethod(name)).setId("native-panels:" + name).intercept(c -> {
         if (c.getThisObject() != model) return c.proceed();
-        Scenes scenes = scenes();
-        if (scenes == Scenes.LEGACY) return c.proceed();
+        Object state = getState.invoke(published);
+        if (state instanceof OosMediaHosts.Visibility hosts) return quick ? hosts.quick() : hosts.expanded();
+        if (!(state instanceof Feed feed)) return c.proceed();
+        Scenes scenes = scenes(feed);
         return scenes.visible(quick);
       });
     }
@@ -199,7 +189,7 @@ final class CombinedMedia {
     // It must see the same result as the media slot, even on an AOT-compiled SystemUI.
     try { runtime.module.deoptimize(runtime.type("com.android.systemui.qs.composefragment.QSFragmentCompose$setListenerCollections$1$1$$ExternalSyntheticLambda0")
         .getDeclaredMethod("invoke")); } catch (ReflectiveOperationException e) { layout.warn(e); }
-    try { installTransportGlyph(renderer, composer); }
+    try { installTransportGlyph(); }
     catch (ReflectiveOperationException unavailable) { layout.warn(unavailable); }
     try { new MediaCarouselCorners(layout::hapticOwner).install(runtime, layout, renderer, composer); }
     catch (ReflectiveOperationException unavailable) { layout.warn(unavailable); }
@@ -224,78 +214,106 @@ final class CombinedMedia {
     installed = true;
   }
 
-  // The OOS media action carries the source Icon, but the Compose model discards its ID
-  // when converting it to a Drawable. Keep the provenance without changing the shared model.
-  private void installTransportGlyph(Class<?> renderer, Class<?> composer) throws Exception {
+  // 17.0.2 leaves the standard Drawable null and supplies only OplusMediaActionEx.icon.
+  // ReMedia converts a null Drawable to None, so fixing the play button at draw time is too late.
+  private void installTransportGlyph() throws ReflectiveOperationException {
     Class<?> action = runtime.type(MEDIA + "controls.shared.model.MediaAction");
     Class<?> modelAction = runtime.type(MEDIA + "remedia.domain.model.MediaActionModel$Action");
     Class<?> icon = runtime.type("com.android.systemui.common.shared.model.Icon");
     Class<?> description = runtime.type("com.android.systemui.common.shared.model.ContentDescription");
-    Class<?> button = runtime.type(MEDIA + "remedia.ui.viewmodel.MediaPlayPauseActionViewModel");
-    Class<?> state = runtime.type(MEDIA + "remedia.shared.model.MediaSessionState");
     Class<?> click = runtime.type("kotlin.jvm.functions.Function0");
     Method convert = runtime.type(MEDIA + "remedia.domain.interactor.MediaInteractorImpl")
         .getDeclaredMethod("getMediaActionModel", action, Integer.class);
-    Method getExtra = action.getMethod("getMediaActionEx");
-    Method getSource = getExtra.getReturnType().getMethod("getIcon");
+    Method extra = action.getMethod("getMediaActionEx");
+    Method source = extra.getReturnType().getMethod("getIcon");
+    Method drawable = action.getMethod("getIcon");
+    Method fallback = extra.getReturnType().getMethod("getIconForAod");
     Method modelIcon = modelAction.getMethod("getIcon");
-    Method draw = renderer.getDeclaredMethod("PlayPauseAction-Y0xEhic",
-        runtime.type("com.android.compose.animation.scene.ContentScope"), button, long.class, long.class,
-        runtime.type("kotlin.jvm.functions.Function1"), runtime.type("androidx.compose.ui.Modifier"), composer, int.class);
-    Method getIcon = button.getMethod("getIcon"), getState = button.getMethod("getState");
-    Method getClick = button.getMethod("getOnClick"), getDescription = icon.getMethod("getContentDescription");
-    Method copy = button.getMethod("copy", state, icon, click);
+    Method modelClick = modelAction.getMethod("getOnClick");
+    Method modelId = modelAction.getMethod("getId");
+    Method copy = modelAction.getMethod("copy", int.class, icon, click);
+    Method getDescription = icon.getMethod("getContentDescription");
     var resourceIcon = runtime.type("com.android.systemui.common.shared.model.Icon$Resource")
         .getConstructor(int.class, description);
-    Map<Object, Icon> sources = Collections.synchronizedMap(new WeakHashMap<>());
-    runtime.module.hook(convert).setId("native-panels:media-action-source").intercept(chain -> {
-      Object result = chain.proceed();
-      if (modelAction.isInstance(result)) {
-        Object extra = getExtra.invoke(chain.getArg(0));
-        Icon source = extra == null ? null : (Icon)getSource.invoke(extra);
-        if (source != null && source.getType() == Icon.TYPE_RESOURCE)
-          sources.put(modelIcon.invoke(result), source);
-      }
-      return result;
-    });
-    runtime.module.hook(draw).setId("native-panels:qs-transport-glyph").intercept(chain -> {
-      Object vm = chain.getArg(1), oldIcon = getIcon.invoke(vm);
-      Icon source = sources.get(oldIcon);
-      if (source == null) return chain.proceed();
-      ShadeDecor owner = layout.compositionOwner(chain.getArg(6));
-      if (owner == null) return chain.proceed();
-      Context context = owner.frame.getContext();
-      String pkg = context.getPackageName();
-      if (!pkg.equals(source.getResPackage())) return chain.proceed();
-      var res = context.getResources();
-      String entry;
-      try { entry = res.getResourceEntryName(source.getResId()); }
-      catch (android.content.res.Resources.NotFoundException unavailable) { return chain.proceed(); }
-      if (!isOosTransportContainer(entry)) return chain.proceed();
-      // This native AVD starts as play and ends as pause. The standard renderer
-      // supplies atEnd from the session state, including on a mid-animation reversal.
-      int glyph = res.getIdentifier("ic_media_play_button", "drawable", pkg);
-      if (glyph == 0) return chain.proceed();
-      Object replacement = resourceIcon.newInstance(glyph, getDescription.invoke(oldIcon));
-      Object[] args = chain.getArgs().toArray();
-      args[1] = copy.invoke(vm, getState.invoke(vm), replacement, getClick.invoke(vm));
-      args[7] = (Integer)args[7] & ~(7 << 3);
-      return chain.proceed(args);
-    });
+    ActionCopy actions = new ActionCopy(action);
+    runtime.module.hook(convert).setId("native-panels:media-action-source")
+        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
+          Context context = mediaContext;
+          if (context == null) return chain.proceed();
+          Object original = chain.getArg(0);
+          Object ext = extra.invoke(original);
+          Icon vendor = ext == null ? null : (Icon)source.invoke(ext);
+          int glyph = transportGlyph(context, vendor);
+          if (glyph == 0) return chain.proceed();
+          Object input = original;
+          if (drawable.invoke(original) == null) {
+            // Preserve OOS's Runnable, metadata and the shared lockscreen MediaAction.
+            Drawable present = (Drawable) fallback.invoke(ext);
+            input = actions.withIcon(original, present != null ? present : context.getDrawable(glyph), ext);
+            if (input == null) return chain.proceed();
+          }
+          Object result = chain.proceed(new Object[]{input, chain.getArg(1)});
+          if (!modelAction.isInstance(result)) return result;
+          try {
+            // Resource identity lets Compose animate play/pause and avoids a second
+            // hook, resource lookup and view-model copy on every player recomposition.
+            Object label = getDescription.invoke(modelIcon.invoke(result));
+            Object replacement = resourceIcon.newInstance(glyph, label);
+            Object converted = copy.invoke(result, modelId.invoke(result), replacement, modelClick.invoke(result));
+            if (input != original) restoredActions++;
+            return converted;
+          } catch (ReflectiveOperationException | RuntimeException unsupported) { return result; }
+        });
+    transportReady = true;
+    Class<?> session = runtime.type(MEDIA + "remedia.domain.interactor.MediaInteractorImpl$toMediaSessionModel$1");
+    for (String name : new String[]{"getPlayPauseAction", "getLeftAction", "getRightAction"})
+      runtime.module.deoptimize(session.getDeclaredMethod(name));
   }
 
-  static boolean isOosTransportContainer(String entry) {
-    return "qs_media_container_action_play".equals(entry) || "qs_media_container_action_pause".equals(entry);
+  static final class ActionCopy {
+    private final Method copy, callback, description, background, rebind;
+    ActionCopy(Class<?> type) throws NoSuchMethodException {
+      copy = type.getMethod("copy", Drawable.class, Runnable.class, CharSequence.class, Drawable.class,
+          Integer.class, type.getMethod("getMediaActionEx").getReturnType());
+      callback = type.getMethod("getAction");
+      description = type.getMethod("getContentDescription");
+      background = type.getMethod("getBackground");
+      rebind = type.getMethod("getRebindId");
+    }
+    Object withIcon(Object original, Drawable glyph, Object extra) throws ReflectiveOperationException {
+      Object run = callback.invoke(original);
+      if (glyph == null || run == null) return null;
+      return copy.invoke(original, glyph, run, description.invoke(original), background.invoke(original),
+          rebind.invoke(original), extra);
+    }
   }
 
-  static float mediaHeight(float compact, float expanded, float progress) {
-    float t = Float.isFinite(progress) ? Math.max(0f, Math.min(1f, progress)) : 0f;
-    return compact + (expanded - compact) * t;
+  private static int transportGlyph(Context context, Icon source) {
+    if (source == null || source.getType() != Icon.TYPE_RESOURCE
+        || !context.getPackageName().equals(source.getResPackage())) return 0;
+    var res = context.getResources();
+    try {
+      String target = transportResource(res.getResourceEntryName(source.getResId()));
+      return target == null ? 0 : res.getIdentifier(target, "drawable", context.getPackageName());
+    } catch (android.content.res.Resources.NotFoundException unavailable) { return 0; }
+  }
+
+  static String transportResource(String entry) {
+    if (entry == null) return null;
+    return switch (entry) {
+      // The native AVD starts at play. The renderer selects its end from the session state.
+      case "qs_media_container_action_play", "qs_media_container_action_pause" -> "ic_media_play_button";
+      case "qs_media_container_action_pre" -> "ic_media_prev";
+      case "qs_media_container_action_after" -> "ic_media_next";
+      default -> null;
+    };
   }
 
   private Scenes scenes() throws ReflectiveOperationException {
-    Feed feed = (Feed)getState.invoke(published);
-    if (feed == null) return Scenes.LEGACY;
+    return getState.invoke(published) instanceof Feed feed ? scenes(feed) : Scenes.LEGACY;
+  }
+
+  private Scenes scenes(Feed feed) throws ReflectiveOperationException {
     boolean any = (Boolean)hasAny.invoke(feed.interactor);
     boolean dismissed = any && (Boolean)isSwipedAway.invoke(feed.repository);
     boolean active = any && !dismissed && (Boolean)hasActive.invoke(feed.interactor);
@@ -304,11 +322,44 @@ final class CombinedMedia {
 
   void bind(Object owner) { stop(); model = owner; rendered = false; }
 
+  void switchPlayer() {
+    if (!listening) return;
+    ShadeDecor current = layout.hapticOwner();
+    stop();
+    rendered = false;
+    if (current != null) start(current.frame.getContext());
+  }
+
+  private boolean useOosHosts() {
+    ShadeDecor owner = layout.hapticOwner();
+    if (owner == null) return false;
+    try {
+      OosMediaHosts hosts = new OosMediaHosts(model, owner.frame);
+      hosts.observe(runtime.type("kotlin.jvm.functions.Function1"),
+          runtime.type("kotlin.Unit").getField("INSTANCE").get(null), value -> {
+            try { setState.invoke(published, value); }
+            catch (ReflectiveOperationException error) { layout.warn(error); }
+          });
+      oos = hosts;
+      return true;
+    } catch (ReflectiveOperationException | RuntimeException unavailable) {
+      layout.warn(unavailable);
+      return false;
+    }
+  }
+
   void start(Context context) {
     if (!installed || model == null || runtime.locked()) return;
     if (listening) { refresh(); return; }
     try {
       if (Settings.Global.getInt(context.getContentResolver(), "qs_media_controls", 1) <= 0) return;
+      // With no Compose feed, MediaObject and visibility fall through to OOS.
+      // Never attach a second player or manually reparent its lockscreen view.
+      if (runtime.enabled(Protocol.QS_OOS_MEDIA) && useOosHosts()) {
+        listening = true;
+        return;
+      }
+      mediaContext = context.getApplicationContext();
       repository = runtime.provider("providesMediaRepositoryProvider");
       Object manager = runtime.provider("providesMediaDataManagerProvider");
       Field source = Reflect.optionalField(manager.getClass(), "mediaDataFilter");
@@ -352,7 +403,7 @@ final class CombinedMedia {
   private Object playerEventOwner() {
     // UI detachment/locking stops our Compose feed, but must not leave the OEM
     // source cache stale for the next attach. Resolve only on an actual empty event.
-    if (!installed || playerEvents == null || runtime.combinedQs.status != R.string.combined_selected) return null;
+    if (!installed || playerEvents == null || oos != null || runtime.combinedQs.status != R.string.combined_selected) return null;
     try { return playerEvents.playerManager(runtime.provider("providesMediaDataManagerProvider")); }
     catch (Throwable unavailable) { layout.warn(unavailable); return null; }
   }
@@ -383,6 +434,7 @@ final class CombinedMedia {
   void stop() {
     main.removeCallbacks(refresh);
     listening = false;
+    if (oos != null) { oos.close(); oos = null; }
     Object oldListener = listener;
     listener = null;
     if (oldListener != null && filter != null) {
@@ -396,6 +448,7 @@ final class CombinedMedia {
     }
     try { entries.clear(repository == null ? null : store); }
     catch (Exception e) { layout.warn(e); }
+    mediaContext = null;
     repository = null;
   }
 
@@ -405,6 +458,8 @@ final class CombinedMedia {
       try { state = scenes().name(); } catch (ReflectiveOperationException ignored) {}
     }
     return "QS media: listening=" + listening + " bridged=" + entries.size()
-        + " nativeRendered=" + rendered + " scenes=" + state;
+        + " nativeRendered=" + rendered + " scenes=" + state
+        + " oosRequested=" + runtime.enabled(Protocol.QS_OOS_MEDIA) + " oosHosts=" + (oos != null)
+        + " transport=" + transportReady + " restoredActions=" + restoredActions;
   }
 }
