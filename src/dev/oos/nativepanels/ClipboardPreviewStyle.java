@@ -50,6 +50,27 @@ final class ClipboardPreviewStyle {
           return result;
         });
     ready = true;
+    // OOS resets both chips on every copy. It still binds the SystemUI share
+    // callback but only restores the remote chip when expanding the shelf.
+    try {
+      Class<?> controller = runtime.type("com.android.systemui.clipboardoverlay.ClipboardOverlayController");
+      Field view = Reflect.field(controller, "mView"), model = Reflect.field(controller, "mClipboardModel");
+      Field share = Reflect.field(overlay, "mShareChip"), sensitive = Reflect.field(model.getType(), "isSensitive");
+      var type = Reflect.method(model.getType(), "getType");
+      runtime.module.hook(controller.getDeclaredMethod("setExpandedView", Runnable.class))
+          .setId("native-panels:clipboard-share").setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+          .intercept(chain -> {
+            Object result = chain.proceed();
+            View preview = styledPreview.get();
+            if (preview == null || !runtime.enabled(Protocol.CLIPBOARD)) return result;
+            Object host = chain.getThisObject(), root = view.get(host), clip = model.get(host);
+            if (root != null && preview.getParent() == root && clip != null
+                && type.invoke(clip) instanceof Enum<?> kind && share.get(root) instanceof View chip) {
+              restoreShare(chip, kind.name(), sensitive.getBoolean(clip));
+            }
+            return result;
+          });
+    } catch (ReflectiveOperationException ignored) { /* Keep host actions on other versions. */ }
     // Keep the host's own one-word fit test, with the AOSP maximum of 50sp.
     try {
       Class<?> ext = runtime.type("com.oplus.systemui.clipboardoverlay.ClipboardOverlayControllerExImpl");
@@ -64,6 +85,12 @@ final class ClipboardPreviewStyle {
   }
 
   String report() { return "Clipboard preview: hook=" + ready + " styled=" + styled + " last=" + last; }
+
+  static void restoreShare(View chip, String kind, boolean sensitive) {
+    if (!sensitive && ("TEXT".equals(kind) || "IMAGE".equals(kind) || "URI".equals(kind))
+        && chip.getVisibility() == View.GONE && chip.isEnabled() && chip.isClickable()
+        && chip.hasOnClickListeners()) chip.setVisibility(View.VISIBLE);
+  }
 
   record Parts(FrameLayout preview, View border, TextView text, TextView hidden, ImageView image,
       ScrollView scroll, LinearLayout actions, FrameLayout share, FrameLayout remote) {

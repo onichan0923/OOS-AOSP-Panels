@@ -2,6 +2,7 @@
     <permission android:name="dev.oos.nativepanels.permission.CONTROL" android:protectionLevel="signature" />
     <uses-permission android:name="dev.oos.nativepanels.permission.CONTROL" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <queries>
         <package android:name="com.android.systemui" />
         <package android:name="com.android.launcher" />

@@ -162,8 +162,14 @@
     <string name="home_battery_desc">ロック画面を含むステータスバーに AOSP のバッテリーアイコンを表示します。変更後はシステム UI を再起動してください。</string>
     <string name="clipboard_overlay">AOSP クリップボード</string>
     <string name="clipboard_overlay_desc">テキストや画像をコピーしたときのプレビューと操作ボタンを AOSP スタイルに変更します。</string>
+    <string name="clipboard_sync_toast">「アプリサービス」と「Windows にリンク」の貼り付け通知を非表示</string>
     <string name="lock_overflow">ロック画面の通知アイコン</string>
     <string name="lock_overflow_desc">画面に収まらない通知をカードの下にアイコンでまとめて表示します。</string>
+    <string name="send_test_notification">テスト通知を送信</string>
+    <string name="pill_test_channel">テスト通知</string>
+    <string name="pill_test_title">テスト通知 %1$d</string>
+    <string name="pill_test_blocked">テスト通知を送信するには、通知を許可してください。</string>
+    <string name="pill_test_settings">設定</string>
     <string name="notification_cards">AOSP 通知カード</string>
     <string name="notification_cards_desc">一体型パネルで、通常の通知の背景、角の丸み、余白を AOSP のスタイルに変更します。</string>
     <string name="bluetooth_details">Android 標準の Bluetooth デバイス設定</string>

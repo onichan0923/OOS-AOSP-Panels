@@ -37,7 +37,18 @@ public class NotificationRowInsetTest {
     for (int state : new int[]{1, 2}) {
       stack.state = state;
       assertEquals(84, inset(84), 0f);
+      assertEquals(986, NotificationStackScrim.clipStart(986, 84, inset(84)), 0f);
     }
+  }
+
+  @Test public void firstRowRetainsItsRoundedTopWithMediaAndWhileScrolling() throws Exception {
+    for (float edge : new float[]{902, 1546, 1421.5f}) {
+      float firstRow = edge + inset(84);
+      assertEquals(firstRow, NotificationStackScrim.clipStart(edge + 84, 84, inset(84)), 0f);
+    }
+    assertEquals(0, NotificationStackScrim.clipStart(0, 84, 56), 0f);
+    assertEquals(70, NotificationStackScrim.clipStart(70, 84, 56), 0f);
+    assertEquals(1000, NotificationStackScrim.clipStart(1000, 0, 56), 0f);
   }
 
   @Test @Config(qualifiers = "land")

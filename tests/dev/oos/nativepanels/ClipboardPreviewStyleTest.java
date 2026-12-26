@@ -148,6 +148,36 @@ public class ClipboardPreviewStyleTest {
     assertFalse(apply());
   }
 
+  @Test public void expandedShelfRestoresShareAfterEachOosResetAndKeepsRemoteOptional() throws Exception {
+    int[] clicks = {0};
+    share.setOnClickListener(v -> clicks[0]++);
+    assertTrue(apply());
+    for (String kind : new String[]{"TEXT", "IMAGE", "URI"}) {
+      for (int visibility : new int[]{View.VISIBLE, View.GONE}) {
+        remote.setVisibility(visibility);
+        share.setVisibility(View.GONE);
+        ClipboardPreviewStyle.restoreShare(share, kind, false);
+        layout(320);
+        assertEquals(View.VISIBLE, share.getVisibility());
+        assertEquals(visibility, remote.getVisibility());
+        assertTrue(share.performClick());
+      }
+    }
+    assertEquals(6, clicks[0]);
+  }
+
+  @Test public void shareRequiresHostCallbackAndNonSensitiveSupportedContent() {
+    share.setVisibility(View.GONE);
+    ClipboardPreviewStyle.restoreShare(share, "TEXT", false);
+    assertEquals(View.GONE, share.getVisibility());
+    share.setOnClickListener(v -> fail());
+    ClipboardPreviewStyle.restoreShare(share, "TEXT", true);
+    ClipboardPreviewStyle.restoreShare(share, "OTHER", false);
+    share.setEnabled(false);
+    ClipboardPreviewStyle.restoreShare(share, "IMAGE", false);
+    assertEquals(View.GONE, share.getVisibility());
+  }
+
   @Test @Config(qualifiers = "w320dp-h720dp-night-mdpi")
   public void oneContinuousSurfaceBehindPreviewAndButtons() throws Exception {
     assertTrue(apply());

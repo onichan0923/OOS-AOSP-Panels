@@ -9,7 +9,11 @@ import android.content.pm.PackageInfo;
 import android.graphics.drawable.ColorDrawable;
 import android.view.View;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
+import android.widget.Button;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import java.io.File;
+import java.io.FileOutputStream;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import org.junit.Test;
@@ -25,61 +29,125 @@ import org.robolectric.shadows.ShadowBinder;
 public class ScreenshotPreviewTest {
   private final Context app = RuntimeEnvironment.getApplication();
   private final FrameLayout window = new FrameLayout(app);
-  private final LinearLayout actions = new LinearLayout(app);
-  private final class Thumbnail extends ImageView { Thumbnail() { super(app); } }
-  private final class Share extends ImageView { Share() { super(app); } }
-  private final class Longshot extends TextView { Longshot() { super(app); } }
-  private final Thumbnail image = new Thumbnail();
-  private final Share share = new Share();
-  private final Longshot longer = new Longshot();
+  private final LinearLayout panel = new LinearLayout(app), actions = new LinearLayout(app);
+  private final FrameLayout image = new FrameLayout(app);
+  private final Button share = new Button(app), longer = new Button(app), collect = new Button(app);
+  private final LinearLayout picker = new LinearLayout(app);
 
-  private void arrange(int width, int imageWidth, int imageHeight) {
-    window.addView(image);
-    window.addView(actions);
+  @org.junit.Before public void inflateScreenshot171110() {
+    var params = new FrameLayout.LayoutParams(-2, -2, android.view.Gravity.BOTTOM | android.view.Gravity.START);
+    params.setMarginStart(16);
+    params.setMarginEnd(16);
+    window.addView(panel, params);
+    panel.setOrientation(LinearLayout.VERTICAL);
+    panel.addView(image, new LinearLayout.LayoutParams(84, 185));
+    panel.addView(actions, new LinearLayout.LayoutParams(-2, -2));
+    actions.setMinimumHeight(200);
     actions.setOrientation(LinearLayout.VERTICAL);
-    actions.addView(share);
-    actions.addView(longer);
-    window.layout(0, 0, width, 891);
-    image.layout(16, 80, 16 + imageWidth, 80 + imageHeight);
-    share.layout(0, 0, 48, 48);
-    longer.layout(0, 48, 104, 96);
+    picker.setVisibility(View.GONE);
+    actions.addView(picker, new LinearLayout.LayoutParams(-1, 40));
+    for (Button button : new Button[]{collect, longer, share}) {
+      var lp = new LinearLayout.LayoutParams(84, 42);
+      lp.topMargin = 8;
+      actions.addView(button, lp);
+      button.setTextColor(0xffffffff);
+    }
+    share.setText("Share");
+    longer.setText("Scroll");
+    collect.setText("Save");
   }
 
-  @Test public void changesThePreviewInPlaceAndKeepsTheOriginalActions() {
-    arrange(411, 80, 160);
+  private void measure(int width) {
+    window.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY));
+    window.layout(0, 0, width, 300);
+  }
+
+  @Test public void keepsTheHostThumbnailAndClickTargetsOnOneSurface() throws Exception {
     int[] clicks = {0, 0, 0};
     ColorDrawable original = new ColorDrawable(0xff785640);
-    image.setImageDrawable(original);
+    image.setBackground(original);
     image.setOnClickListener(v -> clicks[0]++);
     share.setOnClickListener(v -> clicks[1]++);
     longer.setOnClickListener(v -> clicks[2]++);
-    longer.setText("Scroll");
-    assertTrue(ScreenshotPreview.apply(window));
-    assertSame(original, image.getDrawable());
-    assertTrue(image.getClipToOutline());
-    assertSame(window, image.getParent());
+    var shelf = ScreenshotPreview.apply(panel, image, actions, share, 411);
+    assertNotNull(shelf);
+    measure(411);
+    assertSame(original, image.getBackground());
+    assertFalse(image.getClipToOutline());
+    assertSame(panel, image.getParent());
     assertEquals(LinearLayout.HORIZONTAL, actions.getOrientation());
+    assertEquals(LinearLayout.HORIZONTAL, panel.getOrientation());
+    assertEquals(185, image.getHeight());
+    assertEquals(64, actions.getHeight());
+    assertEquals(12, actions.getLeft() - image.getRight());
+    assertEquals(8, share.getLeft() - longer.getRight());
+    assertEquals(48, share.getWidth());
+    assertEquals(48, share.getHeight());
+    assertEquals(8, panel.getHeight() - image.getBottom());
     assertEquals("Scroll", longer.getText().toString());
+    assertEquals("Share", share.getContentDescription());
     for (View v : new View[]{image, share, longer}) assertTrue(v.performClick());
     assertArrayEquals(new int[]{1, 1, 1}, clicks);
+    Bitmap bitmap = Bitmap.createBitmap(411, 300, Bitmap.Config.ARGB_8888);
+    window.draw(new Canvas(bitmap));
+    int junction = panel.getLeft() + image.getRight() + 3;
+    assertEquals(shelf.colors.surface, bitmap.getPixel(junction, 268));
+    assertEquals(0, bitmap.getPixel(junction, 208));
+    File dir = new File("build/screenshots");
+    dir.mkdirs();
+    try (var stream = new FileOutputStream(new File(dir, "screenshot-shelf.png"))) {
+      bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream);
+    }
+    bitmap.recycle();
   }
 
-  @Test public void narrowOverlayDoesNotClipTheScrollAction() {
-    arrange(120, 80, 160);
+  @Test public void rebindingRespectsOosAvailabilityAndFitsLargeLabels() {
+    collect.setText("Save to collection");
+    longer.setText("Capture more content");
+    longer.setTextColor(0x4dffffff);
+    longer.setEnabled(false);
+    var shelf = ScreenshotPreview.apply(panel, image, actions, share, 320);
+    assertNotNull(shelf);
+    measure(320);
+    assertTrue(panel.getRight() <= 304);
+    assertEquals(48, share.getWidth());
+    assertEquals(0x4d, longer.getCurrentTextColor() >>> 24);
+    assertFalse(longer.isEnabled());
+    collect.setVisibility(View.GONE);
+    actions.setMinimumHeight(200);
+    assertSame(shelf, ScreenshotPreview.apply(panel, image, actions, share, 320));
+    measure(320);
+    assertEquals(0, longer.getLeft());
+    assertEquals(64, actions.getHeight());
+    assertEquals(View.GONE, collect.getVisibility());
+    assertEquals(4, actions.getChildCount());
+  }
+
+  @Test public void landscapeKeepsTheNativeAspectRatioAndRightAnchor() {
+    ((FrameLayout.LayoutParams) panel.getLayoutParams()).gravity = android.view.Gravity.BOTTOM | android.view.Gravity.END;
+    image.setLayoutParams(new LinearLayout.LayoutParams(164, 76));
     longer.setVisibility(View.GONE);
-    assertTrue(ScreenshotPreview.apply(window));
-    assertEquals(LinearLayout.VERTICAL, actions.getOrientation());
+    assertNotNull(ScreenshotPreview.apply(panel, image, actions, share, 891));
+    measure(891);
+    assertEquals(875, panel.getRight());
+    assertEquals(164, image.getWidth());
+    assertEquals(76, image.getHeight());
     assertEquals(View.GONE, longer.getVisibility());
+    assertEquals(48, share.getWidth());
   }
 
-  @Test public void ignoresEditorsAndIncompleteOverlays() {
-    arrange(411, 410, 720);
-    assertFalse(ScreenshotPreview.apply(window));
-    image.layout(16, 80, 96, 240);
-    actions.removeAllViews();
-    assertFalse(ScreenshotPreview.apply(window));
-    assertNull(image.getBackground());
-    assertFalse(image.getClipToOutline());
+  @Test public void narrowWindowsPickersAndUnboundPreviewsKeepOosLayout() {
+    assertNull(ScreenshotPreview.apply(panel, image, actions, share, 200));
+    picker.setVisibility(View.VISIBLE);
+    assertNull(ScreenshotPreview.apply(panel, image, actions, share, 411));
+    picker.setVisibility(View.GONE);
+    image.getLayoutParams().height = -2;
+    assertNull(ScreenshotPreview.apply(panel, image, actions, share, 411));
+    assertNull(panel.getBackground());
+    assertEquals(LinearLayout.VERTICAL, panel.getOrientation());
+    assertEquals(LinearLayout.VERTICAL, actions.getOrientation());
+    assertEquals(200, actions.getMinimumHeight());
   }
 
   @Test public void optionalSystemProcessCanReadOnlyItsOwnSwitch() {

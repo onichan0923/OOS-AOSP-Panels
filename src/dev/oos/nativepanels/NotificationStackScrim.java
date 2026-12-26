@@ -58,32 +58,52 @@ final class NotificationStackScrim {
             ownsShade(runtime) ? null : chain.proceed());
   }
 
-  // OOS accounts for the grip in two places. The algorithm positions the rows,
-  // while the list extension contributes to measured content and scroll range.
-  // Read the live side inset so display density and configuration changes apply to both.
+  // OOS keeps separate copies of the grip inset for placement, measurement and
+  // clipping. Enable the adjustment only once all three paths are available.
   static void installRowInset(PanelRuntime runtime) throws ReflectiveOperationException {
     String pkg = "com.android.systemui.statusbar.notification.stack.";
     Class<?> list = runtime.type(pkg + "NotificationStackScrollLayout");
     Class<?> algorithm = runtime.type(pkg + "StackScrollAlgorithm");
     Class<?> extension = runtime.type("com.oplus.systemui.statusbar.notification.stack.NotificationStackScrollLayoutExtImpl");
+    Class<?> drawing = runtime.type("com.oplus.systemui.statusbar.notification.stack.OplusStackScrollAlgorithmExImpl");
+    Class<?> ambient = runtime.type(pkg + "AmbientState");
     Field host = Reflect.field(algorithm, "mHostView"), owner = Reflect.field(extension, "view");
     Field side = Reflect.field(list, "mSidePaddings"), state = Reflect.field(list, "mStatusBarState");
-    Method layout = algorithm.getDeclaredMethod("getScrimTopPaddingOrZero", runtime.type(pkg + "AmbientState"));
+    Field margin = Reflect.field(drawing, "mNotificationMarginWithScrim");
+    Method clip = drawing.getDeclaredMethod("calculateNotificationStackDrawStart", ViewGroup.class, ambient);
+    Method layout = algorithm.getDeclaredMethod("getScrimTopPaddingOrZero", ambient);
     Method measure = extension.getDeclaredMethod("getMinimumPaddingsScrimTop");
     if (layout.getReturnType() != float.class || measure.getReturnType() != int.class
+        || clip.getReturnType() != float.class || margin.getType() != float.class
         || side.getType() != int.class || state.getType() != int.class) return;
+    var installed = new java.util.concurrent.atomic.AtomicBoolean();
+    runtime.module.hook(clip).setId("native-panels:notification-clip-top")
+        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
+          float start = (float)chain.proceed();
+          if (!installed.get() || start <= 0 || !ownsShade(runtime)) return start;
+          float top = margin.getFloat(chain.getThisObject());
+          return clipStart(start, top, rowInset(top, chain.getArg(0), side, state));
+        });
     runtime.module.hook(layout).setId("native-panels:notification-row-top")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
           float top = (float)chain.proceed();
-          if (top <= 0 || !ownsShade(runtime)) return top;
+          if (!installed.get() || top <= 0 || !ownsShade(runtime)) return top;
           return rowInset(top, host.get(chain.getThisObject()), side, state);
         });
     runtime.module.hook(measure).setId("native-panels:notification-content-top")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
           int top = (int)chain.proceed();
-          if (top <= 0 || !ownsShade(runtime)) return top;
+          if (!installed.get() || top <= 0 || !ownsShade(runtime)) return top;
           return (int)rowInset(top, owner.get(chain.getThisObject()), side, state);
         });
+    installed.set(true);
+  }
+
+  static float clipStart(float start, float original, float inset) {
+    // Both the scrolling edge and its pinned QS minimum include the same margin.
+    // Retain the host's scroll, heads-up and expansion offsets.
+    return original > 0 && start >= original && inset > 0 && inset != original
+        ? start - original + inset : start;
   }
 
   static float rowInset(float top, Object host, Field side, Field state) throws IllegalAccessException {

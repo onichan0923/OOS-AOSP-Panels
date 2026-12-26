@@ -20,6 +20,7 @@ final class PanelRuntime {
   final Handler main = new Handler(Looper.getMainLooper());
   final CombinedQs combinedQs;
   final ClipboardPreviewStyle clipboard = new ClipboardPreviewStyle();
+  final ClipboardSyncToasts clipboardToasts = new ClipboardSyncToasts();
   final LockscreenOverflow overflow = new LockscreenOverflow();
   final HomeBatteryHook homeBattery = new HomeBatteryHook(this);
   final CombinedSettingsLaunch settingsLaunch = new CombinedSettingsLaunch(this);
@@ -216,6 +217,7 @@ final class PanelRuntime {
   private boolean available(String feature) {
     return switch (feature) {
       case Protocol.CLIPBOARD -> clipboard.ready;
+      case Protocol.CLIPBOARD_TOAST -> clipboardToasts.ready;
       case Protocol.LOCK_OVERFLOW -> overflow.ready;
       case Protocol.QS_CLOCK_SECONDS -> combinedQs.status == R.string.combined_selected;
       case "notification_cards" -> combinedQs.layout.cards.isReady() && combinedQs.status == R.string.combined_selected;
@@ -425,6 +427,7 @@ final class PanelRuntime {
       case "privacy" -> R.string.privacy;
       case "channels" -> R.string.channels;
       case Protocol.CLIPBOARD -> R.string.clipboard_overlay;
+      case Protocol.CLIPBOARD_TOAST -> R.string.clipboard_sync_toast;
       case Protocol.LOCK_OVERFLOW -> R.string.lock_overflow;
       case Protocol.QS_CLOCK_SECONDS -> R.string.qs_clock_seconds;
       case "notification_cards" -> R.string.notification_cards;
@@ -504,7 +507,7 @@ final class PanelRuntime {
         + new Event(R.string.status_hooks, wifiHook, detailsHook, mediaHook, navigationHook, carrierHook,
             modesHook, channelsHook, flashlightHook, privacyHook, detailsHook && users.ready).format(res) + "\n"
         + channels.report() + "\n"
-        + clipboard.report() + "\n" + overflow.report() + "\n"
+        + clipboard.report() + "\n" + clipboardToasts.report() + "\n" + overflow.report() + "\n"
         + res.getString(R.string.combined_qs) + " · " + res.getString(combinedQs.status) + "\n"
         + "QS setting: " + combinedQs.settingSource + "\n"
         + (combinedQs.status == R.string.combined_selected ? combinedQs.expansion.report()

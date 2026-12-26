@@ -161,8 +161,14 @@
     <string name="home_battery_desc">在状态栏和锁屏状态栏使用 AOSP 电池图标。更改后请重启系统界面。</string>
     <string name="clipboard_overlay">AOSP 剪贴板预览</string>
     <string name="clipboard_overlay_desc">复制文字或图片时，使用 AOSP 样式的预览和操作按钮。</string>
+    <string name="clipboard_sync_toast">隐藏「应用服务」和「连接至 Windows」读取剪贴板的提示</string>
     <string name="lock_overflow">锁屏通知胶囊</string>
     <string name="lock_overflow_desc">通知过多时，将显示不下的通知以图标收纳在最后一张完整卡片下方。</string>
+    <string name="send_test_notification">发送测试通知</string>
+    <string name="pill_test_channel">测试通知</string>
+    <string name="pill_test_title">测试通知 %1$d</string>
+    <string name="pill_test_blocked">请先允许发送通知。</string>
+    <string name="pill_test_settings">设置</string>
     <string name="notification_cards">AOSP 通知卡片</string>
     <string name="notification_cards_desc">在合并模式下，为普通通知使用 AOSP 的背景、圆角和间距。</string>
     <string name="bluetooth_details">原生蓝牙设备设置</string>

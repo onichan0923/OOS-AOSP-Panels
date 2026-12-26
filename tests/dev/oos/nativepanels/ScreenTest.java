@@ -136,12 +136,13 @@ public class ScreenTest {
   @Test public void clipboardAndKeyguardOptionsAreIndependentOfQuickSettings() throws Exception {
     try (TestSystemUiReceiver host = new TestSystemUiReceiver()) {
       host.runtime.clipboard.ready = true;
+      host.runtime.clipboardToasts.ready = true;
       host.runtime.overflow.ready = true;
       try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup()) {
         ShadowLooper.idleMainLooper();
         View root = controller.get().getWindow().getDecorView();
         assertFalse(((MaterialSwitch) root.findViewWithTag("combined_qs")).isChecked());
-        for (String key : new String[]{Protocol.CLIPBOARD, Protocol.LOCK_OVERFLOW}) {
+        for (String key : new String[]{Protocol.CLIPBOARD_TOAST, Protocol.CLIPBOARD, Protocol.LOCK_OVERFLOW}) {
           MaterialSwitch toggle = root.findViewWithTag(key);
           assertTrue(toggle.isEnabled());
           assertFalse(toggle.isChecked());
@@ -149,6 +150,7 @@ public class ScreenTest {
           ShadowLooper.idleMainLooper();
           assertTrue(toggle.isChecked());
           assertTrue(host.preferences.getBoolean(key, false));
+          if (key.equals(Protocol.CLIPBOARD_TOAST)) assertFalse(host.preferences.getBoolean(Protocol.CLIPBOARD, false));
         }
         assertFalse(host.preferences.getBoolean("notification_cards", false));
       }
@@ -316,7 +318,17 @@ public class ScreenTest {
       assertNotNull(findText(decor, activity.getString(R.string.privacy)));
       if ("ja".equals(tag)) assertNotNull(findText(decor, "パネルの動作を確認してから、置き換えを有効にしてください。"));
       assertHomeSwitches(decor);
+      TextView test = decor.findViewWithTag("send_test_notification");
+      TextView sync = decor.findViewWithTag(Protocol.CLIPBOARD_TOAST);
+      for (TextView label : new TextView[]{test, sync}) {
+        assertTrue(label.getLayout().getHeight() <= label.getHeight());
+        assertEquals(0, label.getLayout().getEllipsisCount(label.getLineCount() - 1));
+      }
       capture(decor, "locale-" + tag + ".png");
+      if ("ja".equals(tag)) {
+        sync.requestRectangleOnScreen(new android.graphics.Rect(0, 0, sync.getWidth(), sync.getHeight()), true);
+        capture(decor, "clipboard-settings-ja.png");
+      }
       findText(decor, activity.getString(R.string.restart_ui)).performClick();
       ShadowLooper.idleMainLooper();
       AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();

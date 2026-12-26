@@ -10,6 +10,7 @@ dev.oos.nativepanels:string/channels = 0x7f0f0056
 dev.oos.nativepanels:string/channels_open = 0x7f0f0059
 dev.oos.nativepanels:string/cleanup_error = 0x7f0f005f
 dev.oos.nativepanels:string/clipboard_overlay = 0x7f0f0184
+dev.oos.nativepanels:string/clipboard_sync_toast = 0x7f0f0186
 dev.oos.nativepanels:string/combined_fallback = 0x7f0f0063
 dev.oos.nativepanels:string/combined_oos = 0x7f0f0064
 dev.oos.nativepanels:string/combined_qs = 0x7f0f0065

@@ -9,9 +9,11 @@ final class Protocol {
   static final String TARGET = "com.android.systemui";
   static final String QS_CLOCK_SECONDS = "qs_clock_seconds";
   static final String CLIPBOARD = "clipboard_overlay";
+  static final String CLIPBOARD_TOAST = "clipboard_sync_toast";
   static final String LOCK_OVERFLOW = "lock_overflow";
+  static final String PILL_TEST_CHANNEL = "lock_overflow_test";
   static final String[] KEYS = {"internet", "modes", "bluetooth", "media", "channels", "flashlight", "ime", "privacy", "users", "notification_cards",
-      QS_CLOCK_SECONDS, CLIPBOARD, LOCK_OVERFLOW};
+      QS_CLOCK_SECONDS, CLIPBOARD, CLIPBOARD_TOAST, LOCK_OVERFLOW};
 
   static final String REVISION = "systemUiRevision";
   static final String AVAILABLE = "availableFeatures";

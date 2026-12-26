@@ -2,46 +2,61 @@ package dev.oos.nativepanels;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
-import android.content.res.Resources;
+import android.graphics.Color;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
+import android.text.TextUtils;
+import android.text.method.SingleLineTransformationMethod;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowManager;
-import android.widget.ImageView;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import io.github.libxposed.api.XposedInterface;
 import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.Locale;
+import java.util.WeakHashMap;
 
-/** Style the screenshot app's transient overlay in place. Never request or copy its image. */
+/** OOS Screenshot 17.11.10. The host draws and animates its own bitmap and handles every gesture. */
 final class ScreenshotPreview {
   static final String PACKAGE = "com.oplus.screenshot";
 
   static void install(ModuleEntry module, ClassLoader loader) throws ReflectiveOperationException {
-    Class<?> manager = Class.forName("android.view.WindowManagerImpl", false, loader);
-    Method add = manager.getDeclaredMethod("addView", View.class, ViewGroup.LayoutParams.class);
-    module.hook(add).setId("native-panels:screenshot-shelf")
+    Class<?> layer = Class.forName(PACKAGE + ".ui.widget.floating.FloatWindowLayer", false, loader);
+    Method widget = layer.getDeclaredMethod("getWindowWidget");
+    Class<?> type = widget.getReturnType();
+    Method preview = type.getDeclaredMethod("getPreview");
+    Method actions = type.getDeclaredMethod("getActionContainer");
+    Method share = type.getDeclaredMethod("getShareIconContainer");
+    Method border = preview.getReturnType().getDeclaredMethod("setBorderColor", int.class);
+    Method width = preview.getReturnType().getDeclaredMethod("setBorderWidthDst", float.class);
+    WeakHashMap<ViewGroup, Boolean> layers = new WeakHashMap<>();
+    // OOS assigns the thumbnail aspect ratio and the action column's minimum
+    // height after inflation. Adapt those final dimensions before the first
+    // measure so its touch rectangles and animation endpoints use our layout.
+    module.hook(layer.getDeclaredMethod("onMeasure", int.class, int.class))
+        .setId("native-panels:screenshot-shelf")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
-          Object result = chain.proceed();
-          if (chain.getArg(0) instanceof ViewGroup root
-              && chain.getArg(1) instanceof WindowManager.LayoutParams window
-              && window.type >= WindowManager.LayoutParams.FIRST_SYSTEM_WINDOW
-              && PACKAGE.equals(root.getContext().getPackageName()) && enabled(root.getContext())) {
-            // OOS can bind the floating preview just after adding its window.
-            root.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
-              @Override public void onLayoutChange(View v, int l, int t, int r, int b,
-                  int ol, int ot, int or, int ob) {
-                root.removeOnLayoutChangeListener(this);
-                try { apply(root); }
-                catch (RuntimeException | LinkageError ignored) { /* Leave unsupported previews to OOS. */ }
+          if (chain.getThisObject() instanceof ViewGroup root
+              && layers.computeIfAbsent(root, view -> enabled(view.getContext()))) {
+            try {
+              if (widget.invoke(root) instanceof LinearLayout panel && panel.getParent() == root
+                  && preview.invoke(panel) instanceof FrameLayout image
+                  && actions.invoke(panel) instanceof LinearLayout rail
+                  && share.invoke(panel) instanceof TextView button) {
+                Shelf shelf = apply(panel, image, rail, button, View.MeasureSpec.getSize((int)chain.getArg(0)));
+                if (shelf != null) {
+                  border.invoke(image, shelf.colors.surface);
+                  width.invoke(image, (float)shelf.colors.dp(4));
+                }
               }
-            });
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unsupported) {
+              layers.put(root, false);
+            }
           }
-          return result;
+          return chain.proceed();
         });
   }
 
@@ -53,76 +68,117 @@ final class ScreenshotPreview {
     } catch (RuntimeException unavailable) { return false; }
   }
 
-  private static String name(View view) {
-    String id = "";
-    if (view.getId() > 0) {
-      try { id = view.getResources().getResourceEntryName(view.getId()); }
-      catch (Resources.NotFoundException generated) { /* Use the host's view class. */ }
+  static Shelf apply(LinearLayout panel, FrameLayout image, LinearLayout rail, TextView share, int available) {
+    if (panel.getChildCount() != 2 || panel.getChildAt(0) != image || panel.getChildAt(1) != rail
+        || share.getParent() != rail || !(panel.getLayoutParams() instanceof ViewGroup.MarginLayoutParams window)
+        || !(image.getLayoutParams() instanceof LinearLayout.LayoutParams photo)
+        || !(rail.getLayoutParams() instanceof LinearLayout.LayoutParams row)
+        || photo.width <= 0 || photo.height <= 0 || rail.getVisibility() != View.VISIBLE) return null;
+    int count = 0;
+    for (int i = 0; i < rail.getChildCount(); i++) {
+      View action = rail.getChildAt(i);
+      if (action.getVisibility() == View.GONE) continue;
+      // SwitchPreviewView is a separate multi-window picker, not a shelf action.
+      if (!(action instanceof TextView) || !(action.getLayoutParams() instanceof LinearLayout.LayoutParams)) return null;
+      count++;
     }
-    return (id + "_" + view.getClass().getSimpleName()).toLowerCase(Locale.ROOT).replace("_", "");
+    if (count == 0) return null;
+    Shelf shelf = panel.getBackground() instanceof Shelf active ? active : null;
+    ShelfPalette p = shelf == null ? new ShelfPalette(panel.getContext()) : shelf.colors;
+    int pad = p.dp(8), gap = p.dp(12), size = p.dp(48);
+    int space = available - window.getMarginStart() - window.getMarginEnd()
+        - photo.width - 2 * pad - gap - (count - 1) * pad;
+    if (shelf == null) {
+      if (panel.getOrientation() != LinearLayout.VERTICAL || rail.getOrientation() != LinearLayout.VERTICAL
+          || photo.width < p.dp(40) || photo.width > p.dp(200) || space < count * size) return null;
+      shelf = new Shelf(p);
+      panel.setOrientation(LinearLayout.HORIZONTAL);
+      panel.setGravity(Gravity.BOTTOM | Gravity.START);
+      panel.setBackground(shelf);
+      panel.setPaddingRelative(pad, 0, pad, 0);
+      photo.gravity = Gravity.BOTTOM;
+      photo.bottomMargin = pad;
+      image.setElevation(p.dp(7));
+      row.gravity = Gravity.BOTTOM;
+      row.setMarginStart(gap);
+      row.resolveLayoutDirection(panel.getLayoutDirection());
+      rail.setGravity(Gravity.CENTER_VERTICAL);
+      rail.setOrientation(LinearLayout.HORIZONTAL);
+      rail.setPadding(0, pad, 0, pad);
+    }
+    // Split capture and later action updates can reset these OOS dimensions.
+    if (rail.getMinimumHeight() != 0) rail.setMinimumHeight(0);
+    boolean withShare = share.getVisibility() != View.GONE;
+    int labels = count - (withShare ? 1 : 0);
+    int maxLabel = Math.max(size, (space - (withShare ? size : 0)) / Math.max(1, labels));
+    int index = 0;
+    for (int i = 0; i < rail.getChildCount(); i++) {
+      if (!(rail.getChildAt(i) instanceof TextView action) || action.getVisibility() == View.GONE) continue;
+      LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) action.getLayoutParams();
+      lp.width = action == share ? size : ViewGroup.LayoutParams.WRAP_CONTENT;
+      lp.height = size;
+      lp.gravity = Gravity.CENTER_VERTICAL;
+      lp.setMargins(0, 0, 0, 0);
+      lp.setMarginStart(index++ == 0 ? 0 : pad);
+      lp.setMarginEnd(0);
+      lp.resolveLayoutDirection(rail.getLayoutDirection());
+      shelf.style(action, action == share, maxLabel);
+    }
+    return shelf;
   }
 
-  private static final class Parts {
-    ImageView image;
-    final ArrayList<View> actions = new ArrayList<>();
+  /** Only the lower 64dp is painted. No overlay view can intercept a swipe or tap. */
+  static final class Shelf extends LayerDrawable {
+    final ShelfPalette colors;
 
-    void collect(View v, int depth) {
-      if (depth > 12) return;
-      String key = name(v);
-      if (key.contains("toolbar") || key.contains("editorroot") || key.contains("settings")) return;
-      if (v instanceof ImageView thumbnail && (key.contains("preview") || key.contains("thumbnail")
-          || key.contains("minipic") || key.contains("shotimage") || key.contains("smallimage"))) {
-        if (image == null || thumbnail.getWidth() > image.getWidth()) image = thumbnail;
-      } else if ((v instanceof TextView || v instanceof ImageView || v.isClickable())
-          && (key.contains("share") || key.contains("longshot") || key.contains("scrollshot")
-          || key.contains("longscreen") || key.contains("scrollcapture") || key.contains("edit"))) {
-        actions.add(v);
-        return;
+    Shelf(ShelfPalette p) {
+      super(new Drawable[]{p.round(p.surface, 32)});
+      colors = p;
+      setLayerHeight(0, p.dp(64));
+      setLayerGravity(0, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
+    }
+
+    void style(TextView action, boolean share, int maxLabel) {
+      ShelfPalette p = colors;
+      int size = p.dp(48);
+      if (!(action.getBackground() instanceof Chip)) {
+        action.setBackgroundTintList(null);
+        action.setBackground(new Chip(p));
+        action.setGravity(Gravity.CENTER);
+        action.setElevation(0);
+        action.setMinimumWidth(0);
+        action.setMinimumHeight(0);
+        int side = share ? 0 : p.dp(12);
+        action.setPadding(side, 0, side, 0);
+        if (share) {
+          if (TextUtils.isEmpty(action.getContentDescription())) action.setContentDescription(action.getText());
+          action.setTransformationMethod(new SingleLineTransformationMethod() {
+            @Override public CharSequence getTransformation(CharSequence source, View view) { return ""; }
+          });
+          LayerDrawable icon = new LayerDrawable(new Drawable[]{new ShelfIcon(ShelfIcon.Action.SHARE, p.foreground)});
+          icon.setLayerSize(0, p.dp(24), p.dp(24));
+          icon.setLayerGravity(0, Gravity.CENTER);
+          action.setForeground(icon);
+        } else {
+          action.setMaxLines(1);
+          action.setEllipsize(TextUtils.TruncateAt.END);
+          action.setCompoundDrawableTintList(ColorStateList.valueOf(p.foreground));
+        }
       }
-      if (v instanceof ViewGroup parent)
-        for (int i = 0; i < parent.getChildCount(); i++) collect(parent.getChildAt(i), depth + 1);
+      if (action.getMinWidth() != size) action.setMinWidth(size);
+      int maximum = share ? size : maxLabel;
+      if (action.getMaxWidth() != maximum) action.setMaxWidth(maximum);
+      // OOS communicates unavailable long capture and forbidden sharing via text alpha.
+      int alpha = Color.alpha(action.getCurrentTextColor());
+      int color = (p.foreground & 0xffffff) | (alpha << 24);
+      if (action.getCurrentTextColor() != color) action.setTextColor(color);
+      if (share && action.getForeground() != null) action.getForeground().setAlpha(alpha);
     }
   }
 
-  static boolean apply(ViewGroup root) {
-    Parts parts = new Parts();
-    parts.collect(root, 0);
-    ImageView image = parts.image;
-    if (image == null || parts.actions.isEmpty() || parts.actions.size() > 5) return false;
-    ShelfPalette p = new ShelfPalette(root.getContext());
-    // Do not change the full screen editor or the scrolling capture canvas.
-    if (image.getWidth() < p.dp(40) || image.getWidth() > p.dp(192) || image.getHeight() < p.dp(32)
-        || image.getHeight() > p.dp(360)) return false;
-    int edge = p.dp(4), pad = p.dp(8);
-    image.setBackground(p.round(p.surface, 16));
-    image.setPadding(edge, edge, edge, edge);
-    image.setClipToOutline(true);
-    image.setElevation(p.dp(7));
-    if (parts.actions.get(0).getParent() instanceof LinearLayout rail
-        && rail.getChildCount() == parts.actions.size()
-        && parts.actions.stream().allMatch(action -> action.getParent() == rail)) {
-      int available = root.getWidth();
-      if (rail.getParent() instanceof View parent) available = Math.min(available, parent.getWidth());
-      int needed = pad;
-      for (View action : parts.actions) needed += Math.max(p.dp(48), action.getWidth()) + pad;
-      if (needed <= available) {
-        rail.setOrientation(LinearLayout.HORIZONTAL);
-        rail.setGravity(Gravity.CENTER);
-        rail.setBackground(p.round(p.surface, 32));
-        rail.setPadding(pad, pad, pad, pad);
-      }
+  private static final class Chip extends RippleDrawable {
+    Chip(ShelfPalette p) {
+      super(ColorStateList.valueOf((p.foreground & 0xffffff) | 0x33000000), p.round(p.accent, 32), null);
     }
-    for (View action : parts.actions) {
-      action.setBackground(new RippleDrawable(ColorStateList.valueOf((p.foreground & 0xffffff) | 0x33000000),
-          p.round(p.accent, 32), null));
-      if (action instanceof TextView label) {
-        label.setGravity(Gravity.CENTER);
-        label.setTextColor(p.foreground);
-        label.setCompoundDrawableTintList(ColorStateList.valueOf(p.foreground));
-      } else if (action instanceof ImageView icon) {
-        icon.setImageTintList(ColorStateList.valueOf(p.foreground));
-      }
-    }
-    return true;
   }
 }

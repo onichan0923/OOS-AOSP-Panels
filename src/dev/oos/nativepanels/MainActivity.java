@@ -12,6 +12,8 @@ import android.util.TypedValue;
 import android.view.*;
 import android.widget.*;
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.ViewModelProvider;
@@ -37,6 +39,11 @@ public final class MainActivity extends AppCompatActivity {
   private final Map<String, Boolean> values = new LinkedHashMap<>();
   private MaterialTextView stateTitle, stateDetail, reportView;
   private ScrollView scroll;
+  private final ActivityResultLauncher<String> testNotificationPermission = registerForActivityResult(
+      new ActivityResultContracts.RequestPermission(), granted -> {
+        if (granted) PillTestNotification.send(this, scroll);
+        else PillTestNotification.blocked(this, scroll, false);
+      });
   private boolean updating, connected, ready;
   private String report;
   private OnBackPressedCallback back;
@@ -451,8 +458,19 @@ public final class MainActivity extends AppCompatActivity {
       retry.setTag(tag + "_scope_retry");
       actions.addView(retry, new LinearLayout.LayoutParams(0, -2, 1));
     }
-    if (persistent || "notification_cards".equals(key)
-        || Protocol.CLIPBOARD.equals(key) || Protocol.LOCK_OVERFLOW.equals(key)) {
+    if (Protocol.LOCK_OVERFLOW.equals(key)) {
+      MaterialButton test = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonTonalStyle);
+      test.setTag("send_test_notification");
+      test.setText(R.string.send_test_notification);
+      test.setAllCaps(false);
+      test.setOnClickListener(v -> {
+        String permission = android.Manifest.permission.POST_NOTIFICATIONS;
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(permission) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+          testNotificationPermission.launch(permission);
+        else PillTestNotification.send(this, scroll);
+      });
+      actions.addView(test, new LinearLayout.LayoutParams(0, -2, 1));
+    } else if (persistent || "notification_cards".equals(key) || Protocol.CLIPBOARD.equals(key)) {
       actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
     } else if ("channels".equals(key)) {
       MaterialTextView hint = label(getString(R.string.channels_hint), 13, false);
@@ -514,23 +532,25 @@ public final class MainActivity extends AppCompatActivity {
         });
     body.addView(actions);
     card.addView(body);
-    if (combined) card.setShapeAppearanceModel(card.getShapeAppearanceModel().toBuilder()
+    boolean clipboard = Protocol.CLIPBOARD.equals(key);
+    if (combined || clipboard) card.setShapeAppearanceModel(card.getShapeAppearanceModel().toBuilder()
         .setBottomLeftCornerSize(dp(4)).setBottomRightCornerSize(dp(4)).build());
-    margin(card, 0, combined ? 2 : 12);
+    margin(card, 0, combined || clipboard ? 2 : 12);
     page.addView(card);
-    if (combined) addClockSecondsRow(page);
+    if (combined) addOptionRow(page, Protocol.QS_CLOCK_SECONDS, R.string.qs_clock_seconds, R.drawable.ic_clock);
+    if (clipboard) addOptionRow(page, Protocol.CLIPBOARD_TOAST, R.string.clipboard_sync_toast, R.drawable.ic_dnd);
   }
 
-  private void addClockSecondsRow(LinearLayout page) {
+  private void addOptionRow(LinearLayout page, String key, int label, int icon) {
     MaterialCardView item = card(color(com.google.android.material.R.attr.colorSurfaceContainer), 28);
     item.setShapeAppearanceModel(item.getShapeAppearanceModel().toBuilder()
         .setTopLeftCornerSize(dp(4)).setTopRightCornerSize(dp(4)).build());
     MaterialSwitch toggle = new MaterialSwitch(this);
-    toggle.setTag(Protocol.QS_CLOCK_SECONDS);
-    toggle.setText(R.string.qs_clock_seconds);
+    toggle.setTag(key);
+    toggle.setText(label);
     toggle.setTextSize(16);
     toggle.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-    toggle.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_clock, 0, 0, 0);
+    toggle.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0);
     toggle.setCompoundDrawableTintList(toggle.getTextColors());
     toggle.setCompoundDrawablePadding(dp(16));
     toggle.setSwitchPadding(dp(12));
@@ -540,9 +560,9 @@ public final class MainActivity extends AppCompatActivity {
     if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true))
       toggle.setBackgroundResource(ripple.resourceId);
     toggle.setOnCheckedChangeListener((button, checked) -> {
-      if (!updating) request("set", Protocol.QS_CLOCK_SECONDS, checked);
+      if (!updating) request("set", key, checked);
     });
-    switches.put(Protocol.QS_CLOCK_SECONDS, toggle);
+    switches.put(key, toggle);
     item.addView(toggle, new FrameLayout.LayoutParams(-1, -2));
     margin(item, 0, 12);
     page.addView(item);

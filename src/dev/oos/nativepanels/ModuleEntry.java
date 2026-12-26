@@ -50,7 +50,9 @@ public final class ModuleEntry extends XposedModule {
     installPart("bluetooth-dialog-icons", () -> BluetoothDialogIcons.install(runtime));
     installPart("home-battery", runtime.homeBattery::install);
     installPart("clipboard-overlay", () -> runtime.clipboard.install(runtime));
+    installPart("clipboard-sync-toast", () -> runtime.clipboardToasts.install(runtime));
     installPart("lockscreen-overflow", () -> runtime.overflow.install(runtime));
+    installPart("pill-test-grouping", () -> PillTestGrouping.install(runtime));
     installPart("notification-handle", () -> NotificationStackScrim.installHandle(runtime));
     installPart("notification-row-inset", () -> NotificationStackScrim.installRowInset(runtime));
     installPart("combined-qs", () -> runtime.combinedQs.install());
