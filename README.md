@@ -1,8 +1,22 @@
 # Shirasagi・歐加原生面板
 
-**Shirasagi · OPlus AOSP Panels** 是為 ColorOS 17 國際版設計的 LSPosed 模組，為系統介面加入 AOSP 快速設定、通知面板與狀態列元件。
+**繁體中文** · [English](README.en.md) · [日本語](README.ja.md)
+
+**Shirasagi · OPlus AOSP Panels** 是為 ColorOS 17 國際版設計的 LSPosed 模組，為系統介面加入 AOSP 快速設定、通知面板與狀態列元件。快速設定僅支援「經典」樣式。
 
 [下載正式版（GitHub Releases）](https://github.com/onichan0923/OOS-AOSP-Panels/releases) · [下載測試版（GitHub Actions）](https://github.com/onichan0923/OOS-AOSP-Panels/actions/workflows/build-apk.yml)
+
+## 功能
+
+| 位置 | 功能 |
+| --- | --- |
+| 快速設定與狀態列 | AOSP 磁貼與亮度滑桿、媒體卡片、橫屏雙欄、時鐘顯秒、原生錄屏磁貼、AOSP 電池圖示 |
+| OOS 快速設定 | 可單獨替換網路、藍牙、媒體輸出、勿擾、手電筒亮度、使用者切換與隱私面板 |
+| 通知 | AOSP 通知卡片、長按管理通知頻道 |
+| 鎖屏 | 將多出的通知收進圖示膠囊，底部通知膠囊可改用主題純色背景 |
+| 截圖 | AOSP 預覽浮窗，可隱藏 Mind Space、加入刪除按鈕 |
+| 剪貼簿 | AOSP 預覽浮窗，可隱藏「應用程式服務」和「連結至 Windows」讀取剪貼簿的提示 |
+| 系統與桌面 | 原生權限視窗、藍牙裝置詳情、輸入法選單，圖示包配色隨主題與深淺模式更新 |
 
 ## 授權
 
