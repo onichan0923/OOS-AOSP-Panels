@@ -398,9 +398,12 @@ public class ScreenTest {
       TextView heading = decor.findViewWithTag("home_title");
       assertNotNull(heading);
       String version = GitHubUpdates.INSTALLED_LABEL;
-      assertEquals(shortName + "\u2002" + version, heading.getText().toString());
+      boolean ci = "ci".equals(BuildConfig.BUILD_TYPE);
+      assertEquals(shortName + "\u2002" + version + (ci ? "\u00a0CI" : ""), heading.getText().toString());
+      var spans = (android.text.Spanned) heading.getText();
+      assertEquals(ci ? 1 : 0, spans.getSpans(0, spans.length(), CiBadge.class).length);
       String spokenVersion = activity.getString(R.string.installed_version, version);
-      assertEquals(shortName + " " + spokenVersion, heading.getContentDescription().toString());
+      assertEquals(shortName + " " + spokenVersion + (ci ? " CI" : ""), heading.getContentDescription().toString());
       assertNull(findText(decor, spokenVersion));
       var pm = activity.getPackageManager();
       assertEquals(shortName, activity.getTitle().toString());
@@ -437,7 +440,7 @@ public class ScreenTest {
             : LineBreakConfig.LINE_BREAK_WORD_STYLE_NONE, label.getLineBreakWordStyle());
       }
       int narrowLines = sync.getLineCount() + capsule.getLineCount() + summary.getLineCount();
-      capture(decor, "locale-" + tag + ".png");
+      capture(decor, (ci ? "ci-" : "locale-") + tag + ".png");
       assertLabelsFit((View) heading.getParent().getParent());
       assertTrue(sync.getLineCount() + capsule.getLineCount() + summary.getLineCount() < narrowLines);
       help.performClick();

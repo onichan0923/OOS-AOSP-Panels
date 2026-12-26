@@ -65,6 +65,7 @@ public final class MainActivity extends AppCompatActivity {
   private ImageView stateIcon;
   private boolean appliedQs, appliedBattery, revisionChanged, restartRequired;
   private UpdateCheckDialog.Check updates;
+  private boolean showIntro;
   private boolean restarting;
   private Bundle availableFeatures = Bundle.EMPTY;
   private final Set<String> pendingSettings = new HashSet<>();
@@ -117,10 +118,11 @@ public final class MainActivity extends AppCompatActivity {
     getOnBackPressedDispatcher().addCallback(this, back);
     report = offlineReport();
     showHome();
+    showIntro = HelpDialog.shouldIntroduce(this);
     updates = new ViewModelProvider(this).get(UpdateCheckDialog.Check.class);
     // Start even if another window has focus. Rotation retains the request and its result.
     updates.startIfNeeded();
-    updates.result.observe(this, ignored -> handler.post(this::showAvailableUpdate));
+    updates.result.observe(this, ignored -> handler.post(this::showStartupDialog));
   }
 
   @Override protected void onSaveInstanceState(Bundle out) {
@@ -149,23 +151,36 @@ public final class MainActivity extends AppCompatActivity {
 
   @Override protected void onPostResume() {
     super.onPostResume();
-    handler.post(this::showAvailableUpdate);
+    handler.post(this::showStartupDialog);
   }
 
   @Override public void onWindowFocusChanged(boolean hasFocus) {
     super.onWindowFocusChanged(hasFocus);
-    if (hasFocus) handler.post(this::showAvailableUpdate);
+    if (hasFocus) handler.post(this::showStartupDialog);
   }
 
-  private void showAvailableUpdate() {
+  private void showStartupDialog() {
     if (updates == null || !hasWindowFocus() || isFinishing() || isDestroyed()
         || !getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)
         || getSupportFragmentManager().isStateSaved()) return;
-    GitHubUpdates.Result result = updates.result.getValue();
-    if (result != null && result.status() == GitHubUpdates.Status.AVAILABLE && !updates.promptHandled
-        && getSupportFragmentManager().findFragmentByTag(UpdateCheckDialog.TAG) == null) {
-      new UpdateCheckDialog().showNow(getSupportFragmentManager(), UpdateCheckDialog.TAG);
+    var fragments = getSupportFragmentManager();
+    if (fragments.findFragmentByTag(HelpDialog.TAG) != null
+        || fragments.findFragmentByTag(UpdateCheckDialog.TAG) != null) return;
+    if (showIntro) {
+      showHelp();
+      return;
     }
+    GitHubUpdates.Result result = updates.result.getValue();
+    if (result != null && result.status() == GitHubUpdates.Status.AVAILABLE && !updates.promptHandled) {
+      new UpdateCheckDialog().showNow(fragments, UpdateCheckDialog.TAG);
+    }
+  }
+
+  private void showHelp() {
+    var fragments = getSupportFragmentManager();
+    if (fragments.isStateSaved() || fragments.findFragmentByTag(HelpDialog.TAG) != null) return;
+    new HelpDialog().showNow(fragments, HelpDialog.TAG);
+    showIntro = false;
   }
 
   @Override protected void onStart() {
@@ -241,17 +256,21 @@ public final class MainActivity extends AppCompatActivity {
     };
     // Keep the version on the title baseline and measure both before sizing the title.
     String version = GitHubUpdates.INSTALLED_LABEL;
-    SpannableString heading = new SpannableString(getTitle() + "\u2002" + version);
-    int start = heading.length() - version.length();
+    boolean ci = "ci".equals(BuildConfig.BUILD_TYPE);
+    String prefix = getTitle() + "\u2002";
+    SpannableString heading = new SpannableString(prefix + version + (ci ? "\u00a0CI" : ""));
+    int start = prefix.length(), end = start + version.length();
     int versionSize = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14,
         getResources().getDisplayMetrics()));
-    heading.setSpan(new AbsoluteSizeSpan(versionSize), start, heading.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-    heading.setSpan(new TypefaceSpan("sans-serif"), start, heading.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    heading.setSpan(new AbsoluteSizeSpan(versionSize), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    heading.setSpan(new TypefaceSpan("sans-serif"), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     heading.setSpan(new ForegroundColorSpan(color(com.google.android.material.R.attr.colorOnSurfaceVariant)),
-        start, heading.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    if (ci) heading.setSpan(new CiBadge(title), end + 1, heading.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     title.setTag("home_title");
     title.setText(heading);
-    title.setContentDescription(getTitle() + " " + getString(R.string.installed_version, version));
+    title.setContentDescription(getTitle() + " " + getString(R.string.installed_version, version)
+        + (ci ? " CI" : ""));
     title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
     title.setTextColor(color(com.google.android.material.R.attr.colorOnSurface));
     title.setIncludeFontPadding(false);
@@ -267,14 +286,10 @@ public final class MainActivity extends AppCompatActivity {
     log.setOnClickListener(v -> showDiagnostics());
     MaterialButton help = iconButton(R.drawable.ic_help, getString(R.string.help_title));
     help.setTag("help");
-    help.setOnClickListener(v -> {
-      var fragments = getSupportFragmentManager();
-      if (!fragments.isStateSaved() && fragments.findFragmentByTag(HelpDialog.TAG) == null)
-        new HelpDialog().showNow(fragments, HelpDialog.TAG);
-    });
+    help.setOnClickListener(v -> showHelp());
     for (MaterialButton action : new MaterialButton[] {log, help}) {
       LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(48), dp(48));
-      params.setMarginStart(dp(8));
+      params.setMarginStart(dp(ci ? 4 : 8));
       top.addView(action, params);
     }
     page.addView(top);

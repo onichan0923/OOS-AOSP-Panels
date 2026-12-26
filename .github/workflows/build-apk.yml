@@ -32,9 +32,9 @@ jobs:
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"'
 
       - name: Run unit tests
-        run: ./gradlew --stacktrace testDebugUnitTest
+        run: ./gradlew --stacktrace testDebugUnitTest testCiUnitTest --tests '*ScreenTest.*HomeAndDiagnostics'
 
-      - name: Build signed release APK
+      - name: Build signed CI and release APKs
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           OOS_KEYSTORE_BASE64: ${{ secrets.OOS_KEYSTORE_BASE64 }}
@@ -47,26 +47,36 @@ jobs:
           trap 'rm -f -- test-signing.p12' EXIT
           printf '%s' "$OOS_KEYSTORE_BASE64" | base64 --decode > test-signing.p12
           unset OOS_KEYSTORE_BASE64
-          ./gradlew --no-daemon assembleRelease
+          ./gradlew --no-daemon assembleCi assembleRelease
 
-      - name: Verify signing certificate and prepare APK
+      - name: Verify signing certificates and prepare APKs
         id: verify
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: |
           set -euo pipefail
-          dir=build/outputs/apk/release
-          entry=$(jq -ce '.elements | select(length == 1) | first' "$dir/output-metadata.json")
-          version=$(jq -er '.versionName' <<< "$entry")
-          apk="$dir/$(jq -er '.outputFile' <<< "$entry")"
           signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          digest=$("$signer" verify --print-certs "$apk" | awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}')
           expected=83cf016702121d7bf2adbc358418563e074510b5e44d8ae004dc47110a2cd818
-          if [[ "$digest" != "$expected" ]]; then
-            echo "::error::APK signer does not match the original certificate"
-            exit 1
-          fi
-          mkdir -p dist
-          cp "$apk" "dist/OOS-AOSP-Panels-$version.apk"
+          for variant in ci release; do
+            dir="build/outputs/apk/$variant"
+            entry=$(jq -ce --arg variant "$variant" 'select(.variantName == $variant) | .elements | select(length == 1) | first' "$dir/output-metadata.json")
+            version=$(jq -er '.versionName' <<< "$entry")
+            code=$(jq -er '.versionCode' <<< "$entry")
+            apk="$dir/$(jq -er '.outputFile' <<< "$entry")"
+            digest=$("$signer" verify --print-certs "$apk" | awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}')
+            if [[ "$digest" != "$expected" ]]; then
+              echo "::error::$variant APK signer does not match the original certificate"
+              exit 1
+            fi
+            if [[ "$variant" == ci ]]; then
+              tested="$version/$code"
+              suffix=-CI
+            else
+              [[ "$tested" == "$version/$code" ]]
+              suffix=
+            fi
+            mkdir -p "dist/$variant"
+            cp "$apk" "dist/$variant/OOS-AOSP-Panels-$version$suffix.apk"
+          done
 
       - name: Upload signed test APK
         id: upload
@@ -74,7 +84,15 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: OOS-AOSP-Panels-test-${{ github.run_id }}-${{ github.run_attempt }}
-          path: dist/*.apk
+          path: dist/ci/*.apk
+          if-no-files-found: error
+
+      - name: Stage the matching signed APK for release approval
+        if: steps.verify.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OOS-AOSP-Panels-release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/release/*.apk
           if-no-files-found: error
 
       - name: Link the tested artifact
@@ -82,4 +100,4 @@ jobs:
         env:
           ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
           ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
-        run: echo "[Download signed APK]($ARTIFACT_URL) · Artifact ID \`$ARTIFACT_ID\`" >> "$GITHUB_STEP_SUMMARY"
+        run: echo "[Download signed CI APK]($ARTIFACT_URL) · Artifact ID \`$ARTIFACT_ID\`" >> "$GITHUB_STEP_SUMMARY"

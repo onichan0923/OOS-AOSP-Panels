@@ -44,6 +44,10 @@ android {
     }
     buildTypes {
         release { signingConfig signingConfigs.testRelease; minifyEnabled false }
+        ci {
+            initWith release
+            matchingFallbacks = ['release']
+        }
         debug {
             if (file('test-signing.p12').isFile() && System.getenv('OOS_STORE_PASSWORD') && System.getenv('OOS_KEY_PASSWORD')) {
                 signingConfig signingConfigs.testRelease

@@ -2,7 +2,9 @@ package dev.oos.nativepanels;
 
 import android.app.Dialog;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -14,6 +16,25 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 public final class HelpDialog extends DialogFragment {
   static final String TAG = "help";
+  private static final String INTRO_SHOWN = "intro_shown";
+
+  static boolean shouldIntroduce(Context context) {
+    if (context.getSharedPreferences(TAG, Context.MODE_PRIVATE).getBoolean(INTRO_SHOWN, false))
+      return false;
+    // Existing installations predate this preference. An APK update must stay quiet.
+    try {
+      var info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+      return info.firstInstallTime > 0 && info.firstInstallTime == info.lastUpdateTime;
+    } catch (PackageManager.NameNotFoundException unavailable) {
+      return false;
+    }
+  }
+
+  @Override public void onStart() {
+    super.onStart();
+    requireContext().getSharedPreferences(TAG, Context.MODE_PRIVATE).edit()
+        .putBoolean(INTRO_SHOWN, true).apply();
+  }
 
   @Override public Dialog onCreateDialog(Bundle state) {
     var dialog = new MaterialAlertDialogBuilder(requireContext());

@@ -14,6 +14,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.util.ReflectionHelpers;
@@ -32,6 +33,49 @@ public class ReleaseDialogsTest {
     worker.join(3000);
     assertFalse(worker.isAlive());
     ShadowLooper.idleMainLooper();
+  }
+
+  private static void installation(long first, long updated) throws Exception {
+    var app = RuntimeEnvironment.getApplication();
+    var info = app.getPackageManager().getPackageInfo(app.getPackageName(), 0);
+    info.firstInstallTime = first;
+    info.lastUpdateTime = updated;
+    shadowOf(app.getPackageManager()).installPackage(info);
+  }
+
+  @Test public void freshInstallOpensHelpOnlyOnceAndDefersAnAvailableUpdate() throws Exception {
+    installation(1000, 1000);
+    var newer = new GitHubUpdates.Release(GitHubUpdates.Version.parse("1.2.0"), "v1.2.0");
+    ShadowGitHubUpdates.response = new GitHubUpdates.Result(GitHubUpdates.Status.AVAILABLE, newer);
+    try (var ui = Robolectric.buildActivity(MainActivity.class).setup().visible().windowFocusChanged(true)) {
+      finishCheck(ui.get());
+      assertTrue(dialog(ui.get(), HelpDialog.TAG).isShowing());
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(UpdateCheckDialog.TAG));
+      ui.recreate().visible().windowFocusChanged(true);
+      ShadowLooper.idleMainLooper();
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(UpdateCheckDialog.TAG));
+      dialog(ui.get(), HelpDialog.TAG).getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+      ShadowLooper.idleMainLooper();
+      ui.windowFocusChanged(true);
+      ShadowLooper.idleMainLooper();
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(HelpDialog.TAG));
+      assertTrue(dialog(ui.get(), UpdateCheckDialog.TAG).isShowing());
+    }
+    ShadowGitHubUpdates.reset();
+    try (var ui = Robolectric.buildActivity(MainActivity.class).setup().visible().windowFocusChanged(true)) {
+      finishCheck(ui.get());
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(HelpDialog.TAG));
+      ui.get().getWindow().getDecorView().findViewWithTag("help").performClick();
+      assertTrue(dialog(ui.get(), HelpDialog.TAG).isShowing());
+    }
+  }
+
+  @Test public void upgradeFromBeforeTheIntroDoesNotShowIt() throws Exception {
+    installation(1000, 2000);
+    try (var ui = Robolectric.buildActivity(MainActivity.class).setup().visible().windowFocusChanged(true)) {
+      finishCheck(ui.get());
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(HelpDialog.TAG));
+    }
   }
 
   @Test public void startupChecksBeforeFocusAndDefersOnlyThePrompt() throws Exception {

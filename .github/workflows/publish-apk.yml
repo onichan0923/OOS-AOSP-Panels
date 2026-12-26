@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       artifact_id:
-        description: Artifact ID from the approved Build and test APK run
+        description: Release artifact ID from the approved Build and test APK run
         required: true
         type: string
 
@@ -42,7 +42,7 @@ jobs:
           api="repos/$GITHUB_REPOSITORY/actions"
           artifact=$(gh api "$api/artifacts/$ARTIFACT_ID")
           run=$(jq -er '.workflow_run.id' <<< "$artifact")
-          jq -e --arg prefix "OOS-AOSP-Panels-test-$run-" \
+          jq -e --arg prefix "OOS-AOSP-Panels-release-$run-" \
             '.expired == false and (.name | startswith($prefix))' <<< "$artifact" >/dev/null
           build=$(gh api "$api/runs/$run")
           commit=$(jq -er --arg repo "$GITHUB_REPOSITORY" \
@@ -84,4 +84,4 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" |
             jq -e --arg tag "$tag" --arg sha "$COMMIT" 'all(.[] | select(.ref == $tag); .object.sha == $sha)' >/dev/null
           gh release create "v$VERSION" "$APK" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" \
-            --title "Shirasagi · OPlus AOSP Panels $VERSION" --notes-file notes.md --latest
+            --title "Shirasagi · OPlus AOSP Panels ${VERSION%.0}" --notes-file notes.md --latest
