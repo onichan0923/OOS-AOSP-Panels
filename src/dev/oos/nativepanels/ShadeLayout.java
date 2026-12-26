@@ -22,6 +22,7 @@ final class ShadeLayout {
   final CombinedMedia media;
   final CombinedBrightness brightness;
   final QsContentPlacement placement = new QsContentPlacement();
+  private final QsPanelWidth panelWidth = new QsPanelWidth();
   private WeakReference<Object> headerController = new WeakReference<>(null);
   private WeakReference<Fragment> selected = new WeakReference<>(null);
   private WeakReference<ShadeDecor> decor = new WeakReference<>(null);
@@ -50,7 +51,10 @@ final class ShadeLayout {
       return owner == null ? null : owner.slider;
     });
   }
-  void select(Fragment fragment) { selected = new WeakReference<>(fragment); }
+  void select(Fragment fragment) {
+    selected = new WeakReference<>(fragment);
+    panelWidth.reset();
+  }
 
   void clear() {
     runtime.settingsLaunch.reset();
@@ -80,6 +84,8 @@ final class ShadeLayout {
   }
 
   void install(Class<?> fragment) {
+    try { panelWidth.install(runtime, fragment, this); }
+    catch (ReflectiveOperationException | RuntimeException | LinkageError missing) { warn(missing); }
     try { cards.install(runtime); } catch (ReflectiveOperationException e) { warn(e); }
     try { notificationScrim.install(runtime); } catch (ReflectiveOperationException e) { warn(e); }
     try {
@@ -130,19 +136,14 @@ final class ShadeLayout {
         viewMotion = fragmentModel.getMethod("getViewTranslationY");
         viewAlpha = fragmentModel.getMethod("getViewAlpha");
         Method fraction = fragmentModel.getMethod("getPanelExpansionFraction");
-        runtime.module.hook(viewAlpha).setId("native-panels:qs-pull-alpha").intercept(chain -> {
+        runtime.module.hook(viewAlpha).setId("native-panels:locked-qs-alpha").intercept(chain -> {
           float original = (Float)chain.proceed();
           Object vm = chain.getThisObject();
-          if (vm != model.get()) return original;
+          // On an ordinary pull the native view model owns opacity, including
+          // the last frame at zero height. Only the keyguard has a separate drag.
+          if (vm != model.get() || !lockedShade) return original;
           placement.observe();
-          float progress = (Float)fraction.invoke(vm);
-          if (lockedShade) return CombinedQsExpansion.lockedProgress(original, progress);
-          if (!Float.isFinite(progress) || progress >= 1f) return original;
-          return switch (runtime.combinedQs.expansion.pane()) {
-            case PORTRAIT -> progress > 0f ? 1f : 0f; // The notification edge reveals the tiles.
-            case SPLIT -> ShadePullMotion.splitContentAlpha(progress);
-            default -> original;
-          };
+          return CombinedQsExpansion.lockedProgress(original, (Float)fraction.invoke(vm));
         });
         runtime.module.deoptimize(runtime.type(fragment.getName() + "$$ExternalSyntheticLambda5")
             .getDeclaredMethod("invoke", Object.class));
@@ -484,6 +485,10 @@ final class ShadeLayout {
 
   void setOpen(Fragment fragment, boolean value, boolean restricted) {
     if (fragment != selected.get()) return;
+    if (value && !restricted && (!open || lockedShade)) {
+      try { panelWidth.onOpen(fragment); }
+      catch (ReflectiveOperationException | RuntimeException | LinkageError missing) { warn(missing); }
+    }
     runtime.settingsLaunch.panelState(open, value, restricted);
     open = value;
     lockedShade = restricted;
@@ -579,7 +584,7 @@ final class ShadeLayout {
 
   String report() {
     ShadeDecor current = decor.get();
-    return (current == null ? "QS layout: no frame" : current.report() + " qsExpansion=" + qsExpansion + "\n" + touch.report() + "\n" + media.report() + "\nQS notification scrim: " + notificationScrim.report() + "\nQS notification cards: " + cards.report() + "\n" + runtime.settingsLaunch.report() + (warning.isEmpty() ? "" : "\nQS layout warning: " + warning))
+    return (current == null ? "QS layout: no frame" : current.report() + " qsExpansion=" + qsExpansion + panelWidth.report() + "\n" + touch.report() + "\n" + media.report() + "\nQS notification scrim: " + notificationScrim.report() + "\nQS notification cards: " + cards.report() + "\n" + runtime.settingsLaunch.report() + (warning.isEmpty() ? "" : "\nQS layout warning: " + warning))
         + "\n" + brightness.report();
   }
 

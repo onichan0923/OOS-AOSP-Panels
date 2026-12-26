@@ -5,12 +5,15 @@ import static org.junit.Assert.*;
 import android.content.DialogInterface;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.drawable.ColorDrawable;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatDelegate;
+import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.color.MaterialColors;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.textview.MaterialTextView;
 import java.io.File;
@@ -429,6 +432,17 @@ public class ScreenTest {
       Field scrollField = MainActivity.class.getDeclaredField("scroll");
       scrollField.setAccessible(true);
       ScrollView scroll = (ScrollView) scrollField.get(activity);
+      assertEquals(MaterialColors.getColor(scroll, com.google.android.material.R.attr.colorSurfaceContainer),
+          ((ColorDrawable) scroll.getBackground()).getColor());
+      int surface = MaterialColors.getColor(scroll, com.google.android.material.R.attr.colorSurfaceBright);
+      for (String key : new String[]{"combined_qs", Protocol.LOCK_CAPSULE_COLORS}) {
+        View card = scroll.findViewWithTag(key);
+        while (card.getParent() instanceof View parent && !(card instanceof MaterialCardView)) {
+          card = parent;
+        }
+        assertTrue(key, card instanceof MaterialCardView);
+        assertEquals(key, surface, ((MaterialCardView) card).getCardBackgroundColor().getDefaultColor());
+      }
       scroll.scrollTo(0, scroll.getChildAt(0).getHeight());
       capture(decor, dark ? "home-bottom-dark.png" : "home-bottom-light.png");
       restart.performClick();

@@ -34,8 +34,8 @@ final class QsContentPlacement {
     runtime.module.deoptimize(invoke);
   }
 
-  // The native placement and graphicsLayer blocks read different snapshot
-  // state. Invalidate both observations without toggling any visibility flag.
+  // Invalidate placement without toggling any visibility flag. The unlocked
+  // graphicsLayer observes only the native view model.
   void observe() {
     if (revision != null) try { read.invoke(revision); }
     catch (ReflectiveOperationException | RuntimeException ignored) {}

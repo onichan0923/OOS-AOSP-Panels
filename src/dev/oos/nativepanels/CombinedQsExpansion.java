@@ -162,7 +162,14 @@ final class CombinedQsExpansion {
       boolean visibleNow = (Boolean)nativeVisible.invoke(host);
       boolean missing = needsPlacement(shade, allowed, (Boolean)Reflect.call(root, "getQsVisible"),
           (Boolean)Reflect.call(vm, "isQsVisibleAndAnyShadeExpanded"));
-      boolean refreshContent = recordingRefresh != null || content.missing();
+      boolean refreshContent = content.missing()
+          || (recordingRefresh != null && content == QsContentPlacement.State.UNKNOWN);
+      if (recordingRefresh != null && !refreshContent && !missing && visibleNow && allowed) {
+        // Recording events request a check, not a redraw of an already placed layer.
+        lastRecovery = recordingRefresh + " visible";
+        recordingRefresh = null;
+        return;
+      }
       if (!refreshBounds(shade, allowed, refreshContent, visibleNow, missing)) return;
       boolean stock = pane() == ShadePullMotion.Pane.STOCK;
       // A heads-up can temporarily own the shade after saving.

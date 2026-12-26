@@ -173,7 +173,7 @@ public final class MainActivity extends AppCompatActivity {
     scroll.setFillViewport(true);
     scroll.setClipToPadding(false);
     scroll.setVerticalScrollBarEnabled(false);
-    scroll.setBackgroundColor(color(com.google.android.material.R.attr.colorSurface));
+    scroll.setBackgroundColor(color(com.google.android.material.R.attr.colorSurfaceContainer));
     scroll.addView(content);
     ViewCompat.setOnApplyWindowInsetsListener(
         scroll,
@@ -390,7 +390,7 @@ public final class MainActivity extends AppCompatActivity {
       int iconBg,
       int iconFg) {
     MaterialCardView card =
-        card(color(com.google.android.material.R.attr.colorSurfaceContainer), 28);
+        card(color(com.google.android.material.R.attr.colorSurfaceBright), 28);
     LinearLayout body = column();
     body.setPadding(dp(18), dp(18), dp(18), dp(16));
     LinearLayout heading = row();
@@ -550,7 +550,7 @@ public final class MainActivity extends AppCompatActivity {
   }
 
   private void addOptionRow(LinearLayout page, String key, int label, int icon) {
-    MaterialCardView item = card(color(com.google.android.material.R.attr.colorSurfaceContainer), 28);
+    MaterialCardView item = card(color(com.google.android.material.R.attr.colorSurfaceBright), 28);
     boolean joinedBelow = CombinedQsSettings.HIDE_MIND_SPACE.equals(key) || Protocol.CLIPBOARD_TOAST.equals(key);
     boolean screenshot = CombinedQsSettings.screenshotOption(key);
     var shape = item.getShapeAppearanceModel().toBuilder();
@@ -766,7 +766,7 @@ public final class MainActivity extends AppCompatActivity {
     actions.addView(copy, cp);
     page.addView(actions);
     MaterialCardView box =
-        card(color(com.google.android.material.R.attr.colorSurfaceContainer), 24);
+        card(color(com.google.android.material.R.attr.colorSurfaceBright), 24);
     margin(box, 18, 0);
     reportView = label(diagnosticReport(), 13, false);
     reportView.setTypeface(Typeface.MONOSPACE);
