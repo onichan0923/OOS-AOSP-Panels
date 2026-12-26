@@ -456,7 +456,7 @@ final class PanelRuntime {
       main.post(() -> Toast.makeText(app, text(R.string.auto_disabled), Toast.LENGTH_LONG).show());
   }
 
-  private void recordFailure(String feature, Throwable e) {
+  void recordFailure(String feature, Throwable e) {
     Event entry = new Event(R.string.failure_detail, featureName(String.valueOf(feature)),
         e.getClass().getSimpleName(), String.valueOf(e.getMessage()));
     entry.trace = Log.getStackTraceString(e);
@@ -493,6 +493,7 @@ final class PanelRuntime {
         + res.getString(R.string.status_header, res.getString(graph == null ? R.string.missing : R.string.available)) + "\n"
         + new Event(R.string.status_hooks, wifiHook, detailsHook, mediaHook, navigationHook, carrierHook,
             modesHook, channelsHook, flashlightHook, privacyHook, detailsHook && users.ready).format(res) + "\n"
+        + channels.report() + "\n"
         + res.getString(R.string.combined_qs) + " · " + res.getString(combinedQs.status) + "\n"
         + "QS setting: " + combinedQs.settingSource + "\n"
         + (combinedQs.status == R.string.combined_selected ? combinedQs.expansion.report()
