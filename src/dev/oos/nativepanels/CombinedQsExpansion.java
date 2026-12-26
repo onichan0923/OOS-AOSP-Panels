@@ -19,6 +19,7 @@ final class CombinedQsExpansion {
   private Boolean recording;
   private String recordingRefresh;
   private volatile String lastRecovery = "none";
+  private volatile String lastAlphaRefresh = "none";
 
   // RecordingController and the chip may announce the same edge. If the
   // shade stayed closed for the whole recording, only the last edge matters.
@@ -62,6 +63,7 @@ final class CombinedQsExpansion {
     recording = null;
     recordingRefresh = null;
     lastRecovery = "none";
+    lastAlphaRefresh = "none";
     lastOpen = "none";
     current.clear();
     controllerRef.clear();
@@ -74,6 +76,33 @@ final class CombinedQsExpansion {
   }
 
   private OpenCheck openCheck;
+
+  // A cancelled recording prompt never sends a RecordingController event.
+  // Check the rendered layer once on opening, with the settled check below
+  // as a second chance if the first traversal has not placed the header yet.
+  void checkOpeningAlpha(PanelRuntime runtime, View root, View header) {
+    if (QsContentPlacement.inspect(header) == QsContentPlacement.State.TRANSPARENT)
+      refreshTransparentLayer(runtime, root, header, "opening");
+  }
+
+  private void refreshTransparentLayer(PanelRuntime runtime, View root, View header, String phase) {
+    try {
+      Fragment fragment = current.get();
+      ShadeLayout layout = runtime.combinedQs.layout;
+      if (fragment == null || root != fragment.getView() || !layout.active()
+          || header == null || !header.isAttachedToWindow() || closingUpdate
+          || !(layout.shadeExpansion > 0f) || runtime.locked() || pane() == ShadePullMotion.Pane.STOCK) return;
+      Object vm = layout.selectedModel();
+      if (vm == null || vm != Reflect.get(fragment, "viewModel")
+          || !(Boolean)Reflect.call(root, "getQsVisible") || !(Boolean)Reflect.call(vm, "isQsEnabled")
+          || !(Boolean)Reflect.call(vm, "isQsVisibleAndAnyShadeExpanded")
+          || (Boolean)Reflect.call(vm, "getShowingMirror") || !(layout.qsAlpha() > 0f)) return;
+      String result = QsContentPlacement.refreshAlpha(header.getParent(), fragment);
+      lastAlphaRefresh = phase + "/" + result + "/" + QsContentPlacement.inspect(header);
+    } catch (Throwable unavailable) {
+      lastAlphaRefresh = phase + "/" + unavailable.getClass().getSimpleName();
+    }
+  }
 
   // A recording may stop from its notification with QS already open. Reuse
   // the same guarded check as a fresh pull and cancel older work on close.
@@ -146,6 +175,8 @@ final class CombinedQsExpansion {
         setVisible.invoke(fragment, true);
         setPanelExpanded.invoke(fragment, true);
       }
+      if (content == QsContentPlacement.State.TRANSPARENT)
+        refreshTransparentLayer(runtime, root, headerView, "settled");
       boolean snapshot = layout.placement.refresh();
       boolean layers = refreshContent && invalidateLayers(root);
       invalidatePlacement(root);
@@ -454,7 +485,7 @@ final class CombinedQsExpansion {
     String close = previousCloseMs < 0 ? "" : " lockedCloseMs(ROM/scene)=" + previousCloseMs + "/" + appliedCloseMs;
     String pull = motion == null ? "" : motion.notificationPullReport();
     return "QS now: " + live + close + pull + "\nQS last open: " + lastOpen + " resynced=" + resynced
-        + "\nQS recovery: " + lastRecovery
+        + "\nQS recovery: " + lastRecovery + " alphaLayer=" + lastAlphaRefresh
         + "\n" + (bridgeError.isEmpty() ? "" : bridgeError + "\n");
   }
 

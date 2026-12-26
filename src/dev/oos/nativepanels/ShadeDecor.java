@@ -43,6 +43,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
   private float headerTranslation;
   private int orientation;
   private boolean refreshInsets = true;
+  private boolean checkOpeningAlpha;
   private final SplitShadeChrome splitChrome = new SplitShadeChrome();
   private int lastPortraitInset = -1, lastSplitInset = -1;
   boolean splitLayout() { return layout != null && layout.notificationScrim.splitFor(frame); }
@@ -550,6 +551,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     if (open == value && lockedShade == restricted) return;
     boolean changedLock = lockedShade != restricted;
     boolean opening = value && !open && !restricted;
+    checkOpeningAlpha = opening;
     if (layout != null && value && !restricted && (!open || changedLock)) layout.cards.beginPull();
     lockedShade = restricted;
     open = value;
@@ -763,6 +765,11 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
       boolean editing = layout.isEditing();
       boolean split = !lockedShade && !editing && splitLayout();
       boolean mirroring = preview.visible();
+      if (checkOpeningAlpha) {
+        checkOpeningAlpha = false;
+        if (!lockedShade && !editing && !mirroring && runtime != null)
+          runtime.combinedQs.expansion.checkOpeningAlpha(runtime, frame, embeddedHeader());
+      }
       if (lockedShade || editing || split || mirroring) layout.media.frames.reset();
       else layout.media.frames.sample(fraction, layout.media.currentScenes(), System.nanoTime());
       boolean showSplit = split && !mirroring && frame.isShown();

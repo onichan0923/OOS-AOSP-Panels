@@ -47,6 +47,22 @@ public class ScreenshotPreviewTest {
   private final ScreenshotPreview.Buttons buttons = new ScreenshotPreview.Buttons(share, longer, collect, null, null);
   private final LinearLayout picker = new LinearLayout(app);
 
+  @Test public void newShelfUsesInstalledResourcesEvenWhenTheScopedProcessHasOldApkInfo() {
+    Context host = new android.content.ContextWrapper(app) {
+      @Override public String getPackageName() { return ScreenshotPreview.PACKAGE; }
+    };
+    ApplicationInfo previous = ShelfIcon.module;
+    try {
+      ApplicationInfo obsolete = new ApplicationInfo();
+      obsolete.packageName = "deleted.module";
+      obsolete.sourceDir = obsolete.publicSourceDir = "/removed/base.apk";
+      ShelfIcon.module = obsolete;
+      ShelfPalette shelf = new ShelfPalette(host);
+      for (ShelfIcon icon : ShelfIcon.values()) assertNotNull(icon.load(shelf));
+      assertEquals(app.getString(R.string.screenshot_trash), shelf.resources().getString(R.string.screenshot_trash));
+    } finally { ShelfIcon.module = previous; }
+  }
+
   @org.junit.Before public void inflateScreenshot171110() {
     var params = new FrameLayout.LayoutParams(-2, -2, android.view.Gravity.BOTTOM | android.view.Gravity.START);
     params.setMarginStart(16);

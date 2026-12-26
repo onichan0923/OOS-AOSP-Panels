@@ -19,9 +19,17 @@ enum ShelfIcon {
 
   static Resources resources(Context host) {
     if (BuildConfig.APPLICATION_ID.equals(host.getPackageName())) return host.getResources();
+    PackageManager pm = host.getPackageManager();
     try {
-      PackageManager pm = host.getPackageManager();
-      return module != null ? pm.getResourcesForApplication(module) : pm.getResourcesForApplication(BuildConfig.APPLICATION_ID);
+      // A running screenshot process can outlive an APK replacement. Its
+      // original LSPosed ApplicationInfo still points to the deleted base.apk.
+      return pm.getResourcesForApplication(BuildConfig.APPLICATION_ID);
+    } catch (PackageManager.NameNotFoundException | SecurityException hidden) {
+      // Some scoped hosts cannot look up the module by package name.
+      if (module == null) throw new Resources.NotFoundException(BuildConfig.APPLICATION_ID);
+    }
+    try {
+      return pm.getResourcesForApplication(module);
     } catch (PackageManager.NameNotFoundException missing) {
       throw new Resources.NotFoundException(BuildConfig.APPLICATION_ID);
     }

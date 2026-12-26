@@ -67,6 +67,29 @@ final class QsContentPlacement {
     return Boolean.TRUE.equals(Reflect.call(coordinator, "isTransparent")) ? State.TRANSPARENT : State.PLACED;
   }
 
+  // Redrawing an OwnedLayer does not recompute lastLayerAlpha. Follow the
+  // same chain as NodeCoordinator.isTransparent(), and let Compose re-read
+  // the fragment's own graphicsLayer block and register its snapshot reads.
+  // Never write alpha or revive a layer belonging to another screen.
+  static String refreshAlpha(Object holder, Object fragment) throws Throwable {
+    Object node = Reflect.call(holder, "getLayoutNode");
+    Object coordinator = Reflect.call(node, "getOuterCoordinator$ui");
+    String callback = fragment.getClass().getName() + "$$ExternalSyntheticLambda5";
+    for (int depth = 0; coordinator != null && depth < 64; depth++) {
+      Object block = Reflect.call(coordinator, "getLayerBlock");
+      if (block != null && block.getClass().getName().equals(callback)
+          && Reflect.get(block, "f$0") == fragment
+          && Boolean.TRUE.equals(Reflect.call(coordinator, "isValidOwnerScope"))) {
+        if (!((float)Reflect.get(coordinator, "lastLayerAlpha") <= 0f)) return "other-layer";
+        Reflect.invoke(Reflect.method(coordinator.getClass(), "updateLayerParameters", boolean.class),
+            coordinator, true);
+        return "reapplied/" + Reflect.get(coordinator, "lastLayerAlpha");
+      }
+      coordinator = Reflect.call(coordinator, "getWrappedBy$ui");
+    }
+    return "no-match";
+  }
+
   static String geometry(View frame, View header) {
     Rect area = new Rect();
     boolean visible = header != null && header.getGlobalVisibleRect(area);
