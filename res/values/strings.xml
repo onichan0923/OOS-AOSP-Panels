@@ -6,9 +6,8 @@
     <string name="section_notifications">Notifications and lock screen</string>
     <string name="section_previews">Floating previews</string>
     <string name="section_system">System and home screen</string>
-    <string name="section_other">Other tweaks</string>
     <string name="section_about">About</string>
-    <string name="restart_to_apply">Restart System UI to apply changes</string>
+    <string name="restart_required">System UI restart required</string>
     <string name="diagnostics">Diagnostics</string>
     <string name="connect">Connect to System UI</string>
     <string name="loading">Checking status</string>
@@ -41,9 +40,6 @@
     <string name="restart_ui">Restart System UI</string>
     <string name="restart_title">Restart System UI?</string>
     <string name="restart_explain">The status bar and Quick Settings will briefly disappear. Grant root access the first time you restart.</string>
-    <string name="update_restart_title">Module updated</string>
-    <string name="update_restart_explain">Restart System UI to load the updated module. The status bar and Quick Settings will briefly disappear, and root access is required. You can also restart later using the button on the home screen.</string>
-    <string name="later">Later</string>
     <string name="cancel">Cancel</string>
     <string name="restart">Restart</string>
     <string name="installed_version">Version %1$s</string>

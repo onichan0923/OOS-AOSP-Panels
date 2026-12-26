@@ -6,6 +6,8 @@ import android.content.DialogInterface;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.text.LineBreakConfig;
+import android.text.Layout;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ScrollView;
@@ -276,11 +278,16 @@ public class ScreenTest {
       assertTrue(findText(decor, activity.getString(R.string.try_hint)).isShown());
       assertTrue(inputMethod.isShown());
       assertFalse(readCombinedSetting(activity));
-      assertEquals(View.GONE, decor.findViewWithTag("restart_to_apply").getVisibility());
+      assertStatus(decor, R.string.offline);
     }
   }
 
-  @Test public void restartPromptTracksAppliedSettingsAcrossReopenAndRevert() throws Exception {
+  private static void assertStatus(View decor, int message) {
+    TextView status = decor.findViewWithTag("system_ui_status");
+    assertEquals(status.getResources().getString(message), status.getText().toString());
+  }
+
+  @Test public void restartStatusTracksAppliedSettingsAcrossReopenAndRevert() throws Exception {
     try (var host = new TestSystemUiReceiver()) {
       host.runtime.combinedQs.status = R.string.combined_oos;
       Field battery = Reflect.field(HomeBatteryHook.class, "enabled");
@@ -289,36 +296,35 @@ public class ScreenTest {
         ShadowLooper.idleMainLooper();
         MainActivity activity = controller.get();
         View decor = activity.getWindow().getDecorView();
-        View apply = decor.findViewWithTag("restart_to_apply");
-        assertEquals(View.GONE, apply.getVisibility());
+        assertStatus(decor, R.string.connected);
         View quick = decor.findViewWithTag("combined_qs");
         ((View)quick.getParent()).performClick();
         ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
         assertFalse(findText(decor, activity.getString(R.string.section_oos)).isShown());
         assertFalse(findText(decor, activity.getString(R.string.try_hint)).isShown());
-        assertTrue(apply.isShown());
-        apply.performClick();
+        assertStatus(decor, R.string.restart_required);
+        assertNull(decor.findViewWithTag("restart_to_apply"));
+        decor.findViewWithTag("system_ui_status_card").performClick();
         AlertDialog dialog = (AlertDialog)ShadowDialog.getLatestDialog();
         assertNotNull(findText(dialog.getWindow().getDecorView(), activity.getString(R.string.restart_title)));
         dialog.dismiss();
-        assertTrue(apply.isShown());
+        assertStatus(decor, R.string.restart_required);
         capture(decor, "home-restart.png");
         decor.findViewWithTag(CombinedQsSettings.HOME_BATTERY).performClick();
         ShadowLooper.idleMainLooper();
-        assertTrue(apply.isShown());
+        assertStatus(decor, R.string.restart_required);
         quick.performClick();
         ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
-        assertTrue(apply.isShown());
+        assertStatus(decor, R.string.restart_required);
       }
       try (var controller = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
         ShadowLooper.idleMainLooper();
         View decor = controller.get().getWindow().getDecorView();
-        View apply = decor.findViewWithTag("restart_to_apply");
-        assertTrue(apply.isShown());
+        assertStatus(decor, R.string.restart_required);
         battery.set(host.runtime.homeBattery, true);
         controller.pause().resume();
         ShadowLooper.idleMainLooper();
-        assertEquals(View.GONE, apply.getVisibility());
+        assertStatus(decor, R.string.connected);
       }
     }
   }
@@ -330,16 +336,15 @@ public class ScreenTest {
       MaterialSwitch sw = app.getWindow().getDecorView().findViewWithTag(key);
       assertFalse(sw.isChecked());
       sw.performClick();
-      assertEquals(View.VISIBLE, app.getWindow().getDecorView().findViewWithTag("restart_to_apply").getVisibility());
+      assertStatus(app.getWindow().getDecorView(), R.string.restart_required);
       assertFalse(readCombinedSetting(app));
       assertTrue(app.getContentResolver().call(CombinedQsSettings.URI, key, null, null).getBoolean(key));
       c.recreate();
       MaterialSwitch restored = c.get().getWindow().getDecorView().findViewWithTag(key);
       assertTrue(restored.isChecked());
-      View apply = c.get().getWindow().getDecorView().findViewWithTag("restart_to_apply");
-      assertEquals(View.VISIBLE, apply.getVisibility());
+      assertStatus(c.get().getWindow().getDecorView(), R.string.restart_required);
       restored.performClick();
-      assertEquals(View.GONE, apply.getVisibility());
+      assertStatus(c.get().getWindow().getDecorView(), R.string.offline);
       assertFalse(CombinedQsSettings.enabled(c.get(), key));
     }
   }
@@ -411,12 +416,18 @@ public class ScreenTest {
       assertLabelsFit((View)heading.getParent().getParent());
       TextView sync = (TextView) findText(decor, activity.getString(R.string.clipboard_sync_toast));
       TextView capsule = (TextView) findText(decor, activity.getString(R.string.lock_capsule_colors));
-      View syncCard = itemFor(sync), capsuleCard = itemFor(capsule);
-      ViewGroup page = (ViewGroup)syncCard.getParent();
-      assertSame(capsuleCard, page.getChildAt(page.indexOfChild(syncCard) + 1));
+      TextView summary = (TextView) findText(decor, activity.getString(R.string.combined_desc));
+      for (TextView label : new TextView[] {summary, sync, capsule}) {
+        assertEquals(Layout.BREAK_STRATEGY_SIMPLE, label.getBreakStrategy());
+        assertEquals("ja".equals(tag) ? LineBreakConfig.LINE_BREAK_WORD_STYLE_PHRASE
+            : LineBreakConfig.LINE_BREAK_WORD_STYLE_NONE, label.getLineBreakWordStyle());
+      }
+      int narrowLines = sync.getLineCount() + capsule.getLineCount() + summary.getLineCount();
       capture(decor, "locale-" + tag + ".png");
+      assertLabelsFit((View) heading.getParent().getParent());
+      assertTrue(sync.getLineCount() + capsule.getLineCount() + summary.getLineCount() < narrowLines);
       if ("ja".equals(tag)) {
-        capsule.requestRectangleOnScreen(new android.graphics.Rect(0, 0, capsule.getWidth(), capsule.getHeight()), true);
+        sync.requestRectangleOnScreen(new android.graphics.Rect(0, 0, sync.getWidth(), sync.getHeight()), true);
         capture(decor, "clipboard-settings-ja.png");
       }
       View restart = decor.findViewWithTag("restart_ui");
@@ -519,6 +530,7 @@ public class ScreenTest {
     if (view.getVisibility() != View.VISIBLE) return;
     if (view instanceof TextView label && label.length() > 0) {
       String text = label.getText().toString();
+      assertFalse(text, text.contains("\n"));
       assertTrue(text, label.getWidth() > 0 && label.getHeight() >= label.getLayout().getHeight());
       for (int i = 0; i < label.getLineCount(); i++) assertEquals(text, 0, label.getLayout().getEllipsisCount(i));
     }
@@ -535,12 +547,11 @@ public class ScreenTest {
       String[][] groups = {
           {"combined_qs", Protocol.QS_CLOCK_SECONDS, CombinedQsSettings.HOME_BATTERY},
           {"internet", "modes", "bluetooth", "media", "users", "privacy", "flashlight"},
-          {"notification_cards", "channels", Protocol.LOCK_OVERFLOW},
-          {Protocol.CLIPBOARD, CombinedQsSettings.SCREENSHOT, CombinedQsSettings.HIDE_MIND_SPACE,
+          {"notification_cards", "channels", Protocol.LOCK_OVERFLOW, Protocol.LOCK_CAPSULE_COLORS},
+          {Protocol.CLIPBOARD, Protocol.CLIPBOARD_TOAST, CombinedQsSettings.SCREENSHOT, CombinedQsSettings.HIDE_MIND_SPACE,
               CombinedQsSettings.SHOW_DELETE},
           {CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.BLUETOOTH_DETAILS, "ime",
-              CombinedQsSettings.LAUNCHER_ICONS},
-          {Protocol.CLIPBOARD_TOAST, Protocol.LOCK_CAPSULE_COLORS}
+              CombinedQsSettings.LAUNCHER_ICONS}
       };
       int[] position = new int[2];
       int previous = -1;

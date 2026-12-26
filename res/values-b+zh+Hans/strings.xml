@@ -5,9 +5,8 @@
     <string name="section_notifications">通知与锁屏</string>
     <string name="section_previews">预览浮窗</string>
     <string name="section_system">系统与桌面</string>
-    <string name="section_other">其他调整</string>
     <string name="section_about">关于</string>
-    <string name="restart_to_apply">重启系统界面以应用更改</string>
+    <string name="restart_required">需要重启系统界面</string>
     <string name="diagnostics">诊断日志</string>
     <string name="connect">连接系统界面</string>
     <string name="loading">正在读取状态</string>
@@ -40,9 +39,6 @@
     <string name="restart_ui">重启系统界面</string>
     <string name="restart_title">重启系统界面？</string>
     <string name="restart_explain">状态栏和快捷设置会短暂消失并重新加载。首次使用需授予 root 权限。</string>
-    <string name="update_restart_title">模块已更新</string>
-    <string name="update_restart_explain">重启系统界面后才能载入新版模块。状态栏和快捷设置会短暂消失，并需要 root 权限。你也可以稍后使用首页的按钮手动重启。</string>
-    <string name="later">稍后</string>
     <string name="cancel">取消</string>
     <string name="restart">重启</string>
     <string name="installed_version">版本 %1$s</string>

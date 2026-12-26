@@ -5,6 +5,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.text.LineBreakConfig;
 import android.os.*;
 import android.text.Layout;
 import android.text.TextPaint;
@@ -55,11 +56,11 @@ public final class MainActivity extends AppCompatActivity {
   private boolean updating, connected, ready;
   private String report;
   private OnBackPressedCallback back;
-  private MaterialButton restartButton, applyButton;
-  private boolean appliedQs, appliedBattery;
+  private MaterialButton restartButton;
+  private ImageView stateIcon;
+  private boolean appliedQs, appliedBattery, revisionChanged, restartRequired;
   private UpdateCheckDialog.Check updates;
   private boolean restarting;
-  private boolean receivedSystemUiStatus;
   private Bundle availableFeatures = Bundle.EMPTY;
   private final Set<String> pendingSettings = new HashSet<>();
   private PermissionDialogScope permissionScope;
@@ -92,8 +93,6 @@ public final class MainActivity extends AppCompatActivity {
     bluetoothDetailsScope = ((PanelApplication)getApplication()).bluetoothDetailsScope();
     launcherScope = ((PanelApplication)getApplication()).launcherScope();
     screenshotScope = ((PanelApplication)getApplication()).screenshotScope();
-    getSupportFragmentManager().setFragmentResultListener(
-        UpdateRestartPrompt.REQUEST_RESTART, this, (key, result) -> restartSystemUi());
     WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
     getWindow().setStatusBarColor(Color.TRANSPARENT);
     getWindow().setNavigationBarColor(Color.TRANSPARENT);
@@ -114,7 +113,9 @@ public final class MainActivity extends AppCompatActivity {
     report = offlineReport();
     showHome();
     updates = new ViewModelProvider(this).get(UpdateCheckDialog.Check.class);
-    updates.result.observe(this, ignored -> handler.post(this::checkForStartupUpdate));
+    // Start even if another window has focus. Rotation retains the request and its result.
+    updates.startIfNeeded();
+    updates.result.observe(this, ignored -> handler.post(this::showAvailableUpdate));
   }
 
   @Override protected void onSaveInstanceState(Bundle out) {
@@ -143,23 +144,20 @@ public final class MainActivity extends AppCompatActivity {
 
   @Override protected void onPostResume() {
     super.onPostResume();
-    if (receivedSystemUiStatus) UpdateRestartPrompt.showIfNeeded(this, connected);
-    handler.post(this::checkForStartupUpdate);
+    handler.post(this::showAvailableUpdate);
   }
 
   @Override public void onWindowFocusChanged(boolean hasFocus) {
     super.onWindowFocusChanged(hasFocus);
-    if (hasFocus) handler.post(this::checkForStartupUpdate);
+    if (hasFocus) handler.post(this::showAvailableUpdate);
   }
 
-  private void checkForStartupUpdate() {
+  private void showAvailableUpdate() {
     if (updates == null || !hasWindowFocus() || isFinishing() || isDestroyed()
         || !getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)
         || getSupportFragmentManager().isStateSaved()) return;
     GitHubUpdates.Result result = updates.result.getValue();
-    if (result == null) {
-      updates.start();
-    } else if (result.status() == GitHubUpdates.Status.AVAILABLE && !updates.promptHandled
+    if (result != null && result.status() == GitHubUpdates.Status.AVAILABLE && !updates.promptHandled
         && getSupportFragmentManager().findFragmentByTag(UpdateCheckDialog.TAG) == null) {
       new UpdateCheckDialog().showNow(getSupportFragmentManager(), UpdateCheckDialog.TAG);
     }
@@ -240,7 +238,7 @@ public final class MainActivity extends AppCompatActivity {
     title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
     title.setTextColor(color(com.google.android.material.R.attr.colorOnSurface));
     title.setIncludeFontPadding(false);
-    title.setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED);
+    wrapText(title);
     title.setGravity(Gravity.CENTER_VERTICAL);
     title.setMinHeight(dp(64));
     top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -260,12 +258,16 @@ public final class MainActivity extends AppCompatActivity {
     stateRow.setMinimumHeight(dp(60));
     stateRow.setPadding(dp(16), dp(12), dp(16), dp(12));
     int stateColor = color(com.google.android.material.R.attr.colorOnSecondaryContainer);
-    stateRow.addView(
-        icon(R.drawable.ic_link, stateColor), new LinearLayout.LayoutParams(dp(24), dp(24)));
+    stateIcon = icon(R.drawable.ic_link, stateColor);
+    stateRow.addView(stateIcon, new LinearLayout.LayoutParams(dp(24), dp(24)));
     LinearLayout texts = column();
     texts.setPadding(dp(14), 0, dp(8), 0);
     stateTitle = label(getString(R.string.connect), 15, true);
+    stateTitle.setTag("system_ui_status");
+    stateTitle.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+    wrapText(stateTitle);
     stateDetail = label(getString(R.string.loading), 12, false);
+    wrapText(stateDetail);
     stateDetail.setPadding(0, dp(4), 0, 0);
     stateTitle.setTextColor(stateColor);
     stateDetail.setTextColor(stateColor);
@@ -275,10 +277,12 @@ public final class MainActivity extends AppCompatActivity {
     stateRow.addView(
         icon(R.drawable.ic_arrow, stateColor), new LinearLayout.LayoutParams(dp(20), dp(20)));
     state.addView(stateRow);
+    state.setTag("system_ui_status_card");
     state.setClickable(true);
     state.setOnClickListener(
         v -> {
-          if (connected) showDiagnostics();
+          if (restartRequired) confirmRestart();
+          else if (connected) showDiagnostics();
           else showSetup();
         });
     margin(state, 4, 0);
@@ -288,14 +292,6 @@ public final class MainActivity extends AppCompatActivity {
     feature(quick, Protocol.QS_CLOCK_SECONDS, R.string.qs_clock_seconds, 0, R.drawable.ic_clock);
     feature(quick, CombinedQsSettings.HOME_BATTERY, R.string.home_battery, R.string.home_battery_desc,
         R.drawable.ic_battery);
-    applyButton = new MaterialButton(this);
-    applyButton.setTag("restart_to_apply");
-    applyButton.setIconResource(R.drawable.ic_refresh);
-    applyButton.setText(R.string.restart_to_apply);
-    applyButton.setOnClickListener(v -> confirmRestart());
-    applyButton.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-    margin(applyButton, 6, 0);
-    page.addView(applyButton);
 
     // Keep the heading and the preview hint inside the animated container.
     oosGroup = column();
@@ -317,10 +313,13 @@ public final class MainActivity extends AppCompatActivity {
     feature(notifications, "channels", R.string.channels, R.string.channels_desc, R.drawable.ic_channels);
     feature(notifications, Protocol.LOCK_OVERFLOW, R.string.lock_overflow,
         R.string.lock_overflow_desc, R.drawable.ic_notification_pill);
+    feature(notifications, Protocol.LOCK_CAPSULE_COLORS, R.string.lock_capsule_colors, 0,
+        R.drawable.ic_notification_pill);
 
     LinearLayout previews = section(page, R.string.section_previews);
     feature(previews, Protocol.CLIPBOARD, R.string.clipboard_overlay, R.string.clipboard_overlay_desc,
         R.drawable.ic_copy);
+    feature(previews, Protocol.CLIPBOARD_TOAST, R.string.clipboard_sync_toast, 0, R.drawable.ic_dnd);
     feature(previews, CombinedQsSettings.SCREENSHOT, R.string.screenshot_preview, R.string.screenshot_desc,
         R.drawable.ic_screenshot);
     feature(previews, CombinedQsSettings.HIDE_MIND_SPACE, R.string.screenshot_hide_mind_space, 0,
@@ -336,10 +335,6 @@ public final class MainActivity extends AppCompatActivity {
     feature(system, "ime", R.string.ime, R.string.ime_desc, R.drawable.ic_keyboard);
     feature(system, CombinedQsSettings.LAUNCHER_ICONS, R.string.launcher_icons,
         R.string.launcher_icons_desc, R.drawable.ic_refresh);
-
-    LinearLayout other = section(page, R.string.section_other);
-    feature(other, Protocol.CLIPBOARD_TOAST, R.string.clipboard_sync_toast, 0, R.drawable.ic_dnd);
-    feature(other, Protocol.LOCK_CAPSULE_COLORS, R.string.lock_capsule_colors, 0, R.drawable.ic_notification_pill);
 
     LinearLayout about = section(page, R.string.section_about);
     aboutAction(about, R.string.check_updates, R.drawable.ic_refresh, v -> {
@@ -369,9 +364,12 @@ public final class MainActivity extends AppCompatActivity {
   }
 
   private void wrapText(TextView text) {
-    text.setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED);
-    if (Build.VERSION.SDK_INT >= 33)
-      text.setLineBreakWordStyle(android.graphics.text.LineBreakConfig.LINE_BREAK_WORD_STYLE_PHRASE);
+    text.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE);
+    if (Build.VERSION.SDK_INT >= 33) {
+      Locale locale = getResources().getConfiguration().getLocales().get(0);
+      text.setLineBreakWordStyle("ja".equals(locale.getLanguage())
+          ? LineBreakConfig.LINE_BREAK_WORD_STYLE_PHRASE : LineBreakConfig.LINE_BREAK_WORD_STYLE_NONE);
+    }
   }
 
   private LinearLayout section(LinearLayout page, int title) {
@@ -428,14 +426,14 @@ public final class MainActivity extends AppCompatActivity {
 
   private void feature(LinearLayout list, String key, int titleId, int description, int iconRes) {
     boolean preview = Protocol.oosPanel(key) || "ime".equals(key);
-    boolean child = CombinedQsSettings.screenshotOption(key) || Protocol.QS_CLOCK_SECONDS.equals(key);
-    boolean compact = child || Protocol.CLIPBOARD_TOAST.equals(key) || Protocol.LOCK_CAPSULE_COLORS.equals(key);
+    boolean dependent = CombinedQsSettings.screenshotOption(key) || Protocol.QS_CLOCK_SECONDS.equals(key);
+    boolean compact = dependent || Protocol.CLIPBOARD_TOAST.equals(key) || Protocol.LOCK_CAPSULE_COLORS.equals(key);
     LinearLayout body = column();
     LinearLayout line = row();
     line.setPaddingRelative(0, 0, dp(16), 0);
     LinearLayout labelArea = row();
     labelArea.setMinimumHeight(dp(compact ? 56 : 64));
-    labelArea.setPaddingRelative(dp(child ? 36 : compact ? 20 : 16), dp(10), dp(12), dp(10));
+    labelArea.setPaddingRelative(dp(compact ? 36 : 16), dp(10), dp(12), dp(10));
     int iconSize = dp(compact ? 24 : 36);
     ImageView symbol = icon(iconRes, color(compact ? com.google.android.material.R.attr.colorOnSurfaceVariant
         : com.google.android.material.R.attr.colorOnPrimaryContainer));
@@ -464,7 +462,7 @@ public final class MainActivity extends AppCompatActivity {
     MaterialSwitch toggle = new MaterialSwitch(this);
     toggle.setTag(key);
     toggle.setOnCheckedChangeListener((button, checked) -> changeSetting(key, checked));
-    settings.add(new SettingRow(key, toggle, preview ? null : line, child ? labelArea : null));
+    settings.add(new SettingRow(key, toggle, preview ? null : line, dependent ? labelArea : null));
     if (preview) {
       toggle.setContentDescription(getString(R.string.replace_accessible, title));
       int tint = color(com.google.android.material.R.attr.colorOnSurfaceVariant);
@@ -801,10 +799,14 @@ public final class MainActivity extends AppCompatActivity {
     String action = getString(restarting ? R.string.root_pending : R.string.restart_ui);
     restartButton.setContentDescription(action);
     restartButton.setTooltipText(action);
-    applyButton.setEnabled(!restarting);
-    boolean changed = appliedQs != CombinedQsSettings.enabled(this)
+    restartRequired = revisionChanged || appliedQs != CombinedQsSettings.enabled(this)
         || appliedBattery != CombinedQsSettings.enabled(this, CombinedQsSettings.HOME_BATTERY);
-    applyButton.setVisibility(changed ? View.VISIBLE : View.GONE);
+    stateIcon.setImageResource(restartRequired ? R.drawable.ic_refresh : R.drawable.ic_link);
+    int status = restarting ? R.string.root_pending : restartRequired ? R.string.restart_required
+        : ready ? R.string.connected : connected ? R.string.preparing : R.string.offline;
+    stateTitle.setText(status);
+    stateDetail.setVisibility(restarting || restartRequired || ready ? View.GONE : View.VISIBLE);
+    stateDetail.setText(connected ? R.string.pending : R.string.setup_hint);
   }
 
   private void restartSystemUi() {
@@ -910,15 +912,10 @@ public final class MainActivity extends AppCompatActivity {
             if ("set".equals(command)) pendingSettings.remove(feature);
             Bundle state = getResultExtras(false);
             connected = getResultCode() != 0 && acceptSystemUiState(state);
+            if (connected || "status".equals(command)) updateHostRevision();
             if (!connected) {
               ready = false;
               availableFeatures = Bundle.EMPTY;
-            }
-            if ("status".equals(command)) {
-              receivedSystemUiStatus = true;
-              if (getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) {
-                UpdateRestartPrompt.showIfNeeded(MainActivity.this, connected);
-              }
             }
             if (connected && getResultData() != null) {
               report = getResultData();
@@ -940,6 +937,17 @@ public final class MainActivity extends AppCompatActivity {
         null);
   }
 
+  private void updateHostRevision() {
+    // Reuse the pre-upgrade marker. Only a compatible reply advances it, so a failed
+    // restart or reopening settings cannot silently clear the reminder.
+    SharedPreferences prefs = getSharedPreferences("update_restart_prompt", MODE_PRIVATE);
+    String previous = prefs.getString("seen_system_ui_revision", null);
+    String current = BuildConfig.SYSTEM_UI_REVISION;
+    revisionChanged = !connected && previous != null && !current.equals(previous);
+    if (connected && !current.equals(previous))
+      prefs.edit().putString("seen_system_ui_revision", current).apply();
+  }
+
   private boolean acceptSystemUiState(Bundle state) {
     if (!Protocol.hasLiveState(state)) return false;
     ready = state.getBoolean("ready");
@@ -952,11 +960,6 @@ public final class MainActivity extends AppCompatActivity {
 
   private void updateState() {
     updateRestartActions();
-    if (stateTitle != null) {
-      stateTitle.setText(ready ? getString(R.string.connected) : connected ? getString(R.string.preparing) : getString(R.string.offline));
-      stateDetail.setVisibility(ready ? View.GONE : View.VISIBLE);
-      stateDetail.setText(connected ? R.string.pending : R.string.setup_hint);
-    }
     boolean combined = CombinedQsSettings.enabled(this);
     updateOosCards(combined, false);
     updating = true;

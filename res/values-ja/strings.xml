@@ -6,9 +6,8 @@
     <string name="section_notifications">通知とロック画面</string>
     <string name="section_previews">プレビュー</string>
     <string name="section_system">システムとホーム画面</string>
-    <string name="section_other">その他の調整</string>
     <string name="section_about">このアプリについて</string>
-    <string name="restart_to_apply">システム UI を再起動して変更を適用</string>
+    <string name="restart_required">システム UI の再起動が必要です</string>
     <string name="diagnostics">診断ログ</string>
     <string name="connect">システム UI に接続</string>
     <string name="loading">状態を確認しています</string>
@@ -41,9 +40,6 @@
     <string name="restart_ui">システム UI を再起動</string>
     <string name="restart_title">システム UI を再起動しますか？</string>
     <string name="restart_explain">ステータスバーとクイック設定が一時的に消えます。初回は root 権限を許可してください。</string>
-    <string name="update_restart_title">モジュールを更新しました</string>
-    <string name="update_restart_explain">新しいモジュールを読み込むには、システム UI の再起動が必要です。ステータスバーとクイック設定が一時的に消え、root 権限が必要になります。後でホーム画面のボタンから再起動することもできます。</string>
-    <string name="later">後で</string>
     <string name="cancel">キャンセル</string>
     <string name="restart">再起動</string>
     <string name="installed_version">バージョン %1$s</string>

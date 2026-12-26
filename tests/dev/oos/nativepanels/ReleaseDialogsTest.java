@@ -7,16 +7,54 @@ import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.DialogFragment;
 import androidx.lifecycle.ViewModelProvider;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.util.ReflectionHelpers;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
 public class ReleaseDialogsTest {
+  @Before @After public void resetReleaseFeed() {
+    ShadowGitHubUpdates.reset();
+  }
+
+  private static void finishCheck(MainActivity activity) throws Exception {
+    var check = new ViewModelProvider(activity).get(UpdateCheckDialog.Check.class);
+    Thread worker = ReflectionHelpers.getField(check, "worker");
+    assertNotNull(worker);
+    worker.join(3000);
+    assertFalse(worker.isAlive());
+    ShadowLooper.idleMainLooper();
+  }
+
+  @Test public void startupChecksBeforeFocusAndDefersOnlyThePrompt() throws Exception {
+    var release = new GitHubUpdates.Release(GitHubUpdates.Version.parse("1.0.0"), "v1.0.0");
+    ShadowGitHubUpdates.response = new GitHubUpdates.Result(GitHubUpdates.Status.AVAILABLE, release);
+    try (var ui = Robolectric.buildActivity(MainActivity.class).create()) {
+      MainActivity activity = ui.get();
+      finishCheck(activity);
+      assertEquals(1, ShadowGitHubUpdates.calls.get());
+      assertNull(activity.getSupportFragmentManager().findFragmentByTag(UpdateCheckDialog.TAG));
+      ui.start().resume().visible().windowFocusChanged(true);
+      ShadowLooper.idleMainLooper();
+      AlertDialog prompt = dialog(activity, UpdateCheckDialog.TAG);
+      assertTrue(message(prompt).contains("1.0.0"));
+      assertTrue(message(prompt).contains(BuildConfig.VERSION_NAME));
+      prompt.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+      ShadowLooper.idleMainLooper();
+      ui.recreate().visible().windowFocusChanged(true);
+      ShadowLooper.idleMainLooper();
+      assertEquals(1, ShadowGitHubUpdates.calls.get());
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(UpdateCheckDialog.TAG));
+    }
+  }
+
   @Test public void homeOpensSummaryAndBundledGplOffline() {
     try (var ui = Robolectric.buildActivity(MainActivity.class).setup()) {
       MainActivity activity = ui.get();
@@ -31,14 +69,15 @@ public class ReleaseDialogsTest {
     }
   }
 
-  @Test public void checkResultSurvivesRotationAndOpensTheMatchingRelease() {
+  @Test public void checkResultSurvivesRotationAndOpensTheMatchingRelease() throws Exception {
     try (var ui = Robolectric.buildActivity(MainActivity.class).setup()) {
       MainActivity initial = ui.get();
       var release = new GitHubUpdates.Release(GitHubUpdates.Version.parse("1.0.0"), "v1.0.0");
-      var check = new ViewModelProvider(initial).get(UpdateCheckDialog.Check.class);
-      check.result.setValue(new GitHubUpdates.Result(GitHubUpdates.Status.CHECKING, null));
+      finishCheck(initial);
+      ShadowGitHubUpdates.response = new GitHubUpdates.Result(GitHubUpdates.Status.AVAILABLE, release);
       button(initial, R.string.check_updates).performClick();
-      check.result.setValue(new GitHubUpdates.Result(GitHubUpdates.Status.AVAILABLE, release));
+      finishCheck(initial);
+      assertEquals(2, ShadowGitHubUpdates.calls.get());
       assertTrue(message(dialog(initial, "updates")).contains("1.0.0"));
       ui.recreate();
       ShadowLooper.idleMainLooper();
@@ -49,11 +88,11 @@ public class ReleaseDialogsTest {
     }
   }
 
-  @Test public void onlyAnAvailableStartupResultPromptsAndItIsConsumedAcrossRecreation() {
+  @Test public void onlyAnAvailableStartupResultPromptsAndItIsConsumedAcrossRecreation() throws Exception {
     try (var ui = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       MainActivity activity = ui.get();
       var check = new ViewModelProvider(activity).get(UpdateCheckDialog.Check.class);
-      check.result.setValue(new GitHubUpdates.Result(GitHubUpdates.Status.CHECKING, null));
+      finishCheck(activity);
       ui.windowFocusChanged(true);
       for (var status : new GitHubUpdates.Status[] {GitHubUpdates.Status.CURRENT, GitHubUpdates.Status.EMPTY,
           GitHubUpdates.Status.RATE_LIMIT, GitHubUpdates.Status.FAILED}) {

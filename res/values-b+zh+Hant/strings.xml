@@ -5,9 +5,8 @@
     <string name="section_notifications">通知與鎖屏</string>
     <string name="section_previews">預覽浮窗</string>
     <string name="section_system">系統與桌面</string>
-    <string name="section_other">其他調整</string>
     <string name="section_about">關於</string>
-    <string name="restart_to_apply">重啟系統介面以套用變更</string>
+    <string name="restart_required">需要重啟系統介面</string>
     <string name="diagnostics">診斷記錄</string>
     <string name="connect">連接系統介面</string>
     <string name="loading">正在讀取狀態</string>
@@ -40,9 +39,6 @@
     <string name="restart_ui">重啟系統介面</string>
     <string name="restart_title">重啟系統介面？</string>
     <string name="restart_explain">狀態列與快速設定會短暫消失後重新載入。首次使用需授予 root 權限。</string>
-    <string name="update_restart_title">模組已更新</string>
-    <string name="update_restart_explain">重啟系統介面後才能載入新版模組。狀態列和快速設定會短暫消失，並需要 root 權限。你也可以稍後使用首頁的按鈕手動重啟。</string>
-    <string name="later">稍後</string>
     <string name="cancel">取消</string>
     <string name="restart">重啟</string>
     <string name="installed_version">版本 %1$s</string>

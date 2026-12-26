@@ -23,6 +23,10 @@ public final class UpdateCheckDialog extends DialogFragment {
     private Thread worker;
     boolean promptHandled;
 
+    void startIfNeeded() {
+      if (result.getValue() == null) start();
+    }
+
     void start() {
       GitHubUpdates.Result previous = result.getValue();
       if (previous != null && previous.status() == GitHubUpdates.Status.CHECKING) return;
@@ -48,7 +52,7 @@ public final class UpdateCheckDialog extends DialogFragment {
         .setNegativeButton(R.string.close, null)
         .setPositiveButton(R.string.update_view_release, null)
         .create();
-    if (check.result.getValue() == null) check.start();
+    check.startIfNeeded();
     check.result.observe(this, result -> render(dialog, result));
     return dialog;
   }
