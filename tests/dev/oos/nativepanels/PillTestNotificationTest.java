@@ -27,7 +27,8 @@ public class PillTestNotificationTest {
     try (var controller = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       View root = controller.get().getWindow().getDecorView();
       View test = root.findViewWithTag("send_test_notification");
-      assertSame(root.findViewWithTag(Protocol.LOCK_OVERFLOW).getParent(), test.getParent());
+      assertSame(root.findViewWithTag(Protocol.LOCK_OVERFLOW),
+          ((View) test.getParent()).findViewWithTag(Protocol.LOCK_OVERFLOW));
       assertEquals(0, manager.getActiveNotifications().length);
       for (int i = 1; i <= 7; i++) {
         assertTrue(test.performClick());

@@ -106,8 +106,8 @@ public class UpdateRestartPromptTest {
     try (ActivityController<MainActivity> controller = open()) {
       MainActivity activity = controller.get();
       assertNull(prompt(activity));
-      View manual = findText(activity.getWindow().getDecorView(), activity.getString(R.string.restart_ui));
-      assertNotNull(manual);
+      View manual = activity.getWindow().getDecorView().findViewWithTag("restart_ui");
+      assertEquals(activity.getString(R.string.restart_ui), manual.getContentDescription());
       assertTrue(manual.isEnabled());
       manual.performClick();
       ShadowLooper.idleMainLooper();

@@ -197,6 +197,13 @@ final class PanelRuntime {
     Bundle capabilities = new Bundle();
     values.putString(Protocol.REVISION, BuildConfig.SYSTEM_UI_REVISION);
     values.putBoolean("ready", graph != null);
+    // Report only settings actually applied in this process. The saved startup cache
+    // may already contain the user's next choice, or QS may be in separate mode.
+    int panel = combinedQs.status;
+    if (panel == R.string.combined_selected || panel == R.string.combined_oos)
+      values.putBoolean(CombinedQsSettings.QUERY, panel == R.string.combined_selected);
+    Boolean battery = homeBattery.startupEnabled();
+    if (battery != null) values.putBoolean(CombinedQsSettings.HOME_BATTERY, battery);
     for (String key : Protocol.KEYS) {
       values.putBoolean(key, "ime".equals(key) ? "1".equals(imeValue) : saved(key));
       capabilities.putBoolean(key, "ime".equals(key) ? imeReadable : available(key));

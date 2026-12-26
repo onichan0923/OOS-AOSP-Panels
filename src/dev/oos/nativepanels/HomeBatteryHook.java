@@ -45,6 +45,10 @@ final class HomeBatteryHook {
     if (warnings.add(part)) runtime.module.log(Log.WARN, "OOSNativePanels", "Status bar battery " + part, error);
   }
 
+  Boolean startupEnabled() {
+    return enabled;
+  }
+
   private boolean enabled(Context context) {
     if (enabled != null) return enabled;
     try {

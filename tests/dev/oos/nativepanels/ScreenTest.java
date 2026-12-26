@@ -84,11 +84,15 @@ public class ScreenTest {
       MainActivity activity = controller.get();
       ShadowLooper.idleMainLooper();
       View decor = activity.getWindow().getDecorView();
-      ViewGroup titleRow = (ViewGroup) findText(decor, activity.getString(label)).getParent().getParent();
-      ViewGroup card = (ViewGroup) titleRow.getParent();
-      MaterialSwitch toggle = (MaterialSwitch) findText(card, activity.getString(R.string.replace));
+      View preview = decor.findViewWithTag("preview_" + key);
+      assertNotNull(findText(preview, activity.getString(label)));
+      MaterialSwitch toggle = decor.findViewWithTag(key);
+      assertSame(itemFor(toggle), itemFor(preview));
+      assertEquals(activity.getString(R.string.replace_accessible, activity.getString(label)),
+          toggle.getContentDescription());
       assertFalse(toggle.isChecked());
-      findText(card, activity.getString(R.string.open_panel)).performClick();
+      preview.performClick();
+      assertFalse(toggle.isChecked());
       toggle.performClick();
       java.util.List<String> commands = new java.util.ArrayList<>();
       for (android.content.Intent intent : org.robolectric.Shadows.shadowOf(
@@ -268,8 +272,54 @@ public class ScreenTest {
       toggle.performClick();
       ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
       assertTrue(net.isShown());
+      assertTrue(findText(decor, activity.getString(R.string.section_oos)).isShown());
+      assertTrue(findText(decor, activity.getString(R.string.try_hint)).isShown());
       assertTrue(inputMethod.isShown());
       assertFalse(readCombinedSetting(activity));
+      assertEquals(View.GONE, decor.findViewWithTag("restart_to_apply").getVisibility());
+    }
+  }
+
+  @Test public void restartPromptTracksAppliedSettingsAcrossReopenAndRevert() throws Exception {
+    try (var host = new TestSystemUiReceiver()) {
+      host.runtime.combinedQs.status = R.string.combined_oos;
+      Field battery = Reflect.field(HomeBatteryHook.class, "enabled");
+      battery.set(host.runtime.homeBattery, false);
+      try (var controller = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+        ShadowLooper.idleMainLooper();
+        MainActivity activity = controller.get();
+        View decor = activity.getWindow().getDecorView();
+        View apply = decor.findViewWithTag("restart_to_apply");
+        assertEquals(View.GONE, apply.getVisibility());
+        View quick = decor.findViewWithTag("combined_qs");
+        ((View)quick.getParent()).performClick();
+        ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
+        assertFalse(findText(decor, activity.getString(R.string.section_oos)).isShown());
+        assertFalse(findText(decor, activity.getString(R.string.try_hint)).isShown());
+        assertTrue(apply.isShown());
+        apply.performClick();
+        AlertDialog dialog = (AlertDialog)ShadowDialog.getLatestDialog();
+        assertNotNull(findText(dialog.getWindow().getDecorView(), activity.getString(R.string.restart_title)));
+        dialog.dismiss();
+        assertTrue(apply.isShown());
+        capture(decor, "home-restart.png");
+        decor.findViewWithTag(CombinedQsSettings.HOME_BATTERY).performClick();
+        ShadowLooper.idleMainLooper();
+        assertTrue(apply.isShown());
+        quick.performClick();
+        ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
+        assertTrue(apply.isShown());
+      }
+      try (var controller = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+        ShadowLooper.idleMainLooper();
+        View decor = controller.get().getWindow().getDecorView();
+        View apply = decor.findViewWithTag("restart_to_apply");
+        assertTrue(apply.isShown());
+        battery.set(host.runtime.homeBattery, true);
+        controller.pause().resume();
+        ShadowLooper.idleMainLooper();
+        assertEquals(View.GONE, apply.getVisibility());
+      }
     }
   }
 
@@ -280,12 +330,16 @@ public class ScreenTest {
       MaterialSwitch sw = app.getWindow().getDecorView().findViewWithTag(key);
       assertFalse(sw.isChecked());
       sw.performClick();
+      assertEquals(View.VISIBLE, app.getWindow().getDecorView().findViewWithTag("restart_to_apply").getVisibility());
       assertFalse(readCombinedSetting(app));
       assertTrue(app.getContentResolver().call(CombinedQsSettings.URI, key, null, null).getBoolean(key));
       c.recreate();
       MaterialSwitch restored = c.get().getWindow().getDecorView().findViewWithTag(key);
       assertTrue(restored.isChecked());
+      View apply = c.get().getWindow().getDecorView().findViewWithTag("restart_to_apply");
+      assertEquals(View.VISIBLE, apply.getVisibility());
       restored.performClick();
+      assertEquals(View.GONE, apply.getVisibility());
       assertFalse(CombinedQsSettings.enabled(c.get(), key));
     }
   }
@@ -352,24 +406,22 @@ public class ScreenTest {
       assertEquals(0, heading.getLayout().getEllipsisCount(0));
       assertNotNull(findText(decor, picker));
       assertNotNull(findText(decor, activity.getString(R.string.privacy)));
-      if ("ja".equals(tag)) assertNotNull(findText(decor, "パネルの動作を確認してから、置き換えを有効にしてください。"));
+      assertNotNull(findText(decor, activity.getString(R.string.try_hint)));
       assertHomeSwitches(decor);
-      TextView test = decor.findViewWithTag("send_test_notification");
-      TextView sync = decor.findViewWithTag(Protocol.CLIPBOARD_TOAST);
-      TextView capsule = decor.findViewWithTag(Protocol.LOCK_CAPSULE_COLORS);
-      View syncCard = (View)sync.getParent(), capsuleCard = (View)capsule.getParent();
+      assertLabelsFit((View)heading.getParent().getParent());
+      TextView sync = (TextView) findText(decor, activity.getString(R.string.clipboard_sync_toast));
+      TextView capsule = (TextView) findText(decor, activity.getString(R.string.lock_capsule_colors));
+      View syncCard = itemFor(sync), capsuleCard = itemFor(capsule);
       ViewGroup page = (ViewGroup)syncCard.getParent();
       assertSame(capsuleCard, page.getChildAt(page.indexOfChild(syncCard) + 1));
-      for (TextView label : new TextView[]{test, sync, capsule}) {
-        assertTrue(label.getLayout().getHeight() <= label.getHeight());
-        assertEquals(0, label.getLayout().getEllipsisCount(label.getLineCount() - 1));
-      }
       capture(decor, "locale-" + tag + ".png");
       if ("ja".equals(tag)) {
         capsule.requestRectangleOnScreen(new android.graphics.Rect(0, 0, capsule.getWidth(), capsule.getHeight()), true);
         capture(decor, "clipboard-settings-ja.png");
       }
-      findText(decor, activity.getString(R.string.restart_ui)).performClick();
+      View restart = decor.findViewWithTag("restart_ui");
+      assertEquals(activity.getString(R.string.restart_ui), restart.getContentDescription());
+      restart.performClick();
       ShadowLooper.idleMainLooper();
       AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
       assertTrue(dialog.isShowing());
@@ -422,11 +474,11 @@ public class ScreenTest {
       assertNotNull(findText(decor, "手電筒亮度"));
       assertNotNull(findText(decor, "隱私指示器"));
       assertNotNull(findText(decor, "輸入法選單"));
-      assertNotNull(findText(decor, "開啟選單"));
-      assertNotNull(findText(decor, "開啟後長按一則通知試用"));
+      assertEquals("輸入法選單 · 開啟選單", decor.findViewWithTag("preview_ime").getContentDescription());
+      assertNotNull(findText(decor, "長按通知管理通知頻道"));
       assertNull(findText(decor, "OOS  /  ANDROID"));
-      View restart = findText(decor, "重啟系統介面");
-      assertNotNull(restart);
+      View restart = decor.findViewWithTag("restart_ui");
+      assertEquals("重啟系統介面", restart.getContentDescription());
       assertEquals(1, ((ViewGroup)restart.getParent()).indexOfChild(restart));
       capture(decor, dark ? "home-dark.png" : "home-light.png");
       Field scrollField = MainActivity.class.getDeclaredField("scroll");
@@ -436,12 +488,8 @@ public class ScreenTest {
           ((ColorDrawable) scroll.getBackground()).getColor());
       int surface = MaterialColors.getColor(scroll, com.google.android.material.R.attr.colorSurfaceBright);
       for (String key : new String[]{"combined_qs", Protocol.LOCK_CAPSULE_COLORS}) {
-        View card = scroll.findViewWithTag(key);
-        while (card.getParent() instanceof View parent && !(card instanceof MaterialCardView)) {
-          card = parent;
-        }
-        assertTrue(key, card instanceof MaterialCardView);
-        assertEquals(key, surface, ((MaterialCardView) card).getCardBackgroundColor().getDefaultColor());
+        MaterialCardView card = itemFor(scroll.findViewWithTag(key));
+        assertEquals(key, surface, card.getCardBackgroundColor().getDefaultColor());
       }
       scroll.scrollTo(0, scroll.getChildAt(0).getHeight());
       capture(decor, dark ? "home-bottom-dark.png" : "home-bottom-light.png");
@@ -459,6 +507,69 @@ public class ScreenTest {
       capture(
           activity.getWindow().getDecorView(),
           dark ? "diagnostics-dark.png" : "diagnostics-light.png");
+    }
+  }
+
+  private MaterialCardView itemFor(View v) {
+    while (!(v instanceof MaterialCardView)) v = (View) v.getParent();
+    return (MaterialCardView) v;
+  }
+
+  private void assertLabelsFit(View view) {
+    if (view.getVisibility() != View.VISIBLE) return;
+    if (view instanceof TextView label && label.length() > 0) {
+      String text = label.getText().toString();
+      assertTrue(text, label.getWidth() > 0 && label.getHeight() >= label.getLayout().getHeight());
+      for (int i = 0; i < label.getLineCount(); i++) assertEquals(text, 0, label.getLayout().getEllipsisCount(i));
+    }
+    if (view instanceof ViewGroup group)
+      for (int i = 0; i < group.getChildCount(); i++) assertLabelsFit(group.getChildAt(i));
+  }
+
+  @Test public void settingsFollowSectionOrderWithRoundedOutsideCorners() {
+    try (var controller = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      ShadowLooper.idleMainLooper();
+      MainActivity activity = controller.get();
+      View root = activity.getWindow().getDecorView();
+      float density = activity.getResources().getDisplayMetrics().density;
+      String[][] groups = {
+          {"combined_qs", Protocol.QS_CLOCK_SECONDS, CombinedQsSettings.HOME_BATTERY},
+          {"internet", "modes", "bluetooth", "media", "users", "privacy", "flashlight"},
+          {"notification_cards", "channels", Protocol.LOCK_OVERFLOW},
+          {Protocol.CLIPBOARD, CombinedQsSettings.SCREENSHOT, CombinedQsSettings.HIDE_MIND_SPACE,
+              CombinedQsSettings.SHOW_DELETE},
+          {CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.BLUETOOTH_DETAILS, "ime",
+              CombinedQsSettings.LAUNCHER_ICONS},
+          {Protocol.CLIPBOARD_TOAST, Protocol.LOCK_CAPSULE_COLORS}
+      };
+      int[] position = new int[2];
+      int previous = -1;
+      for (String[] group : groups) {
+        ViewGroup list = (ViewGroup) itemFor(root.findViewWithTag(group[0])).getParent();
+        assertEquals(group.length, list.getChildCount());
+        for (int i = 0; i < group.length; i++) {
+          String key = group[i];
+          MaterialSwitch toggle = root.findViewWithTag(key);
+          assertTrue(key, android.text.TextUtils.isEmpty(toggle.getText()));
+          assertFalse(key, android.text.TextUtils.isEmpty(toggle.getContentDescription()));
+          MaterialCardView card = itemFor(toggle);
+          assertSame(key, card, list.getChildAt(i));
+          card.getLocationInWindow(position);
+          assertTrue(key, previous < position[1]);
+          previous = position[1];
+          var shape = card.getShapeAppearanceModel();
+          var bounds = new android.graphics.RectF(0, 0, card.getWidth(), card.getHeight());
+          assertEquals(key, (i == 0 ? 28 : 4) * density, shape.getTopLeftCornerSize().getCornerSize(bounds), .5f);
+          assertEquals(key, (i == group.length - 1 ? 28 : 4) * density,
+              shape.getBottomRightCornerSize().getCornerSize(bounds), .5f);
+          if (i > 0) assertEquals(key, Math.round(density * 2), card.getTop() - list.getChildAt(i - 1).getBottom());
+          if (Protocol.oosPanel(key) || key.equals("ime"))
+            assertTrue(card.findViewWithTag("preview_" + key).isClickable());
+        }
+      }
+      View about = findText(root, activity.getString(R.string.section_about));
+      about.getLocationInWindow(position);
+      assertTrue(previous < position[1]);
     }
   }
 

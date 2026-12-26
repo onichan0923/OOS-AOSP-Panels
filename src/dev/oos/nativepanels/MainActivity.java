@@ -35,7 +35,15 @@ public final class MainActivity extends AppCompatActivity {
   private LinearLayout oosGroup;
   private boolean groupHidden;
   private android.animation.ValueAnimator groupMotion;
-  private final Map<String, MaterialSwitch> switches = new LinkedHashMap<>();
+  private record SettingRow(String key, MaterialSwitch toggle, View clickableRow, View childLabel) {
+    void setEnabled(boolean enabled) {
+      toggle.setEnabled(enabled);
+      // A preview has its own target that stays active even when replacement is unavailable.
+      if (clickableRow != null) clickableRow.setEnabled(enabled);
+      if (childLabel != null) childLabel.setAlpha(enabled ? 1f : .38f);
+    }
+  }
+  private final List<SettingRow> settings = new ArrayList<>();
   private final Map<String, Boolean> values = new LinkedHashMap<>();
   private MaterialTextView stateTitle, stateDetail, reportView;
   private ScrollView scroll;
@@ -47,7 +55,8 @@ public final class MainActivity extends AppCompatActivity {
   private boolean updating, connected, ready;
   private String report;
   private OnBackPressedCallback back;
-  private MaterialButton restartButton;
+  private MaterialButton restartButton, applyButton;
+  private boolean appliedQs, appliedBattery;
   private UpdateCheckDialog.Check updates;
   private boolean restarting;
   private boolean receivedSystemUiStatus;
@@ -75,6 +84,10 @@ public final class MainActivity extends AppCompatActivity {
     DynamicColors.applyToActivityIfAvailable(this);
     super.onCreate(state);
     setTitle(R.string.launcher_name);
+    // Until the host reports its startup values, track changes made here even while offline.
+    appliedQs = state == null ? CombinedQsSettings.enabled(this) : state.getBoolean(CombinedQsSettings.QUERY);
+    appliedBattery = state == null ? CombinedQsSettings.enabled(this, CombinedQsSettings.HOME_BATTERY)
+        : state.getBoolean(CombinedQsSettings.HOME_BATTERY);
     permissionScope = ((PanelApplication)getApplication()).permissionScope();
     bluetoothDetailsScope = ((PanelApplication)getApplication()).bluetoothDetailsScope();
     launcherScope = ((PanelApplication)getApplication()).launcherScope();
@@ -102,6 +115,12 @@ public final class MainActivity extends AppCompatActivity {
     showHome();
     updates = new ViewModelProvider(this).get(UpdateCheckDialog.Check.class);
     updates.result.observe(this, ignored -> handler.post(this::checkForStartupUpdate));
+  }
+
+  @Override protected void onSaveInstanceState(Bundle out) {
+    super.onSaveInstanceState(out);
+    out.putBoolean(CombinedQsSettings.QUERY, appliedQs);
+    out.putBoolean(CombinedQsSettings.HOME_BATTERY, appliedBattery);
   }
 
   @Override
@@ -192,7 +211,7 @@ public final class MainActivity extends AppCompatActivity {
   private void showHome() {
     back.setEnabled(false);
     reportView = null;
-    switches.clear();
+    settings.clear();
     cancelGroupMotion();
     oosGroup = null;
     LinearLayout page = page();
@@ -201,7 +220,7 @@ public final class MainActivity extends AppCompatActivity {
       private final TextPaint probe = new TextPaint();
 
       @Override protected void onMeasure(int widthSpec, int heightSpec) {
-        // Account for the diagnostics button and insets. Allow wrapping at large font scales.
+        // Account for both toolbar actions and insets. Allow wrapping at large font scales.
         if (MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
           int width = MeasureSpec.getSize(widthSpec) - getCompoundPaddingLeft() - getCompoundPaddingRight();
           probe.set(getPaint());
@@ -225,29 +244,21 @@ public final class MainActivity extends AppCompatActivity {
     title.setGravity(Gravity.CENTER_VERTICAL);
     title.setMinHeight(dp(64));
     top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+    restartButton = iconButton(R.drawable.ic_refresh, getString(R.string.restart_ui));
+    restartButton.setTag("restart_ui");
+    restartButton.setOnClickListener(v -> confirmRestart());
+    top.addView(restartButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
     MaterialButton log = iconButton(R.drawable.ic_diagnostics, getString(R.string.diagnostics));
     log.setOnClickListener(v -> showDiagnostics());
-    top.addView(log, new LinearLayout.LayoutParams(dp(48), dp(48)));
+    LinearLayout.LayoutParams logParams = new LinearLayout.LayoutParams(dp(48), dp(48));
+    logParams.setMarginStart(dp(8));
+    top.addView(log, logParams);
     page.addView(top);
-    restartButton =
-        new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonTonalStyle);
-    restartButton.setText(restarting ? getString(R.string.root_pending) : getString(R.string.restart_ui));
-    restartButton.setEnabled(!restarting);
-    restartButton.setIconResource(R.drawable.ic_refresh);
-    restartButton.setOnClickListener(
-        v ->
-            new MaterialAlertDialogBuilder(this)
-                .setTitle(getString(R.string.restart_title))
-                .setMessage(getString(R.string.restart_explain))
-                .setNegativeButton(getString(R.string.cancel), null)
-                .setPositiveButton(getString(R.string.restart), (dialog, which) -> restartSystemUi())
-                .show());
-    margin(restartButton, 4, 10);
-    page.addView(restartButton);
     MaterialCardView state =
         card(color(com.google.android.material.R.attr.colorSecondaryContainer), 28);
     LinearLayout stateRow = row();
-    stateRow.setPadding(dp(18), dp(16), dp(18), dp(16));
+    stateRow.setMinimumHeight(dp(60));
+    stateRow.setPadding(dp(16), dp(12), dp(16), dp(12));
     int stateColor = color(com.google.android.material.R.attr.colorOnSecondaryContainer);
     stateRow.addView(
         icon(R.drawable.ic_link, stateColor), new LinearLayout.LayoutParams(dp(24), dp(24)));
@@ -270,320 +281,308 @@ public final class MainActivity extends AppCompatActivity {
           if (connected) showDiagnostics();
           else showSetup();
         });
-    margin(state, 0, 20);
+    margin(state, 4, 0);
     page.addView(state);
-    feature(page, "combined_qs", getString(R.string.combined_qs), getString(R.string.combined_desc),
-        R.drawable.ic_combined_qs, com.google.android.material.R.attr.colorPrimaryContainer,
-        com.google.android.material.R.attr.colorOnPrimaryContainer);
-    feature(page, "notification_cards", getString(R.string.notification_cards), getString(R.string.notification_cards_desc),
-        R.drawable.ic_channels, com.google.android.material.R.attr.colorSecondaryContainer,
-        com.google.android.material.R.attr.colorOnSecondaryContainer);
-    feature(page, Protocol.LOCK_OVERFLOW, getString(R.string.lock_overflow), getString(R.string.lock_overflow_desc),
-        R.drawable.ic_notification_pill, com.google.android.material.R.attr.colorSecondaryContainer,
-        com.google.android.material.R.attr.colorOnSecondaryContainer);
-    feature(page, Protocol.CLIPBOARD, getString(R.string.clipboard_overlay), getString(R.string.clipboard_overlay_desc),
-        R.drawable.ic_copy, com.google.android.material.R.attr.colorTertiaryContainer,
-        com.google.android.material.R.attr.colorOnTertiaryContainer);
-    feature(page, CombinedQsSettings.SCREENSHOT, getString(R.string.screenshot_preview), getString(R.string.screenshot_desc),
-        R.drawable.ic_screenshot, com.google.android.material.R.attr.colorTertiaryContainer,
-        com.google.android.material.R.attr.colorOnTertiaryContainer);
-    feature(page, CombinedQsSettings.HOME_BATTERY, getString(R.string.home_battery), getString(R.string.home_battery_desc),
-        R.drawable.ic_battery, com.google.android.material.R.attr.colorSecondaryContainer,
-        com.google.android.material.R.attr.colorOnSecondaryContainer);
-    feature(page, CombinedQsSettings.PERMISSION_DIALOG, getString(R.string.permission_dialogs), getString(R.string.permission_dialogs_desc),
-        R.drawable.ic_privacy, com.google.android.material.R.attr.colorTertiaryContainer,
-        com.google.android.material.R.attr.colorOnTertiaryContainer);
-    feature(page, CombinedQsSettings.BLUETOOTH_DETAILS, getString(R.string.bluetooth_details), getString(R.string.bluetooth_details_desc),
-        R.drawable.ic_bluetooth, com.google.android.material.R.attr.colorTertiaryContainer,
-        com.google.android.material.R.attr.colorOnTertiaryContainer);
-    feature(page, CombinedQsSettings.LAUNCHER_ICONS, getString(R.string.launcher_icons), getString(R.string.launcher_icons_desc),
-        R.drawable.ic_refresh, com.google.android.material.R.attr.colorSecondaryContainer,
-        com.google.android.material.R.attr.colorOnSecondaryContainer);
-    updateHostScope(launcherScope.state(), false);
-    updateHostScope(screenshotScope.state(), true);
+    LinearLayout quick = section(page, R.string.section_quick);
+    feature(quick, "combined_qs", R.string.combined_qs, R.string.combined_desc, R.drawable.ic_combined_qs);
+    feature(quick, Protocol.QS_CLOCK_SECONDS, R.string.qs_clock_seconds, 0, R.drawable.ic_clock);
+    feature(quick, CombinedQsSettings.HOME_BATTERY, R.string.home_battery, R.string.home_battery_desc,
+        R.drawable.ic_battery);
+    applyButton = new MaterialButton(this);
+    applyButton.setTag("restart_to_apply");
+    applyButton.setIconResource(R.drawable.ic_refresh);
+    applyButton.setText(R.string.restart_to_apply);
+    applyButton.setOnClickListener(v -> confirmRestart());
+    applyButton.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+    margin(applyButton, 6, 0);
+    page.addView(applyButton);
+
+    // Keep the heading and the preview hint inside the animated container.
     oosGroup = column();
-    page.addView(oosGroup, new LinearLayout.LayoutParams(-1,-2));
+    page.addView(oosGroup, new LinearLayout.LayoutParams(-1, -2));
     groupHidden = CombinedQsSettings.enabled(this);
     oosGroup.setVisibility(groupHidden ? View.GONE : View.VISIBLE);
-    feature(
-        oosGroup,
-        "internet",
-        getString(R.string.internet),
-        getString(R.string.internet_desc),
-        R.drawable.ic_wifi,
-        com.google.android.material.R.attr.colorPrimaryContainer,
-        com.google.android.material.R.attr.colorOnPrimaryContainer);
-    feature(
-        oosGroup,
-        "modes",
-        getString(R.string.modes),
-        getString(R.string.modes_desc),
-        R.drawable.ic_dnd,
-        com.google.android.material.R.attr.colorSecondaryContainer,
-        com.google.android.material.R.attr.colorOnSecondaryContainer);
-    feature(
-        oosGroup,
-        "bluetooth",
-        getString(R.string.bluetooth),
-        getString(R.string.bluetooth_desc),
-        R.drawable.ic_bluetooth,
-        com.google.android.material.R.attr.colorTertiaryContainer,
-        com.google.android.material.R.attr.colorOnTertiaryContainer);
-    feature(
-        oosGroup,
-        "media",
-        getString(R.string.media),
-        getString(R.string.media_desc),
-        R.drawable.ic_audio,
-        com.google.android.material.R.attr.colorSecondaryContainer,
-        com.google.android.material.R.attr.colorOnSecondaryContainer);
-    feature(oosGroup, "users", getString(R.string.users), getString(R.string.users_desc),
-        R.drawable.ic_users, com.google.android.material.R.attr.colorPrimaryContainer,
-        com.google.android.material.R.attr.colorOnPrimaryContainer);
-    feature(oosGroup, "privacy", getString(R.string.privacy), getString(R.string.privacy_desc),
-        R.drawable.ic_privacy, com.google.android.material.R.attr.colorSecondaryContainer,
-        com.google.android.material.R.attr.colorOnSecondaryContainer);
-    feature(oosGroup, "flashlight", getString(R.string.flashlight), getString(R.string.flashlight_desc),
-        R.drawable.ic_flashlight, com.google.android.material.R.attr.colorTertiaryContainer,
-        com.google.android.material.R.attr.colorOnTertiaryContainer);
-    feature(page, "channels", getString(R.string.channels), getString(R.string.channels_desc),
-        R.drawable.ic_channels, com.google.android.material.R.attr.colorPrimaryContainer,
-        com.google.android.material.R.attr.colorOnPrimaryContainer);
-    feature(page, "ime", getString(R.string.ime), getString(R.string.ime_desc),
-        R.drawable.ic_keyboard, com.google.android.material.R.attr.colorSecondaryContainer,
-        com.google.android.material.R.attr.colorOnSecondaryContainer);
-    addOptionRow(page, Protocol.CLIPBOARD_TOAST, R.string.clipboard_sync_toast, R.drawable.ic_dnd);
-    addOptionRow(page, Protocol.LOCK_CAPSULE_COLORS, R.string.lock_capsule_colors, R.drawable.ic_notification_pill);
-    MaterialTextView hint = label(getString(R.string.try_hint), 13, false);
-    hint.setGravity(Gravity.CENTER);
-    hint.setTextColor(color(com.google.android.material.R.attr.colorOnSurfaceVariant));
-    margin(hint, 8, 8);
-    page.addView(hint);
-    MaterialTextView version = label(getString(R.string.installed_version, BuildConfig.VERSION_NAME), 12, false);
-    version.setGravity(Gravity.CENTER);
-    version.setTextColor(color(com.google.android.material.R.attr.colorOnSurfaceVariant));
-    page.addView(version);
-    MaterialButton check = new MaterialButton(this, null,
-        com.google.android.material.R.attr.materialButtonTonalStyle);
-    check.setText(R.string.check_updates);
-    check.setOnClickListener(v -> {
+    LinearLayout panels = section(oosGroup, R.string.section_oos);
+    feature(panels, "internet", R.string.internet, 0, R.drawable.ic_wifi);
+    feature(panels, "modes", R.string.modes, 0, R.drawable.ic_dnd);
+    feature(panels, "bluetooth", R.string.bluetooth, 0, R.drawable.ic_bluetooth);
+    feature(panels, "media", R.string.media, 0, R.drawable.ic_audio);
+    feature(panels, "users", R.string.users, 0, R.drawable.ic_users);
+    feature(panels, "privacy", R.string.privacy, 0, R.drawable.ic_privacy);
+    feature(panels, "flashlight", R.string.flashlight, 0, R.drawable.ic_flashlight);
+
+    LinearLayout notifications = section(page, R.string.section_notifications);
+    feature(notifications, "notification_cards", R.string.notification_cards,
+        R.string.notification_cards_desc, R.drawable.ic_diagnostics);
+    feature(notifications, "channels", R.string.channels, R.string.channels_desc, R.drawable.ic_channels);
+    feature(notifications, Protocol.LOCK_OVERFLOW, R.string.lock_overflow,
+        R.string.lock_overflow_desc, R.drawable.ic_notification_pill);
+
+    LinearLayout previews = section(page, R.string.section_previews);
+    feature(previews, Protocol.CLIPBOARD, R.string.clipboard_overlay, R.string.clipboard_overlay_desc,
+        R.drawable.ic_copy);
+    feature(previews, CombinedQsSettings.SCREENSHOT, R.string.screenshot_preview, R.string.screenshot_desc,
+        R.drawable.ic_screenshot);
+    feature(previews, CombinedQsSettings.HIDE_MIND_SPACE, R.string.screenshot_hide_mind_space, 0,
+        R.drawable.ic_bookmark_add);
+    feature(previews, CombinedQsSettings.SHOW_DELETE, R.string.screenshot_show_delete, 0,
+        R.drawable.ic_screenshot_delete);
+
+    LinearLayout system = section(page, R.string.section_system);
+    feature(system, CombinedQsSettings.PERMISSION_DIALOG, R.string.permission_dialogs,
+        R.string.permission_dialogs_desc, R.drawable.ic_privacy);
+    feature(system, CombinedQsSettings.BLUETOOTH_DETAILS, R.string.bluetooth_details,
+        R.string.bluetooth_details_desc, R.drawable.ic_bluetooth);
+    feature(system, "ime", R.string.ime, R.string.ime_desc, R.drawable.ic_keyboard);
+    feature(system, CombinedQsSettings.LAUNCHER_ICONS, R.string.launcher_icons,
+        R.string.launcher_icons_desc, R.drawable.ic_refresh);
+
+    LinearLayout other = section(page, R.string.section_other);
+    feature(other, Protocol.CLIPBOARD_TOAST, R.string.clipboard_sync_toast, 0, R.drawable.ic_dnd);
+    feature(other, Protocol.LOCK_CAPSULE_COLORS, R.string.lock_capsule_colors, 0, R.drawable.ic_notification_pill);
+
+    LinearLayout about = section(page, R.string.section_about);
+    aboutAction(about, R.string.check_updates, R.drawable.ic_refresh, v -> {
       updates.promptHandled = true;
       updates.start();
       new UpdateCheckDialog().showNow(getSupportFragmentManager(), UpdateCheckDialog.TAG);
     });
-    margin(check, 12, 0);
-    page.addView(check);
-    MaterialButton license = new MaterialButton(this, null,
-        com.google.android.material.R.attr.materialButtonOutlinedStyle);
-    license.setText(R.string.license_title);
-    license.setOnClickListener(v -> new LicenseDialog().showNow(getSupportFragmentManager(), "license"));
-    page.addView(license);
+    aboutAction(about, R.string.license_title, R.drawable.ic_diagnostics,
+        v -> new LicenseDialog().showNow(getSupportFragmentManager(), "license"));
+    MaterialTextView version = supportingText(getString(R.string.installed_version, BuildConfig.VERSION_NAME));
+    version.setGravity(Gravity.CENTER);
+    margin(version, 16, 0);
+    page.addView(version);
+
+    updatePermissionScope(permissionScope.state());
+    updateBluetoothScope(bluetoothDetailsScope.state());
+    updateHostScope(launcherScope.state(), false);
+    updateHostScope(screenshotScope.state(), true);
     updateState();
   }
 
-  private void feature(
-      LinearLayout page,
-      String key,
-      String title,
-      String description,
-      int iconRes,
-      int iconBg,
-      int iconFg) {
-    MaterialCardView card =
-        card(color(com.google.android.material.R.attr.colorSurfaceBright), 28);
+  private MaterialTextView supportingText(String text) {
+    MaterialTextView view = label(text, 14, false);
+    wrapText(view);
+    view.setTextColor(color(com.google.android.material.R.attr.colorOnSurfaceVariant));
+    return view;
+  }
+
+  private void wrapText(TextView text) {
+    text.setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED);
+    if (Build.VERSION.SDK_INT >= 33)
+      text.setLineBreakWordStyle(android.graphics.text.LineBreakConfig.LINE_BREAK_WORD_STYLE_PHRASE);
+  }
+
+  private LinearLayout section(LinearLayout page, int title) {
+    MaterialTextView heading = label(getString(title), 14, true);
+    ViewCompat.setAccessibilityHeading(heading, true);
+    heading.setTextColor(color(androidx.appcompat.R.attr.colorPrimary));
+    heading.setPadding(dp(16), dp(20), dp(16), dp(8));
+    page.addView(heading);
+    if (title == R.string.section_oos) {
+      MaterialTextView hint = supportingText(getString(R.string.try_hint));
+      hint.setPadding(dp(16), 0, dp(16), dp(10));
+      page.addView(hint);
+    }
+    LinearLayout list = column();
+    page.addView(list, new LinearLayout.LayoutParams(-1, -2));
+    return list;
+  }
+
+  private void addItem(LinearLayout list, View content) {
+    MaterialCardView item = card(color(com.google.android.material.R.attr.colorSurfaceBright), 28);
+    int count = list.getChildCount();
+    if (count > 0) {
+      MaterialCardView previous = (MaterialCardView)list.getChildAt(count - 1);
+      previous.setShapeAppearanceModel(previous.getShapeAppearanceModel().toBuilder()
+          .setBottomLeftCornerSize(dp(4)).setBottomRightCornerSize(dp(4)).build());
+      item.setShapeAppearanceModel(item.getShapeAppearanceModel().toBuilder()
+          .setTopLeftCornerSize(dp(4)).setTopRightCornerSize(dp(4)).build());
+    }
+    item.addView(content, new FrameLayout.LayoutParams(-1, -2));
+    margin(item, count == 0 ? 0 : 2, 0);
+    list.addView(item);
+  }
+
+  private void aboutAction(LinearLayout list, int title, int icon, View.OnClickListener listener) {
+    MaterialButton button = new MaterialButton(this, null,
+        androidx.appcompat.R.attr.borderlessButtonStyle);
+    button.setText(title);
+    button.setTextSize(16);
+    button.setAllCaps(false);
+    button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+    button.setTextColor(color(com.google.android.material.R.attr.colorOnSurface));
+    button.setIconResource(icon);
+    button.setIconTint(ColorStateList.valueOf(color(com.google.android.material.R.attr.colorOnSurfaceVariant)));
+    button.setIconGravity(MaterialButton.ICON_GRAVITY_START);
+    button.setIconSize(dp(24));
+    button.setIconPadding(dp(16));
+    button.setInsetTop(0);
+    button.setInsetBottom(0);
+    button.setMinHeight(dp(60));
+    button.setPaddingRelative(dp(20), dp(10), dp(16), dp(10));
+    button.setOnClickListener(listener);
+    addItem(list, button);
+  }
+
+  private void feature(LinearLayout list, String key, int titleId, int description, int iconRes) {
+    boolean preview = Protocol.oosPanel(key) || "ime".equals(key);
+    boolean child = CombinedQsSettings.screenshotOption(key) || Protocol.QS_CLOCK_SECONDS.equals(key);
+    boolean compact = child || Protocol.CLIPBOARD_TOAST.equals(key) || Protocol.LOCK_CAPSULE_COLORS.equals(key);
     LinearLayout body = column();
-    body.setPadding(dp(18), dp(18), dp(18), dp(16));
-    LinearLayout heading = row();
-    FrameLayout iconBox = new FrameLayout(this);
-    GradientDrawable bg = new GradientDrawable();
-    bg.setColor(color(iconBg));
-    bg.setCornerRadius(dp(18));
-    iconBox.setBackground(bg);
-    iconBox.addView(
-        icon(iconRes, color(iconFg)), new FrameLayout.LayoutParams(dp(27), dp(27), Gravity.CENTER));
-    heading.addView(iconBox, new LinearLayout.LayoutParams(dp(50), dp(50)));
+    LinearLayout line = row();
+    line.setPaddingRelative(0, 0, dp(16), 0);
+    LinearLayout labelArea = row();
+    labelArea.setMinimumHeight(dp(compact ? 56 : 64));
+    labelArea.setPaddingRelative(dp(child ? 36 : compact ? 20 : 16), dp(10), dp(12), dp(10));
+    int iconSize = dp(compact ? 24 : 36);
+    ImageView symbol = icon(iconRes, color(compact ? com.google.android.material.R.attr.colorOnSurfaceVariant
+        : com.google.android.material.R.attr.colorOnPrimaryContainer));
+    if (!compact) {
+      GradientDrawable circle = new GradientDrawable();
+      circle.setShape(GradientDrawable.OVAL);
+      circle.setColor(color(com.google.android.material.R.attr.colorPrimaryContainer));
+      symbol.setBackground(circle);
+      symbol.setPadding(dp(7), dp(7), dp(7), dp(7));
+    }
+    labelArea.addView(symbol, new LinearLayout.LayoutParams(iconSize, iconSize));
+    String title = getString(titleId);
     LinearLayout titles = column();
-    titles.setPadding(dp(14), 0, 0, 0);
-    titles.addView(label(title, 22, true));
-    MaterialTextView desc = label(description, 14, false);
-    desc.setPadding(0, dp(4), 0, 0);
-    desc.setTextColor(color(com.google.android.material.R.attr.colorOnSurfaceVariant));
-    titles.addView(desc);
-    heading.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
-    body.addView(heading);
-    LinearLayout actions = row();
-    margin(actions, 16, 0);
-    boolean combined = "combined_qs".equals(key);
-    boolean permissionDialog = CombinedQsSettings.PERMISSION_DIALOG.equals(key);
-    boolean bluetoothDetails = CombinedQsSettings.BLUETOOTH_DETAILS.equals(key);
-    boolean screenshot = CombinedQsSettings.SCREENSHOT.equals(key);
-    boolean launcherIcons = CombinedQsSettings.LAUNCHER_ICONS.equals(key);
-    boolean persistent = combined || CombinedQsSettings.standalone(key);
-    if (permissionDialog) {
-      permissionScopeStatus = label("", 14, false);
-      permissionScopeStatus.setTag("permission_scope_status");
-      permissionScopeStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-      permissionScopeStatus.setPadding(0, dp(12), 0, 0);
-      body.addView(permissionScopeStatus);
-      permissionScopeRetry = new MaterialButton(this, null,
-          com.google.android.material.R.attr.materialButtonTonalStyle);
-      permissionScopeRetry.setText(R.string.permission_scope_retry);
-      permissionScopeRetry.setTag("permission_scope_retry");
-      permissionScopeRetry.setAllCaps(false);
-      actions.addView(permissionScopeRetry, new LinearLayout.LayoutParams(0, -2, 1));
-      updatePermissionScope(permissionScope.state());
+    titles.setPaddingRelative(dp(compact ? 16 : 12), 0, 0, 0);
+    MaterialTextView name = label(title, 16, !compact);
+    wrapText(name);
+    titles.addView(name);
+    if (description != 0) {
+      MaterialTextView summary = supportingText(getString(description));
+      summary.setPadding(0, dp(3), 0, 0);
+      titles.addView(summary);
     }
-    if (bluetoothDetails) {
-      bluetoothScopeStatus = label("", 14, false);
-      bluetoothScopeStatus.setTag("bluetooth_scope_status");
-      bluetoothScopeStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-      bluetoothScopeStatus.setPadding(0, dp(12), 0, 0);
-      body.addView(bluetoothScopeStatus);
-      bluetoothScopeRetry = new MaterialButton(this, null,
-          com.google.android.material.R.attr.materialButtonTonalStyle);
-      bluetoothScopeRetry.setText(R.string.bluetooth_scope_retry);
-      bluetoothScopeRetry.setTag("bluetooth_scope_retry");
-      bluetoothScopeRetry.setAllCaps(false);
-      actions.addView(bluetoothScopeRetry, new LinearLayout.LayoutParams(0, -2, 1));
-      updateBluetoothScope(bluetoothDetailsScope.state());
-    }
-    if (launcherIcons || screenshot) {
-      String tag = screenshot ? "screenshot" : "launcher";
-      MaterialTextView status = label("", 14, false);
-      status.setTag(tag + "_scope_status");
-      status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-      status.setPadding(0, dp(12), 0, 0);
-      body.addView(status);
-      MaterialButton retry = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonTonalStyle);
-      retry.setText(R.string.permission_scope_retry);
-      retry.setAllCaps(false);
-      retry.setTag(tag + "_scope_retry");
-      actions.addView(retry, new LinearLayout.LayoutParams(0, -2, 1));
-    }
-    if (Protocol.LOCK_OVERFLOW.equals(key)) {
-      MaterialButton test = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonTonalStyle);
-      test.setTag("send_test_notification");
-      test.setText(R.string.send_test_notification);
-      test.setAllCaps(false);
-      test.setOnClickListener(v -> {
-        String permission = android.Manifest.permission.POST_NOTIFICATIONS;
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(permission) != android.content.pm.PackageManager.PERMISSION_GRANTED)
-          testNotificationPermission.launch(permission);
-        else PillTestNotification.send(this, scroll);
-      });
-      actions.addView(test, new LinearLayout.LayoutParams(0, -2, 1));
-    } else if (persistent || "notification_cards".equals(key) || Protocol.CLIPBOARD.equals(key)) {
-      actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-    } else if ("channels".equals(key)) {
-      MaterialTextView hint = label(getString(R.string.channels_hint), 13, false);
-      hint.setTextColor(color(com.google.android.material.R.attr.colorOnSurfaceVariant));
-      actions.addView(hint, new LinearLayout.LayoutParams(0, -2, 1));
+    labelArea.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
+    line.addView(labelArea, new LinearLayout.LayoutParams(0, -2, 1));
+
+    MaterialSwitch toggle = new MaterialSwitch(this);
+    toggle.setTag(key);
+    toggle.setOnCheckedChangeListener((button, checked) -> changeSetting(key, checked));
+    settings.add(new SettingRow(key, toggle, preview ? null : line, child ? labelArea : null));
+    if (preview) {
+      toggle.setContentDescription(getString(R.string.replace_accessible, title));
+      int tint = color(com.google.android.material.R.attr.colorOnSurfaceVariant);
+      LinearLayout.LayoutParams open = new LinearLayout.LayoutParams(dp(18), dp(18));
+      open.setMarginStart(dp(8));
+      labelArea.addView(icon(R.drawable.ic_open, tint), open);
+      labelArea.setTag("preview_" + key);
+      String action = getString("ime".equals(key) ? R.string.open_picker : R.string.open_panel);
+      labelArea.setContentDescription(title + " · " + action);
+      labelArea.setTooltipText(action);
+      labelArea.setOnClickListener(v -> preview(key));
+      ripple(labelArea);
+      View divider = new View(this);
+      divider.setBackgroundColor(color(com.google.android.material.R.attr.colorOutlineVariant));
+      LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(dp(1), dp(28));
+      space.setMarginEnd(dp(12));
+      line.addView(divider, space);
     } else {
-      MaterialButton test =
-          new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonTonalStyle);
-      test.setText("ime".equals(key) ? getString(R.string.open_picker) : getString(R.string.open_panel));
-      test.setTextSize(14);
-      test.setAllCaps(false);
-      test.setIconResource(R.drawable.ic_open);
-      test.setIconSize(dp(18));
-      test.setIconPadding(dp(8));
-      test.setInsetTop(0);
-      test.setInsetBottom(0);
-      test.setOnClickListener(
-          v -> {
-            if ("ime".equals(key)) {
-              // The picker service checks the calling client. Use the foreground Activity/display.
-              getSystemService(android.view.inputmethod.InputMethodManager.class).showInputMethodPicker();
-              return;
-            }
-            request("test", key, false);
-            handler.postDelayed(() -> request("status", null, false), 1800);
-          });
-      actions.addView(test, new LinearLayout.LayoutParams(0, dp(48), 1));
+      // One TalkBack target for the entire setting, including its summary and checked state.
+      toggle.setContentDescription(description == 0 ? title : title + "\n" + getString(description));
+      labelArea.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+      line.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+      line.setFocusable(false);
+      line.setOnClickListener(v -> { if (toggle.isEnabled()) toggle.performClick(); });
+      ripple(line);
     }
-    MaterialSwitch sw = new MaterialSwitch(this);
-    sw.setText(launcherIcons ? R.string.launcher_icons_enable : R.string.replace);
-    sw.setTextSize(13);
-    sw.setContentDescription(persistent ? title : getString(R.string.replace_accessible, title));
-    sw.setPadding(dp(16), 0, 0, 0);
-    sw.setSwitchPadding(dp(8));
-    sw.setChecked(persistent ? CombinedQsSettings.enabled(this, combined ? CombinedQsSettings.QUERY : key) : Boolean.TRUE.equals(values.get(key)));
-    sw.setTag(key);
-    switches.put(key, sw);
-    actions.addView(sw, new LinearLayout.LayoutParams(-2, dp(48)));
-    sw.setOnCheckedChangeListener(
-        (button, checked) -> {
-          if (updating) return;
-          if (persistent) {
-            if (!CombinedQsSettings.setEnabled(this, combined ? CombinedQsSettings.QUERY : key, checked)) {
-              updateState();
-              Snackbar.make(scroll, R.string.combined_save_failed, Snackbar.LENGTH_LONG).show();
-            } else if (combined || CombinedQsSettings.HOME_BATTERY.equals(key)) {
-              if (combined) {
-                updateOosCards(checked, true);
-                updateState();
-              }
-              request("status", null, false);
-            } else if (permissionDialog) permissionScope.request();
-            else if (bluetoothDetails) bluetoothDetailsScope.request();
-            else if (launcherIcons) launcherScope.request();
-            else if (screenshot) {
-              updateState();
-              screenshotScope.request();
-            }
-          } else {
-            request("set", key, checked);
-          }
-        });
-    body.addView(actions);
-    card.addView(body);
-    boolean withOptions = combined || screenshot;
-    if (withOptions) card.setShapeAppearanceModel(card.getShapeAppearanceModel().toBuilder()
-        .setBottomLeftCornerSize(dp(4)).setBottomRightCornerSize(dp(4)).build());
-    margin(card, 0, withOptions ? 2 : 12);
-    page.addView(card);
-    if (combined) addOptionRow(page, Protocol.QS_CLOCK_SECONDS, R.string.qs_clock_seconds, R.drawable.ic_clock);
-    if (screenshot) {
-      addOptionRow(page, CombinedQsSettings.HIDE_MIND_SPACE, R.string.screenshot_hide_mind_space, R.drawable.ic_bookmark_add);
-      addOptionRow(page, CombinedQsSettings.SHOW_DELETE, R.string.screenshot_show_delete, R.drawable.ic_screenshot_delete);
+    line.addView(toggle, new LinearLayout.LayoutParams(-2, dp(48)));
+    body.addView(line);
+    if (Protocol.LOCK_OVERFLOW.equals(key)) addNotificationTest(body);
+    String scope = switch (key) {
+      case CombinedQsSettings.PERMISSION_DIALOG -> "permission";
+      case CombinedQsSettings.BLUETOOTH_DETAILS -> "bluetooth";
+      case CombinedQsSettings.SCREENSHOT -> "screenshot";
+      case CombinedQsSettings.LAUNCHER_ICONS -> "launcher";
+      default -> null;
+    };
+    if (scope != null) addScopeControls(body, scope);
+    addItem(list, body);
+  }
+
+  private void ripple(View view) {
+    TypedValue ripple = new TypedValue();
+    if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true))
+      view.setBackgroundResource(ripple.resourceId);
+  }
+
+  private void preview(String key) {
+    if ("ime".equals(key)) {
+      // The picker service checks the calling client. Use the foreground Activity/display.
+      getSystemService(android.view.inputmethod.InputMethodManager.class).showInputMethodPicker();
+      return;
+    }
+    request("test", key, false);
+    handler.postDelayed(() -> request("status", null, false), 1800);
+  }
+
+  private MaterialButton secondaryAction(LinearLayout body, String tag) {
+    MaterialButton action = new MaterialButton(this, null,
+        com.google.android.material.R.attr.materialButtonTonalStyle);
+    action.setTag(tag);
+    action.setAllCaps(false);
+    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+    params.setMarginStart(dp(16));
+    params.setMarginEnd(dp(16));
+    params.gravity = Gravity.END;
+    params.bottomMargin = dp(8);
+    body.addView(action, params);
+    return action;
+  }
+
+  private void addNotificationTest(LinearLayout body) {
+    MaterialButton test = secondaryAction(body, "send_test_notification");
+    test.setText(R.string.send_test_notification);
+    test.setOnClickListener(v -> {
+      String permission = android.Manifest.permission.POST_NOTIFICATIONS;
+      if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(permission) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+        testNotificationPermission.launch(permission);
+      else PillTestNotification.send(this, scroll);
+    });
+  }
+
+  private void addScopeControls(LinearLayout body, String tag) {
+    MaterialTextView status = supportingText("");
+    status.setTag(tag + "_scope_status");
+    status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+    status.setPadding(dp(16), 0, dp(16), dp(10));
+    body.addView(status);
+    MaterialButton retry = secondaryAction(body, tag + "_scope_retry");
+    if ("permission".equals(tag)) {
+      permissionScopeStatus = status;
+      permissionScopeRetry = retry;
+    } else if ("bluetooth".equals(tag)) {
+      bluetoothScopeStatus = status;
+      bluetoothScopeRetry = retry;
     }
   }
 
-  private void addOptionRow(LinearLayout page, String key, int label, int icon) {
-    MaterialCardView item = card(color(com.google.android.material.R.attr.colorSurfaceBright), 28);
-    boolean joinedBelow = CombinedQsSettings.HIDE_MIND_SPACE.equals(key) || Protocol.CLIPBOARD_TOAST.equals(key);
-    boolean screenshot = CombinedQsSettings.screenshotOption(key);
-    var shape = item.getShapeAppearanceModel().toBuilder();
-    if (screenshot || Protocol.QS_CLOCK_SECONDS.equals(key) || Protocol.LOCK_CAPSULE_COLORS.equals(key))
-      shape.setTopLeftCornerSize(dp(4)).setTopRightCornerSize(dp(4));
-    if (joinedBelow) shape.setBottomLeftCornerSize(dp(4)).setBottomRightCornerSize(dp(4));
-    item.setShapeAppearanceModel(shape.build());
-    MaterialSwitch toggle = new MaterialSwitch(this);
-    toggle.setTag(key);
-    toggle.setText(label);
-    toggle.setTextSize(16);
-    toggle.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-    toggle.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0);
-    toggle.setCompoundDrawableTintList(toggle.getTextColors());
-    toggle.setCompoundDrawablePadding(dp(16));
-    toggle.setSwitchPadding(dp(12));
-    toggle.setMinHeight(dp(64));
-    toggle.setPaddingRelative(dp(20), dp(8), dp(18), dp(8));
-    TypedValue ripple = new TypedValue();
-    if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true))
-      toggle.setBackgroundResource(ripple.resourceId);
-    toggle.setOnCheckedChangeListener((button, checked) -> {
-      if (updating) return;
-      if (!screenshot) request("set", key, checked);
-      else if (!CombinedQsSettings.setEnabled(this, key, checked)) {
-        updateState();
-        Snackbar.make(scroll, R.string.combined_save_failed, Snackbar.LENGTH_LONG).show();
-      }
-    });
-    switches.put(key, toggle);
-    item.addView(toggle, new FrameLayout.LayoutParams(-1, -2));
-    margin(item, 0, joinedBelow ? 2 : 12);
-    page.addView(item);
+  private void changeSetting(String key, boolean checked) {
+    if (updating) return;
+    if (Protocol.isFeature(key)) {
+      request("set", key, checked);
+      return;
+    }
+    boolean combined = "combined_qs".equals(key);
+    if (!CombinedQsSettings.setEnabled(this, combined ? CombinedQsSettings.QUERY : key, checked)) {
+      updateState();
+      Snackbar.make(scroll, R.string.combined_save_failed, Snackbar.LENGTH_LONG).show();
+    } else if (combined || CombinedQsSettings.HOME_BATTERY.equals(key)) {
+      if (combined) updateOosCards(checked, true);
+      updateState();
+      request("status", null, false);
+    } else if (CombinedQsSettings.PERMISSION_DIALOG.equals(key)) permissionScope.request();
+    else if (CombinedQsSettings.BLUETOOTH_DETAILS.equals(key)) bluetoothDetailsScope.request();
+    else if (CombinedQsSettings.LAUNCHER_ICONS.equals(key)) launcherScope.request();
+    else if (CombinedQsSettings.SCREENSHOT.equals(key)) {
+      updateState();
+      screenshotScope.request();
+    }
   }
 
   private void updateHostScope(OptionalSettingsScope.State state, boolean screenshot) {
@@ -732,6 +731,7 @@ public final class MainActivity extends AppCompatActivity {
   private void showDiagnostics() {
     cancelGroupMotion();
     oosGroup = null;
+    settings.clear();
     back.setEnabled(true);
     LinearLayout page = page();
     LinearLayout toolbar = row();
@@ -786,11 +786,33 @@ public final class MainActivity extends AppCompatActivity {
         .show();
   }
 
+  private void confirmRestart() {
+    if (restarting) return;
+    new MaterialAlertDialogBuilder(this)
+        .setTitle(R.string.restart_title)
+        .setMessage(R.string.restart_explain)
+        .setNegativeButton(R.string.cancel, null)
+        .setPositiveButton(R.string.restart, (dialog, which) -> restartSystemUi())
+        .show();
+  }
+
+  private void updateRestartActions() {
+    restartButton.setEnabled(!restarting);
+    String action = getString(restarting ? R.string.root_pending : R.string.restart_ui);
+    restartButton.setContentDescription(action);
+    restartButton.setTooltipText(action);
+    applyButton.setEnabled(!restarting);
+    boolean changed = appliedQs != CombinedQsSettings.enabled(this)
+        || appliedBattery != CombinedQsSettings.enabled(this, CombinedQsSettings.HOME_BATTERY);
+    applyButton.setVisibility(changed ? View.VISIBLE : View.GONE);
+  }
+
   private void restartSystemUi() {
     if (restarting) return;
+    boolean requestedQs = CombinedQsSettings.enabled(this);
+    boolean requestedBattery = CombinedQsSettings.enabled(this, CombinedQsSettings.HOME_BATTERY);
     restarting = true;
-    restartButton.setEnabled(false);
-    restartButton.setText(getString(R.string.root_pending));
+    updateRestartActions();
     new Thread(
             () -> {
               String message;
@@ -823,8 +845,13 @@ public final class MainActivity extends AppCompatActivity {
                   () -> {
                     restarting = false;
                     if (isFinishing() || isDestroyed()) return;
-                    restartButton.setEnabled(true);
-                    restartButton.setText(getString(R.string.restart_ui));
+                    if (didRequest) {
+                      // Separate mode and hosts without a battery view cannot report both values.
+                      // A live status reply supersedes this fallback on reconnect.
+                      appliedQs = requestedQs;
+                      appliedBattery = requestedBattery;
+                    }
+                    updateRestartActions();
                     Snackbar.make(scroll, resultMessage, Snackbar.LENGTH_LONG).show();
                     if (didRequest) {
                       for (long delay : new long[] {1500, 4000, 8000})
@@ -916,24 +943,28 @@ public final class MainActivity extends AppCompatActivity {
   private boolean acceptSystemUiState(Bundle state) {
     if (!Protocol.hasLiveState(state)) return false;
     ready = state.getBoolean("ready");
+    appliedQs = state.getBoolean(CombinedQsSettings.QUERY, appliedQs);
+    appliedBattery = state.getBoolean(CombinedQsSettings.HOME_BATTERY, appliedBattery);
     availableFeatures = state.getBundle(Protocol.AVAILABLE);
     for (String key : Protocol.KEYS) values.put(key, state.getBoolean(key));
     return true;
   }
 
   private void updateState() {
+    updateRestartActions();
     if (stateTitle != null) {
       stateTitle.setText(ready ? getString(R.string.connected) : connected ? getString(R.string.preparing) : getString(R.string.offline));
-      stateDetail.setText(ready ? getString(R.string.ready) : connected ? getString(R.string.pending) : getString(R.string.setup_hint));
+      stateDetail.setVisibility(ready ? View.GONE : View.VISIBLE);
+      stateDetail.setText(connected ? R.string.pending : R.string.setup_hint);
     }
     boolean combined = CombinedQsSettings.enabled(this);
     updateOosCards(combined, false);
     updating = true;
-    for (Map.Entry<String, MaterialSwitch> entry : switches.entrySet()) {
-      String key = entry.getKey();
-      MaterialSwitch toggle = entry.getValue();
+    for (SettingRow item : settings) {
+      String key = item.key();
+      MaterialSwitch toggle = item.toggle();
       if (CombinedQsSettings.screenshotOption(key)) {
-        toggle.setEnabled(CombinedQsSettings.enabled(this, CombinedQsSettings.SCREENSHOT));
+        item.setEnabled(CombinedQsSettings.enabled(this, CombinedQsSettings.SCREENSHOT));
         toggle.setChecked(CombinedQsSettings.enabled(this, key));
       } else if ("combined_qs".equals(key) || CombinedQsSettings.standalone(key)) {
         toggle.setChecked(CombinedQsSettings.enabled(this, "combined_qs".equals(key) ? CombinedQsSettings.QUERY : key));
@@ -941,7 +972,7 @@ public final class MainActivity extends AppCompatActivity {
         boolean stored = Boolean.TRUE.equals(values.get(key));
         toggle.setChecked(stored);
         // An unavailable hook can still be turned off if the host confirms it was enabled.
-        toggle.setEnabled(connected && !pendingSettings.contains(key)
+        item.setEnabled(connected && !pendingSettings.contains(key)
             && (combined || !Protocol.QS_CLOCK_SECONDS.equals(key))
             && (availableFeatures.getBoolean(key) || (stored && !"ime".equals(key))));
       }
@@ -998,6 +1029,7 @@ public final class MainActivity extends AppCompatActivity {
     MaterialButton b = (MaterialButton) getLayoutInflater().inflate(R.layout.icon_button, null);
     b.setIconResource(resource);
     b.setContentDescription(label);
+    b.setTooltipText(label);
     return b;
   }
 
