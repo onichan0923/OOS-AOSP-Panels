@@ -27,14 +27,11 @@ final class NativeRecording {
           : "provideScreenRecordUxControllerProvider");
       State state = state(controller, toolbar);
       if (click) {
-        if (state == State.IDLE) {
-          runtime.settingsLaunch.recordingPrompt(runtime.combinedQs.layout.active());
-          show(runtime, toolbar);
-        } else stop(controller, state, toolbar);
+        if (state == State.IDLE) show(runtime, toolbar);
+        else stop(controller, state, toolbar);
       }
       return state == State.IDLE ? Tile.STATE_INACTIVE : Tile.STATE_ACTIVE;
     } catch (Throwable unsupported) {
-      if (click) runtime.settingsLaunch.recordingPrompt(false);
       if (click) runtime.module.log(Log.WARN, "OOSNativePanels", "Native recording unavailable", unsupported);
       return Tile.STATE_UNAVAILABLE;
     }

@@ -163,7 +163,7 @@
     <string name="clipboard_overlay">AOSP clipboard preview</string>
     <string name="clipboard_overlay_desc">Show the AOSP preview and actions when you copy text or images.</string>
     <string name="clipboard_sync_toast">Hide paste notices for App Services and Link to Windows</string>
-    <string name="lock_capsule_colors">Match the bottom OOS pill to lock screen shortcuts</string>
+    <string name="lock_capsule_colors">Use a solid theme color for the notification pill at the bottom of the lock screen</string>
     <string name="lock_overflow">Lock screen notification pill</string>
     <string name="lock_overflow_desc">Show icons for extra notifications below the last full card.</string>
     <string name="send_test_notification">Send test notification</string>

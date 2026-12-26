@@ -162,7 +162,7 @@
     <string name="clipboard_overlay">AOSP 剪貼簿預覽</string>
     <string name="clipboard_overlay_desc">複製文字或圖片時，使用 AOSP 樣式的預覽和操作按鈕。</string>
     <string name="clipboard_sync_toast">隱藏「應用程式服務」和「連結至 Windows」讀取剪貼簿的提示</string>
-    <string name="lock_capsule_colors">底部 OOS 通知膠囊使用鎖定畫面快捷鍵配色</string>
+    <string name="lock_capsule_colors">使鎖屏底部通知膠囊使用純色取色背景</string>
     <string name="lock_overflow">鎖定畫面通知膠囊</string>
     <string name="lock_overflow_desc">通知過多時，將顯示不下的通知以圖示收納在最後一張完整卡片下方。</string>
     <string name="send_test_notification">傳送測試通知</string>

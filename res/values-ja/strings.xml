@@ -163,7 +163,7 @@
     <string name="clipboard_overlay">AOSP クリップボード</string>
     <string name="clipboard_overlay_desc">テキストや画像をコピーしたときのプレビューと操作ボタンを AOSP スタイルに変更します。</string>
     <string name="clipboard_sync_toast">「アプリサービス」と「Windows にリンク」の貼り付け通知を非表示</string>
-    <string name="lock_capsule_colors">下部の OOS 通知カプセルをショートカットと同じ色にする</string>
+    <string name="lock_capsule_colors">ロック画面下部の通知カプセルの背景をテーマに合わせた単色にする</string>
     <string name="lock_overflow">ロック画面の通知アイコン</string>
     <string name="lock_overflow_desc">画面に収まらない通知をカードの下にアイコンでまとめて表示します。</string>
     <string name="send_test_notification">テスト通知を送信</string>

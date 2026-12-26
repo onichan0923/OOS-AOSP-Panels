@@ -23,7 +23,6 @@ final class CombinedSettingsLaunch {
   private Method updateExpansion;
   private float exitScene = Float.NaN, exitTranslation;
   private boolean enteringCollapse;
-  private boolean recorderPrompt;
   private int programmaticCloses;
   private float startHeight, lastHeight;
   private int startY, presses, launches, frames;
@@ -48,18 +47,20 @@ final class CombinedSettingsLaunch {
 
   void reset() {
     pending = null;
-    recorderPrompt = false;
     revealFrame();
     stopWatching();
   }
 
-  // The recorder opens a SystemUI dialog in the same window lifecycle.
-  // Let the next collapse reach QQS while the panel is still visible instead
-  // of holding the expanded scene until the window is already at height zero.
-  void recordingPrompt(boolean opening) { recorderPrompt = opening; }
-
   boolean shouldHoldScene(float fraction) {
-    return !recorderPrompt && fullyExpanded(fraction) && Float.isNaN(exitScene);
+    return fullyExpanded(fraction) && Float.isNaN(exitScene);
+  }
+
+  // Tile dialogs (including the recorder) can already be visible over a
+  // closing shade. Move the expanded grid as a unit behind the dialog.
+  void holdScene(float scene, float translation) {
+    exitScene = scene;
+    exitTranslation = translation;
+    programmaticCloses++;
   }
 
   private void revealFrame() {
@@ -111,16 +112,21 @@ final class CombinedSettingsLaunch {
     return fraction >= .999f && fraction <= 1f;
   }
 
-  float sceneDuringExit(float proposed, float shade) {
-    return !Float.isNaN(exitScene) && shade > 0f ? exitScene : proposed;
+  private boolean holdingScene(float shade) {
+    // The final expansion update precedes panelState. Return both values
+    // to SystemUI together so the next pull starts at its own offset.
+    return !Float.isNaN(exitScene) && shade > 0f;
   }
 
-  float translationDuringExit(float proposed) {
-    return Float.isNaN(exitScene) ? proposed : exitTranslation;
+  float sceneDuringExit(float proposed, float shade) {
+    return holdingScene(shade) ? exitScene : proposed;
+  }
+
+  float translationDuringExit(float proposed, float shade) {
+    return holdingScene(shade) ? exitTranslation : proposed;
   }
 
   void panelState(boolean wasOpen, boolean open, boolean restricted) {
-    if (!open || restricted) recorderPrompt = false;
     if (open || restricted) revealFrame();
     if (!wasOpen || (open && !restricted)) return;
     // Compose can still draw its previous scene after the panel reports height zero.
@@ -255,9 +261,7 @@ final class CombinedSettingsLaunch {
           || r.locked() || !(Boolean)canCollapse.invoke(target)) return c.proceed();
       if (!watch(owner, target)) return c.proceed();
       exitController = qsController;
-      exitScene = scene;
-      exitTranslation = layout.contentOffset();
-      programmaticCloses++;
+      holdScene(scene, layout.contentOffset());
       enteringCollapse = true;
       try { return c.proceed(); }
       finally {

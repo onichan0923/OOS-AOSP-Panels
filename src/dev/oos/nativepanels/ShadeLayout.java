@@ -177,7 +177,7 @@ final class ShadeLayout {
           qsExpansion = runtime.settingsLaunch.sceneDuringExit(scene, shade);
           ShadeDecor current = decor.get();
           float hostTranslation = (Float) chain.getArg(2);
-          headerTranslation = runtime.settingsLaunch.translationDuringExit(hostTranslation);
+          headerTranslation = runtime.settingsLaunch.translationDuringExit(hostTranslation, shade);
           if (current != null) {
             current.expansion(qsExpansion);
             current.headerTranslation(headerTranslation);
