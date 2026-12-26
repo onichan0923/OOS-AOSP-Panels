@@ -14,7 +14,8 @@
 | --- | --- |
 | Android Open Source Project（AOSP） | 橫屏快速設定與通知雙欄的佈局參考 Android 17 的 [ShadeScene 與 ShadeHeader](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/)。勿擾面板的開啟流程參考 [ModesDialogDelegate](https://android.googlesource.com/platform/frameworks/base/+/5db0901c639ecae8d034c2b12b67ae26e749aed1/packages/SystemUI/src/com/android/systemui/statusbar/policy/ui/dialog/ModesDialogDelegate.kt)，行動網路切換時的 Wi-Fi 自動連線行為則對照 [WifiManager](https://android.googlesource.com/platform/packages/modules/Wifi/+/refs/heads/android17-release/framework/java/android/net/wifi/WifiManager.java)。 |
 | [AOSP SystemUI](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/packages/SystemUI/res/drawable/) 與 [Material Icons](https://github.com/google/material-design-icons) | 截圖、剪貼簿與錄屏使用 AOSP 圖示，OOS 專屬操作使用 Material Icons。[圖示來源](resources/META-INF/material-symbols/SOURCES)與[授權](resources/META-INF/material-symbols/LICENSE)。 |
-| [Material Symbols](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7) | 模組啟動圖示取自 Google 的 Material Symbols Rounded 實心字形，採用 [Apache License 2.0](resources/META-INF/material-symbols/LICENSE)。 |
+| [國鐵 L 特急](https://ja.wikipedia.org/wiki/L特急) | しらさぎ 的啟動圖示以 L 特急的曲線為靈感，配上兩條代表快速設定面板的短橫。 |
+| [Material Symbols](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7) | 設定頁圖示取自 Google 的 Material Symbols Rounded 實心字形，採用 [Apache License 2.0](resources/META-INF/material-symbols/LICENSE)。 |
 | [Material Components for Android](https://github.com/material-components/material-components-android/releases/tag/1.14.0) | 模組設定介面使用 1.14.0 的 Material 3 Expressive 主題、卡片、按鈕與開關。 |
 | [libxposed API](https://github.com/libxposed/api/releases/tag/102.0.0) | 模組使用 Modern Xposed API 102 在 ColorOS 17 國際版的 SystemUI 中接入原生面板。 |
 

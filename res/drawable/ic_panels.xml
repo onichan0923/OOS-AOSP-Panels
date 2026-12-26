@@ -1,8 +1,10 @@
-<!-- Google Material Symbols Rounded, dashboard, FILL 1, 24px. Apache-2.0. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="960" android:viewportHeight="960">
-    <group android:scaleX="0.58" android:scaleY="0.58" android:translateX="201.6" android:translateY="201.6">
-    <group android:translateY="960">
-        <path android:fillColor="#FFFFFF" android:pathData="M560-600q-17 0-28.5-11.5T520-640v-160q0-17 11.5-28.5T560-840h240q17 0 28.5 11.5T840-800v160q0 17-11.5 28.5T800-600H560ZM160-440q-17 0-28.5-11.5T120-480v-320q0-17 11.5-28.5T160-840h240q17 0 28.5 11.5T440-800v320q0 17-11.5 28.5T400-440H160Zm400 320q-17 0-28.5-11.5T520-160v-320q0-17 11.5-28.5T560-520h240q17 0 28.5 11.5T840-480v320q0 17-11.5 28.5T800-120H560Zm-400 0q-17 0-28.5-11.5T120-160v-160q0-17 11.5-28.5T160-360h240q17 0 28.5 11.5T440-320v160q0 17-11.5 28.5T400-120H160Z" />
-    </group>
-    </group>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Shirasagi. The two panels and the foot share a 7-unit height and a square right edge. -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M33,70 C40,69 44.5,63 46.5,51 C48.8,37.2 57.5,31 70,31 H75 V38 H70 C60.5,38 55.2,42.4 53.5,52.2 C52.1,60.5 49.4,66 45,70 H75 V77 H33 Z M61,61 H75 V68 H61 Z M61,52 H75 V59 H61 Z" />
 </vector>
