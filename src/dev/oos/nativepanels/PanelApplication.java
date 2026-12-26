@@ -7,7 +7,17 @@ public final class PanelApplication extends Application {
   private final ScopeServiceConnection scopeService = new ScopeServiceConnection();
   private PermissionDialogScope permissionScope;
   private BluetoothDetailsScope bluetoothDetailsScope;
-  private OptionalSettingsScope launcherScope;
+  private OptionalSettingsScope launcherScope, screenshotScope;
+
+  OptionalSettingsScope screenshotScope() {
+    if (screenshotScope == null) {
+      screenshotScope = new OptionalSettingsScope(this, CombinedQsSettings.SCREENSHOT,
+          java.util.List.of(ScreenshotPreview.PACKAGE),
+          OptionalSettingsScope.background("ScreenshotRestart", RootRestart::restartScreenshot), false);
+      screenshotScope.connect();
+    }
+    return screenshotScope;
+  }
 
   ScopeServiceConnection scopeService() { return scopeService; }
 

@@ -192,4 +192,12 @@
     <string name="launcher_restarted">設定を反映しました。ホームに戻るとモジュールが読み込まれます。</string>
     <string name="launcher_restart_failed">ホームを再起動できませんでした。root 権限を確認して、もう一度お試しください。</string>
     <string name="feature_unavailable">システム UI でこの機能が読み込まれていません。</string>
+    <string name="screenshot_preview">AOSP スクリーンショット プレビュー</string>
+    <string name="screenshot_desc">撮影直後のプレビューと操作ボタンを AOSP スタイルに変更します。</string>
+    <string name="screenshot_scope_requesting">LSPosed で「スクリーンショット」を許可してください。</string>
+    <string name="screenshot_scope_ready">スコープに追加しました。初回は「スクリーンショット」を再起動してください。</string>
+    <string name="screenshot_scope_setup">設定を続けて「スクリーンショット」をスコープに追加してください。</string>
+    <string name="restart_screenshot">スクリーンショットを再起動</string>
+    <string name="screenshot_restarted">次の撮影から変更が反映されます。</string>
+    <string name="screenshot_restart_failed">再起動できませんでした。root 権限を確認してください。</string>
 </resources>

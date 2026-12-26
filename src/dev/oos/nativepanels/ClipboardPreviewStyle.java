@@ -2,10 +2,8 @@ package dev.oos.nativepanels;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
-import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -95,11 +93,10 @@ final class ClipboardPreviewStyle {
   // would not be assignment-compatible with the existing layout parameters.
   static final class Constraints {
     private final Class<?> type;
-    private final Field start, after, end, below, bottom, constrained, widthMode;
+    private final Field start, end, below, bottom, constrained, widthMode;
     Constraints(Class<?> type) throws ReflectiveOperationException {
       this.type = type;
       start = type.getField("startToStart");
-      after = type.getField("startToEnd");
       end = type.getField("endToEnd");
       below = type.getField("topToBottom");
       bottom = type.getField("bottomToBottom");
@@ -109,8 +106,7 @@ final class ClipboardPreviewStyle {
 
     boolean anchor(ViewGroup.MarginLayoutParams p, int borderId) throws IllegalAccessException {
       if (!type.isInstance(p) || start.getInt(p) != borderId || below.getInt(p) != borderId) return false;
-      start.setInt(p, -1);
-      after.setInt(p, borderId);
+      start.setInt(p, 0);
       end.setInt(p, 0);
       below.setInt(p, -1);
       bottom.setInt(p, 0);
@@ -129,15 +125,19 @@ final class ClipboardPreviewStyle {
         || !(v.preview.getLayoutParams() instanceof ViewGroup.MarginLayoutParams pp)) return false;
     Context context = v.preview.getContext();
     Palette palette = new Palette(context);
-    Drawable shareIcon = palette.icon("ic_screenshot_share", android.R.drawable.ic_menu_share);
-    int deviceIcon = palette.id("ic_more_devices", "drawable");
-    Drawable devices = palette.icon("ic_baseline_devices_24", deviceIcon != 0 ? deviceIcon : android.R.drawable.ic_menu_send);
-    if (shareIcon == null || !constraints.anchor(ap, v.border.getId())) return false;
+    if (!constraints.anchor(ap, v.border.getId())) return false;
     int pad = palette.dp(8);
+    int previewSize = palette.dp(80), border = palette.dp(4), gap = palette.dp(12);
+    // The AOSP action surface extends behind the thumbnail. Keep the scrollable
+    // viewport beside it so extra actions can never scroll underneath it.
+    ap.setMarginStart(gap);
     ap.bottomMargin = palette.dp(6);
     ap.setMarginEnd(pad);
     v.scroll.setLayoutParams(ap);
-    v.scroll.setPadding(0, 0, 0, 0);
+    v.scroll.setBackground(palette.round(palette.surface, 48));
+    v.scroll.setPaddingRelative(pad + previewSize + 2 * border + gap, pad, pad, pad);
+    v.scroll.setClipToPadding(true);
+    v.scroll.setClipToOutline(true);
     v.scroll.setElevation(palette.dp(4));
     // Keep the original ScrollView as the drag target, including for outside-tap
     // dismissal. Extra smart actions can scroll horizontally on small displays.
@@ -148,10 +148,10 @@ final class ClipboardPreviewStyle {
     v.scroll.addView(horizontal, new FrameLayout.LayoutParams(-2, -2));
     v.actions.setOrientation(LinearLayout.HORIZONTAL);
     v.actions.setGravity(Gravity.CENTER_VERTICAL);
-    v.actions.setPadding(pad, pad, pad, pad);
-    v.actions.setBackground(palette.round(palette.surface, 48));
-    palette.chip(v.share, shareIcon);
-    palette.chip(v.remote, devices);
+    v.actions.setPadding(0, 0, 0, 0);
+    v.actions.setBackground(null);
+    palette.chip(v.share, new ShelfIcon(ShelfIcon.Action.SHARE, palette.foreground));
+    palette.chip(v.remote, new ShelfIcon(ShelfIcon.Action.DEVICES, palette.foreground));
     // SystemUI can add smart actions after the initial inflation.
     v.actions.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> {
       for (int i = 0; i < v.actions.getChildCount(); i++) {
@@ -163,17 +163,19 @@ final class ClipboardPreviewStyle {
         }
       }
     });
-    bp.setMarginStart(palette.dp(20));
-    bp.bottomMargin = palette.dp(14);
+    bp.setMarginStart(gap + pad);
+    bp.bottomMargin = ap.bottomMargin + pad;
     v.border.setLayoutParams(bp);
     v.border.setElevation(palette.dp(7));
     v.border.setBackground(palette.round(palette.surface, 16));
-    pp.width = pp.height = palette.dp(80);
+    pp.width = pp.height = previewSize;
+    pp.setMargins(border, border, border, border);
     v.preview.setLayoutParams(pp);
     v.preview.setElevation(palette.dp(7));
     v.preview.setBackground(palette.round(palette.accent, 12));
     v.preview.setClipToOutline(true);
     v.image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+    v.image.setLayoutParams(new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
     for (TextView label : new TextView[]{v.text, v.hidden}) {
       label.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
       label.setPadding(pad, pad, pad, pad);
@@ -185,33 +187,9 @@ final class ClipboardPreviewStyle {
     return true;
   }
 
-  private static final class Palette {
-    final Context context;
-    final int surface, accent, foreground;
-    Palette(Context context) {
-      this.context = context;
-      boolean dark = (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-          == Configuration.UI_MODE_NIGHT_YES;
-      surface = color("materialColorSurfaceBright", dark ? 0xff39393d : 0xfffaf8ff);
-      accent = color("materialColorSecondary", dark ? 0xffc6c5dc : 0xff585b70);
-      foreground = color("materialColorOnSecondary", dark ? 0xff2b3043 : 0xffffffff);
-    }
-    int id(String name, String type) { return context.getResources().getIdentifier(name, type, Protocol.TARGET); }
-    int color(String name, int fallback) {
-      int id = id(name, "color");
-      return id != 0 ? context.getColor(id) : fallback;
-    }
-    Drawable icon(String name, int fallback) {
-      int id = id(name, "drawable");
-      return id != 0 ? context.getDrawable(id) : fallback != 0 ? context.getDrawable(fallback) : null;
-    }
-    int dp(int size) { return Math.round(size * context.getResources().getDisplayMetrics().density); }
-    GradientDrawable round(int color, int radius) {
-      GradientDrawable shape = new GradientDrawable();
-      shape.setColor(color);
-      shape.setCornerRadius(dp(radius));
-      return shape;
-    }
+  private static final class Palette extends ShelfPalette {
+    Palette(Context context) { super(context); }
+
     void chip(FrameLayout chip, Drawable icon) {
       if (!(chip.getParent() instanceof LinearLayout parent)
           || !(chip.getLayoutParams() instanceof LinearLayout.LayoutParams lp)
@@ -236,9 +214,11 @@ final class ClipboardPreviewStyle {
       body.setVisibility(View.GONE);
       ImageView glyph = new ImageView(context);
       glyph.setImageDrawable(icon);
-      glyph.setImageTintList(ColorStateList.valueOf(foreground));
+      glyph.setScaleType(ImageView.ScaleType.FIT_XY);
       glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-      chip.addView(glyph, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+      int size = Math.min(dp(30), Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
+          24, context.getResources().getDisplayMetrics())));
+      chip.addView(glyph, new FrameLayout.LayoutParams(size, size, Gravity.CENTER));
     }
   }
 }

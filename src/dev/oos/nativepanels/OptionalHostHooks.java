@@ -5,6 +5,10 @@ import android.app.Application;
 /** Entry points in scoped processes other than SystemUI. */
 final class OptionalHostHooks {
   static void install(ModuleEntry module, String packageName, ClassLoader loader) {
+    if (ScreenshotPreview.PACKAGE.equals(packageName)) {
+      module.installPart("screenshot-preview", () -> ScreenshotPreview.install(module, loader));
+      return;
+    }
     if (LauncherIconRefresh.PACKAGE.equals(packageName)) {
       if (LauncherIconRefresh.PACKAGE.equals(Application.getProcessName())) {
         module.installPart("launcher-icons", () -> LauncherIconRefresh.install(module, loader));

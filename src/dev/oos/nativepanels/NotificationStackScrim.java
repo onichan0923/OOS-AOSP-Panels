@@ -41,6 +41,10 @@ final class NotificationStackScrim {
   private boolean installed, visible, tracking;
   private String problem = "";
 
+  private static boolean ownsShade(PanelRuntime runtime) {
+    return runtime.combinedQs.status == R.string.combined_selected && runtime.combinedQs.layout.hasCombinedGrid();
+  }
+
   // On OOS this dedicated drawable paints only the grip. Keep ScrimView itself,
   // its bounds and every touch target intact, including during QS fallback.
   static void installHandle(PanelRuntime runtime) throws ReflectiveOperationException {
@@ -51,8 +55,42 @@ final class NotificationStackScrim {
     runtime.module.hook(handle.getDeclaredMethod("draw", Canvas.class))
         .setId("native-panels:notification-handle")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain ->
-            runtime.combinedQs.status == R.string.combined_selected && runtime.combinedQs.layout.hasCombinedGrid()
-                ? null : chain.proceed());
+            ownsShade(runtime) ? null : chain.proceed());
+  }
+
+  // OOS accounts for the grip in two places. The algorithm positions the rows,
+  // while the list extension contributes to measured content and scroll range.
+  // Read the live side inset so display density and configuration changes apply to both.
+  static void installRowInset(PanelRuntime runtime) throws ReflectiveOperationException {
+    String pkg = "com.android.systemui.statusbar.notification.stack.";
+    Class<?> list = runtime.type(pkg + "NotificationStackScrollLayout");
+    Class<?> algorithm = runtime.type(pkg + "StackScrollAlgorithm");
+    Class<?> extension = runtime.type("com.oplus.systemui.statusbar.notification.stack.NotificationStackScrollLayoutExtImpl");
+    Field host = Reflect.field(algorithm, "mHostView"), owner = Reflect.field(extension, "view");
+    Field side = Reflect.field(list, "mSidePaddings"), state = Reflect.field(list, "mStatusBarState");
+    Method layout = algorithm.getDeclaredMethod("getScrimTopPaddingOrZero", runtime.type(pkg + "AmbientState"));
+    Method measure = extension.getDeclaredMethod("getMinimumPaddingsScrimTop");
+    if (layout.getReturnType() != float.class || measure.getReturnType() != int.class
+        || side.getType() != int.class || state.getType() != int.class) return;
+    runtime.module.hook(layout).setId("native-panels:notification-row-top")
+        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
+          float top = (float)chain.proceed();
+          if (top <= 0 || !ownsShade(runtime)) return top;
+          return rowInset(top, host.get(chain.getThisObject()), side, state);
+        });
+    runtime.module.hook(measure).setId("native-panels:notification-content-top")
+        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
+          int top = (int)chain.proceed();
+          if (top <= 0 || !ownsShade(runtime)) return top;
+          return (int)rowInset(top, owner.get(chain.getThisObject()), side, state);
+        });
+  }
+
+  static float rowInset(float top, Object host, Field side, Field state) throws IllegalAccessException {
+    if (!(host instanceof View view) || !side.getDeclaringClass().isInstance(view)
+        || state.getInt(view) != 0 || SplitShadeChrome.landscape(view)) return top;
+    int inset = side.getInt(view);
+    return top > 0f && inset > 0 ? inset : top;
   }
 
   void install(PanelRuntime runtime) throws ReflectiveOperationException {

@@ -52,6 +52,7 @@ public final class ModuleEntry extends XposedModule {
     installPart("clipboard-overlay", () -> runtime.clipboard.install(runtime));
     installPart("lockscreen-overflow", () -> runtime.overflow.install(runtime));
     installPart("notification-handle", () -> NotificationStackScrim.installHandle(runtime));
+    installPart("notification-row-inset", () -> NotificationStackScrim.installRowInset(runtime));
     installPart("combined-qs", () -> runtime.combinedQs.install());
     installPart("combined-tile-clicks", () -> CombinedTileClicks.install(runtime));
     installPart("recorder-panel-motion", () -> new RecorderPanelMotion().install(runtime));

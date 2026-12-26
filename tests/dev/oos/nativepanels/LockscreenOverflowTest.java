@@ -1,7 +1,11 @@
 package dev.oos.nativepanels;
 
 import static org.junit.Assert.*;
+import android.app.Notification;
 import android.content.Context;
+import android.graphics.drawable.Icon;
+import android.service.notification.StatusBarNotification;
+import android.view.MotionEvent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -24,9 +28,22 @@ public class LockscreenOverflowTest {
   }
   public static final class ListView extends FrameLayout {
     final Env mAmbientState = new Env();
+    final Extension mExt = new Extension();
     boolean keyguard = true;
     ListView(Context c) { super(c); }
     public boolean onKeyguard() { return keyguard; }
+  }
+  static final class Extension {
+    final Center shadeTransitionControllerEx = new Center();
+  }
+  static final class Center {
+    float rawFraction, notificationDragAmount;
+    int opened;
+    public void gotoShadeLockState(boolean animate, String reason, float velocity) {
+      assertTrue(animate);
+      assertEquals(0f, velocity, .01f);
+      opened++;
+    }
   }
   public static final class Row extends View {
     boolean mOnKeyguard = true, mShowingPublic, headsUp;
@@ -35,8 +52,10 @@ public class LockscreenOverflowTest {
     int reads;
     Row(Context c, float folded) { super(c); this.folded = folded; }
     public Row getViewState() { return this; }
-    public Row getEntry() { reads++; return this; }
-    public Row getIcons() { return this; }
+    public Row getEntry() { return this; }
+    public StatusBarNotification getSbn() { return posted; }
+    StatusBarNotification posted;
+    public Row getIcons() { reads++; return this; }
     public ImageView getStatusBarIcon() {
       ImageView icon = new ImageView(getContext());
       icon.setImageDrawable(new ColorDrawable(Color.BLUE));
@@ -136,6 +155,80 @@ public class LockscreenOverflowTest {
     assertNull(overflow.begin(list));
     assertFalse(overflow.replaces(list, edge));
     overflow.end();
+  }
+
+  @Test public void publicSmallIconSurvivesRedactionWithoutUsingPrivateImages() {
+    Icon icon = Icon.createWithResource(app, android.R.drawable.ic_menu_share);
+    Notification n = new Notification.Builder(app, "demo").setSmallIcon(icon).build();
+    assertSame(icon, LockscreenOverflow.smallIcon(n, true));
+    Icon alternative = Icon.createWithResource(app, android.R.drawable.ic_menu_edit);
+    n.publicVersion = new Notification.Builder(app, "demo").setSmallIcon(alternative).build();
+    assertSame(alternative, LockscreenOverflow.smallIcon(n, true));
+    assertSame(icon, LockscreenOverflow.smallIcon(n, false));
+    n.visibility = Notification.VISIBILITY_SECRET;
+    assertNull(LockscreenOverflow.smallIcon(n, false));
+    assertNull(LockscreenOverflow.smallIcon(n, true));
+    Notification photo = new Notification.Builder(app, "demo")
+        .setSmallIcon(Icon.createWithBitmap(Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888))).build();
+    assertNull(LockscreenOverflow.smallIcon(photo, true));
+  }
+
+  @Test public void progressFollowsTheMovingAnchorInBothDirectionsEvenWhenOosUnstacksEarly() throws Exception {
+    Row first = add(0, 300), row = add(.5f, 320);
+    var closed = overflow.begin(list);
+    assertNotNull(closed);
+    overflow.end();
+    row.folded = 0;
+    first.setTranslationY(280);
+    for (float progress : new float[] {.15f, .35f, .58f, .35f, .15f}) {
+      list.mAmbientState.mFractionToShade = progress;
+      var current = overflow.begin(list);
+      assertNotNull(current);
+      assertTrue(overflow.replaces(list, row));
+      assertTrue(current.y() >= 380 && current.y() < 386);
+      Bitmap bitmap = Bitmap.createBitmap(411, 891, Bitmap.Config.ARGB_8888);
+      overflow.draw(new Canvas(bitmap), current);
+      int alpha = Color.alpha(bitmap.getPixel(30, 405));
+      assertTrue(alpha > 0 && alpha < 255);
+      if (progress == .35f) assertEquals(128, alpha, 1);
+      bitmap.recycle();
+      overflow.end();
+    }
+    list.mAmbientState.mFractionToShade = 1;
+    assertNull(overflow.begin(list));
+    assertFalse(overflow.replaces(list, row));
+  }
+
+  private boolean touch(LockscreenNotificationCenter center, LockscreenOverflow.Pill pill,
+      int action, int x, int y, long time) {
+    MotionEvent event = MotionEvent.obtain(100, time, action, x, y, 0);
+    try { return center.tap(list, event, pill); }
+    finally { event.recycle(); }
+  }
+
+  @Test public void onlyAnIntactPillTapOpensTheNativeLockedCenter() throws Exception {
+    var center = new LockscreenNotificationCenter(ListView.class, Extension.class, Center.class);
+    var pill = LockscreenOverflow.place(2, 1, 411, 891, 400, 18, false, false);
+    assertFalse(touch(center, pill, MotionEvent.ACTION_DOWN, 40, 420, 100));
+    assertTrue(center.tracking());
+    assertTrue(touch(center, pill, MotionEvent.ACTION_UP, 40, 422, 140));
+    center.open(list);
+    assertEquals(1, list.mExt.shadeTransitionControllerEx.opened);
+    for (int event : new int[] {MotionEvent.ACTION_MOVE, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN}) {
+      touch(center, pill, MotionEvent.ACTION_DOWN, 40, 420, 100);
+      assertFalse(touch(center, pill, event, 40, 350, 150));
+      assertFalse(touch(center, pill, MotionEvent.ACTION_UP, 40, 420, 180));
+    }
+    touch(center, pill, MotionEvent.ACTION_DOWN, 205, 420, 100);
+    assertFalse(center.tracking());
+    touch(center, pill, MotionEvent.ACTION_DOWN, 40, 420, 100);
+    assertFalse(touch(center, pill, MotionEvent.ACTION_UP, 40, 420, 1200));
+    list.mExt.shadeTransitionControllerEx.notificationDragAmount = 36f;
+    assertEquals(.25f, center.progress(list), .001f);
+    list.mExt.shadeTransitionControllerEx.rawFraction = .5f;
+    assertEquals(.5f, center.progress(list), .001f);
+    center.open(list);
+    assertEquals(1, list.mExt.shadeTransitionControllerEx.opened);
   }
 
   @Test public void onlyUsesSpaceBesideTheSensorAndNeverClipsAtTheBottom() {

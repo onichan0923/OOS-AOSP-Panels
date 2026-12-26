@@ -192,4 +192,12 @@
     <string name="launcher_restarted">Launcher restart requested. Return to the home screen to load the module.</string>
     <string name="launcher_restart_failed">Could not restart the launcher. Check root access and try again.</string>
     <string name="feature_unavailable">System UI has not loaded this feature.</string>
+    <string name="screenshot_preview">AOSP screenshot preview</string>
+    <string name="screenshot_desc">Use an AOSP-style thumbnail and actions after taking a screenshot.</string>
+    <string name="screenshot_scope_requesting">Approve Screenshot in the LSPosed scope request.</string>
+    <string name="screenshot_scope_ready">Screenshot is in scope. Restart it once after adding it.</string>
+    <string name="screenshot_scope_setup">Tap Continue setup to add Screenshot to the module scope.</string>
+    <string name="restart_screenshot">Restart Screenshot</string>
+    <string name="screenshot_restarted">The change will take effect with the next screenshot.</string>
+    <string name="screenshot_restart_failed">Could not restart Screenshot. Check root access and try again.</string>
 </resources>

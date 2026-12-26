@@ -54,8 +54,9 @@ public final class MainActivity extends AppCompatActivity {
   private final BluetoothDetailsScope.Observer bluetoothScopeObserver = this::updateBluetoothScope;
   private MaterialTextView bluetoothScopeStatus;
   private MaterialButton bluetoothScopeRetry;
-  private OptionalSettingsScope launcherScope;
-  private final OptionalSettingsScope.Observer launcherScopeObserver = this::updateLauncherScope;
+  private OptionalSettingsScope launcherScope, screenshotScope;
+  private final OptionalSettingsScope.Observer screenshotScopeObserver = state -> updateHostScope(state, true);
+  private final OptionalSettingsScope.Observer launcherScopeObserver = state -> updateHostScope(state, false);
 
   @Override
   protected void attachBaseContext(Context base) {
@@ -70,6 +71,7 @@ public final class MainActivity extends AppCompatActivity {
     permissionScope = ((PanelApplication)getApplication()).permissionScope();
     bluetoothDetailsScope = ((PanelApplication)getApplication()).bluetoothDetailsScope();
     launcherScope = ((PanelApplication)getApplication()).launcherScope();
+    screenshotScope = ((PanelApplication)getApplication()).screenshotScope();
     getSupportFragmentManager().setFragmentResultListener(
         UpdateRestartPrompt.REQUEST_RESTART, this, (key, result) -> restartSystemUi());
     WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -109,6 +111,7 @@ public final class MainActivity extends AppCompatActivity {
     permissionScope.refresh();
     bluetoothDetailsScope.refresh();
     launcherScope.refresh();
+    screenshotScope.refresh();
     request("status", null, false);
   }
 
@@ -141,11 +144,13 @@ public final class MainActivity extends AppCompatActivity {
     permissionScope.observe(permissionScopeObserver);
     bluetoothDetailsScope.observe(bluetoothScopeObserver);
     launcherScope.observe(launcherScopeObserver);
+    screenshotScope.observe(screenshotScopeObserver);
   }
 
   @Override protected void onStop() {
     permissionScope.removeObserver(permissionScopeObserver);
     launcherScope.removeObserver(launcherScopeObserver);
+    screenshotScope.removeObserver(screenshotScopeObserver);
     bluetoothDetailsScope.removeObserver(bluetoothScopeObserver);
     super.onStop();
   }
@@ -272,6 +277,9 @@ public final class MainActivity extends AppCompatActivity {
     feature(page, Protocol.CLIPBOARD, getString(R.string.clipboard_overlay), getString(R.string.clipboard_overlay_desc),
         R.drawable.ic_copy, com.google.android.material.R.attr.colorTertiaryContainer,
         com.google.android.material.R.attr.colorOnTertiaryContainer);
+    feature(page, CombinedQsSettings.SCREENSHOT, getString(R.string.screenshot_preview), getString(R.string.screenshot_desc),
+        R.drawable.ic_screenshot, com.google.android.material.R.attr.colorTertiaryContainer,
+        com.google.android.material.R.attr.colorOnTertiaryContainer);
     feature(page, CombinedQsSettings.HOME_BATTERY, getString(R.string.home_battery), getString(R.string.home_battery_desc),
         R.drawable.ic_battery, com.google.android.material.R.attr.colorSecondaryContainer,
         com.google.android.material.R.attr.colorOnSecondaryContainer);
@@ -284,7 +292,8 @@ public final class MainActivity extends AppCompatActivity {
     feature(page, CombinedQsSettings.LAUNCHER_ICONS, getString(R.string.launcher_icons), getString(R.string.launcher_icons_desc),
         R.drawable.ic_refresh, com.google.android.material.R.attr.colorSecondaryContainer,
         com.google.android.material.R.attr.colorOnSecondaryContainer);
-    updateLauncherScope(launcherScope.state());
+    updateHostScope(launcherScope.state(), false);
+    updateHostScope(screenshotScope.state(), true);
     oosGroup = column();
     page.addView(oosGroup, new LinearLayout.LayoutParams(-1,-2));
     groupHidden = CombinedQsSettings.enabled(this);
@@ -398,6 +407,7 @@ public final class MainActivity extends AppCompatActivity {
     boolean combined = "combined_qs".equals(key);
     boolean permissionDialog = CombinedQsSettings.PERMISSION_DIALOG.equals(key);
     boolean bluetoothDetails = CombinedQsSettings.BLUETOOTH_DETAILS.equals(key);
+    boolean screenshot = CombinedQsSettings.SCREENSHOT.equals(key);
     boolean launcherIcons = CombinedQsSettings.LAUNCHER_ICONS.equals(key);
     boolean persistent = combined || CombinedQsSettings.standalone(key);
     if (permissionDialog) {
@@ -428,16 +438,17 @@ public final class MainActivity extends AppCompatActivity {
       actions.addView(bluetoothScopeRetry, new LinearLayout.LayoutParams(0, -2, 1));
       updateBluetoothScope(bluetoothDetailsScope.state());
     }
-    if (launcherIcons) {
+    if (launcherIcons || screenshot) {
+      String tag = screenshot ? "screenshot" : "launcher";
       MaterialTextView status = label("", 14, false);
-      status.setTag("launcher_scope_status");
+      status.setTag(tag + "_scope_status");
       status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
       status.setPadding(0, dp(12), 0, 0);
       body.addView(status);
       MaterialButton retry = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonTonalStyle);
       retry.setText(R.string.permission_scope_retry);
       retry.setAllCaps(false);
-      retry.setTag("launcher_scope_retry");
+      retry.setTag(tag + "_scope_retry");
       actions.addView(retry, new LinearLayout.LayoutParams(0, -2, 1));
     }
     if (persistent || "notification_cards".equals(key)
@@ -496,6 +507,7 @@ public final class MainActivity extends AppCompatActivity {
             } else if (permissionDialog) permissionScope.request();
             else if (bluetoothDetails) bluetoothDetailsScope.request();
             else if (launcherIcons) launcherScope.request();
+            else if (screenshot) screenshotScope.request();
           } else {
             request("set", key, checked);
           }
@@ -536,26 +548,28 @@ public final class MainActivity extends AppCompatActivity {
     page.addView(item);
   }
 
-  private void updateLauncherScope(OptionalSettingsScope.State state) {
-    MaterialTextView status = scroll.findViewWithTag("launcher_scope_status");
+  private void updateHostScope(OptionalSettingsScope.State state, boolean screenshot) {
+    OptionalSettingsScope scope = screenshot ? screenshotScope : launcherScope;
+    String tag = screenshot ? "screenshot" : "launcher";
+    MaterialTextView status = scroll.findViewWithTag(tag + "_scope_status");
     if (status == null) return;
-    MaterialButton retry = scroll.findViewWithTag("launcher_scope_retry");
+    MaterialButton retry = scroll.findViewWithTag(tag + "_scope_retry");
     int text = switch (state) {
       case OFF -> 0;
       case CONNECTING -> R.string.permission_scope_connecting;
-      case REQUESTING -> R.string.launcher_scope_requesting;
-      case ADDED -> R.string.launcher_scope_ready;
-      case READY -> R.string.launcher_restarted;
+      case REQUESTING -> screenshot ? R.string.screenshot_scope_requesting : R.string.launcher_scope_requesting;
+      case ADDED -> screenshot ? R.string.screenshot_scope_ready : R.string.launcher_scope_ready;
+      case READY -> screenshot ? R.string.screenshot_restarted : R.string.launcher_restarted;
       case ROOT_PENDING -> R.string.root_pending;
       case ROOT_DENIED -> R.string.root_denied;
       case ROOT_TIMEOUT -> R.string.root_timeout;
-      case ROOT_FAILED -> R.string.launcher_restart_failed;
-      default -> R.string.launcher_scope_setup;
+      case ROOT_FAILED -> screenshot ? R.string.screenshot_restart_failed : R.string.launcher_restart_failed;
+      default -> screenshot ? R.string.screenshot_scope_setup : R.string.launcher_scope_setup;
     };
     status.setVisibility(text == 0 ? View.GONE : View.VISIBLE);
     if (text != 0) status.setText(text);
-    updateScopeButton(retry, state, R.string.permission_scope_retry, R.string.restart_launcher,
-        launcherScope::request, launcherScope::restart);
+    updateScopeButton(retry, state, R.string.permission_scope_retry,
+        screenshot ? R.string.restart_screenshot : R.string.restart_launcher, scope::request, scope::restart);
   }
 
   private void updatePermissionScope(OptionalSettingsScope.State state) {

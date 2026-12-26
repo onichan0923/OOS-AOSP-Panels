@@ -108,7 +108,10 @@ public class ClipboardPreviewStyleTest {
     assertEquals(88, border.getWidth());
     assertEquals(14, 160 - border.getBottom());
     assertEquals(LinearLayout.HORIZONTAL, actions.getOrientation());
-    assertTrue(scroll.getLeft() >= border.getRight());
+    assertEquals(12, scroll.getLeft());
+    assertEquals(12, scroll.getLeft() + scroll.getPaddingStart() - border.getRight());
+    assertNotNull(scroll.getBackground());
+    assertNull(actions.getBackground());
     assertTrue(scroll.getRight() <= 411 - 8);
     assertEquals(48, share.getWidth());
     assertEquals(48, remote.getWidth());
@@ -140,9 +143,29 @@ public class ClipboardPreviewStyleTest {
     assertEquals(View.GONE, text.getVisibility());
     assertEquals(View.GONE, remote.getVisibility());
     assertEquals(View.VISIBLE, hidden.getVisibility());
-    assertEquals(64, scroll.getWidth());
+    assertEquals(164, scroll.getWidth());
     assertEquals(64, scroll.getHeight());
     assertFalse(apply());
+  }
+
+  @Test @Config(qualifiers = "w320dp-h720dp-night-mdpi")
+  public void oneContinuousSurfaceBehindPreviewAndButtons() throws Exception {
+    assertTrue(apply());
+    layout(320);
+    Bitmap bitmap = Bitmap.createBitmap(320, 160, Bitmap.Config.ARGB_8888);
+    root.draw(new Canvas(bitmap));
+    // At the junction of two separate rounded surfaces there used to be a gap.
+    assertEquals(255, Color.alpha(bitmap.getPixel(border.getRight(), 140)));
+    assertEquals(255, Color.alpha(bitmap.getPixel(border.getRight() + 2, 144)));
+    int x = scroll.getLeft() + scroll.getPaddingStart() + 24;
+    int y = scroll.getTop() + scroll.getPaddingTop() + 24;
+    assertNotEquals(bitmap.getPixel(x - 6, y), bitmap.getPixel(x + 2, y));
+    File dir = new File("build/screenshots");
+    dir.mkdirs();
+    try (FileOutputStream out = new FileOutputStream(new File(dir, "clipboard-dark.png"))) {
+      assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out));
+    }
+    bitmap.recycle();
   }
 
   @Test public void unfamiliarConstraintsLeaveTheOemLayoutAlone() throws Exception {
