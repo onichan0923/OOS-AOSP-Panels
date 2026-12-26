@@ -159,6 +159,10 @@
     <string name="saved_diagnostics">上次儲存的診斷記錄（%1$s）</string>
     <string name="home_battery">AOSP 電池圖示</string>
     <string name="home_battery_desc">在狀態欄和鎖定畫面的狀態欄使用 AOSP 電池圖示。更改後請重啟系統介面。</string>
+    <string name="clipboard_overlay">AOSP 剪貼簿預覽</string>
+    <string name="clipboard_overlay_desc">複製文字或圖片時，使用 AOSP 樣式的預覽和操作按鈕。</string>
+    <string name="lock_overflow">鎖定畫面通知膠囊</string>
+    <string name="lock_overflow_desc">通知過多時，將顯示不下的通知以圖示收納在最後一張完整卡片下方。</string>
     <string name="notification_cards">AOSP 通知卡片</string>
     <string name="notification_cards_desc">在合併模式下，為一般通知使用 AOSP 的背景、圓角和間距。</string>
     <string name="bluetooth_details">原生藍牙裝置設定</string>

@@ -29,6 +29,18 @@ final class CombinedMedia {
   private boolean installed, rendered;
   private record Feed(Object repository, Object interactor) {}
 
+  // Stored inside the scene's replace group. Never share callbacks between the
+  // two scenes, or retain the Composer, Xposed chain or a disposed fragment.
+  record Slot(Object factory, Object presentation, Object behavior, Object dismiss,
+      Object visible, Object location, Object expansion, Object measure, Object content) {
+    boolean matches(Object factory, Object presentation, Object behavior, Object dismiss,
+        Object visible, Object location, Object expansion) {
+      return this.factory == factory && this.presentation == presentation && this.behavior == behavior
+          && this.dismiss == dismiss && this.visible == visible && this.location == location
+          && this.expansion == expansion;
+    }
+  }
+
   enum Scenes {
     LEGACY, EMPTY, SHARED, EXPANDED_ONLY;
 
@@ -106,6 +118,8 @@ final class CombinedMedia {
     Object compressed = style.getField("Compressed").get(null);
     Method begin = composer.getMethod("startReplaceGroup", int.class);
     Method end = composer.getMethod("endReplaceGroup");
+    Method cached = composer.getMethod("rememberedValue");
+    Method save = composer.getMethod("updateRememberedValue", Object.class);
     // MediaObject on this ROM retained only the old AndroidView branch, but still
     // receives all the dependencies for the Android 17 Compose player.
     runtime.module.hook(slot).setId("native-panels:systemui-media").intercept(c -> {
@@ -130,33 +144,42 @@ final class CombinedMedia {
               where, expansion, composition, 0, 0x40);
           return null;
         }
-        if (presentation == compressed) {
-          Object measure = Proxy.newProxyInstance(runtime.loader, new Class<?>[]{one}, (proxy, m, args) ->
+        // A fresh proxy on every recomposition invalidates rememberComposableLambda
+        // and forces both players to compose again during the shared transition.
+        Object previous = cached.invoke(composition);
+        Slot slotState;
+        if (previous instanceof Slot prior && prior.matches(vmFactory, presentation, uiBehavior,
+            dismiss, visible, where, expansion)) {
+          slotState = prior;
+        } else {
+          Object measure = presentation != compressed ? null :
+              Proxy.newProxyInstance(runtime.loader, new Class<?>[]{one}, (proxy, m, args) ->
+                  switch (m.getName()) {
+                    // Read progress in measurement, so the same callback follows direction changes.
+                    case "invoke" -> round.invoke(args[0], mediaHeight(shortDp, fullDp, (Float)progress.invoke(expansion)));
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "toString" -> "QS compressed media height";
+                    default -> throw new UnsupportedOperationException(m.getName());
+                  });
+          Object block = Proxy.newProxyInstance(runtime.loader, new Class<?>[]{three}, (proxy, m, args) ->
               switch (m.getName()) {
-                case "invoke" -> round.invoke(args[0], mediaHeight(shortDp, fullDp, (Float)progress.invoke(expansion)));
+                case "invoke" -> {
+                  render.invoke(null, vmFactory, presentation, uiBehavior, dismiss, base, visible, null, where,
+                      expansion, args[1], 0, 0x40);
+                  yield unit;
+                }
                 case "equals" -> proxy == args[0];
                 case "hashCode" -> System.identityHashCode(proxy);
-                case "toString" -> "QS compressed media height";
+                case "toString" -> "SystemUI media carousel";
                 default -> throw new UnsupportedOperationException(m.getName());
               });
-          placement = height.invoke(null, placement, measure);
+          slotState = new Slot(vmFactory, presentation, uiBehavior, dismiss, visible, where, expansion, measure, block);
+          save.invoke(composition, slotState);
         }
-        // Both scenes must carry precisely the same SystemUI element key. The
-        // scene engine then uses the intermediate placement for drawing AND input.
-        // Capture normal arguments, never the hook chain or its original Composer.
-        Object block = Proxy.newProxyInstance(runtime.loader, new Class<?>[]{three}, (proxy, m, args) ->
-            switch (m.getName()) {
-              case "invoke" -> {
-                render.invoke(null, vmFactory, presentation, uiBehavior, dismiss, base, visible, null, where,
-                    expansion, args[1], 0, 0x40);
-                yield unit;
-              }
-              case "equals" -> proxy == args[0];
-              case "hashCode" -> System.identityHashCode(proxy);
-              case "toString" -> "SystemUI media carousel";
-              default -> throw new UnsupportedOperationException(m.getName());
-            });
-        Object content = remember.invoke(null, 0x14c1d76, true, block, composition, 0x36);
+        // Always apply this composition's modifier. It contains the current input/placement nodes.
+        if (slotState.measure != null) placement = height.invoke(null, placement, slotState.measure);
+        Object content = remember.invoke(null, 0x14c1d76, true, slotState.content, composition, 0x36);
         element.invoke(c.getArg(0), carousel, placement, content, composition, 0);
         return null;
       } finally { end.invoke(composition); }

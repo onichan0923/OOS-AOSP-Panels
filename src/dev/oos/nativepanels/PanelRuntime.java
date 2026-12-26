@@ -19,6 +19,8 @@ final class PanelRuntime {
   final ClassLoader loader;
   final Handler main = new Handler(Looper.getMainLooper());
   final CombinedQs combinedQs;
+  final ClipboardPreviewStyle clipboard = new ClipboardPreviewStyle();
+  final LockscreenOverflow overflow = new LockscreenOverflow();
   final HomeBatteryHook homeBattery = new HomeBatteryHook(this);
   final CombinedSettingsLaunch settingsLaunch = new CombinedSettingsLaunch(this);
   final DiagnosticSnapshot snapshots = new DiagnosticSnapshot(this);
@@ -156,6 +158,7 @@ final class PanelRuntime {
         } else {
           prefs.edit().putBoolean(feature, enable).apply();
           if (Protocol.QS_CLOCK_SECONDS.equals(feature)) combinedQs.layout.refreshClockFormat();
+          if (Protocol.LOCK_OVERFLOW.equals(feature)) overflow.refresh();
           note(R.string.hook_state, featureName(feature), enable);
         }
       } else if ("test".equals(command)) {
@@ -212,6 +215,8 @@ final class PanelRuntime {
 
   private boolean available(String feature) {
     return switch (feature) {
+      case Protocol.CLIPBOARD -> clipboard.ready;
+      case Protocol.LOCK_OVERFLOW -> overflow.ready;
       case Protocol.QS_CLOCK_SECONDS -> combinedQs.status == R.string.combined_selected;
       case "notification_cards" -> combinedQs.layout.cards.isReady() && combinedQs.status == R.string.combined_selected;
       case "ime" -> imeMenu != null;
@@ -419,6 +424,8 @@ final class PanelRuntime {
       case "users" -> R.string.users;
       case "privacy" -> R.string.privacy;
       case "channels" -> R.string.channels;
+      case Protocol.CLIPBOARD -> R.string.clipboard_overlay;
+      case Protocol.LOCK_OVERFLOW -> R.string.lock_overflow;
       case Protocol.QS_CLOCK_SECONDS -> R.string.qs_clock_seconds;
       case "notification_cards" -> R.string.notification_cards;
       case "flashlight" -> R.string.flashlight;
@@ -497,6 +504,7 @@ final class PanelRuntime {
         + new Event(R.string.status_hooks, wifiHook, detailsHook, mediaHook, navigationHook, carrierHook,
             modesHook, channelsHook, flashlightHook, privacyHook, detailsHook && users.ready).format(res) + "\n"
         + channels.report() + "\n"
+        + clipboard.report() + "\n" + overflow.report() + "\n"
         + res.getString(R.string.combined_qs) + " · " + res.getString(combinedQs.status) + "\n"
         + "QS setting: " + combinedQs.settingSource + "\n"
         + (combinedQs.status == R.string.combined_selected ? combinedQs.expansion.report()

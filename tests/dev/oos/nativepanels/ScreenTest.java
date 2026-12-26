@@ -133,6 +133,28 @@ public class ScreenTest {
     }
   }
 
+  @Test public void clipboardAndKeyguardOptionsAreIndependentOfQuickSettings() throws Exception {
+    try (TestSystemUiReceiver host = new TestSystemUiReceiver()) {
+      host.runtime.clipboard.ready = true;
+      host.runtime.overflow.ready = true;
+      try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+        ShadowLooper.idleMainLooper();
+        View root = controller.get().getWindow().getDecorView();
+        assertFalse(((MaterialSwitch) root.findViewWithTag("combined_qs")).isChecked());
+        for (String key : new String[]{Protocol.CLIPBOARD, Protocol.LOCK_OVERFLOW}) {
+          MaterialSwitch toggle = root.findViewWithTag(key);
+          assertTrue(toggle.isEnabled());
+          assertFalse(toggle.isChecked());
+          toggle.performClick();
+          ShadowLooper.idleMainLooper();
+          assertTrue(toggle.isChecked());
+          assertTrue(host.preferences.getBoolean(key, false));
+        }
+        assertFalse(host.preferences.getBoolean("notification_cards", false));
+      }
+    }
+  }
+
   @Test public void inactiveCardHookKeepsAnOffSwitchDisabled() throws Exception {
     try (TestSystemUiReceiver host = new TestSystemUiReceiver();
         ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup()) {

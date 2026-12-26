@@ -283,8 +283,9 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
   void expansion(float value) {
     float progress = Float.isFinite(value) ? Math.max(0f, Math.min(1f, value)) : 0f;
     if (fraction == progress) return;
+    boolean changedSize = (fraction == 0f) != (progress == 0f);
     fraction = progress;
-    updateHostHeight();
+    if (changedSize) updateHostHeight();
     frame.invalidate();
   }
 
@@ -295,7 +296,10 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
 
   private int visibleHeaderHeight() {
     if (sharedHeader.placed()) return sharedHeader.reserve;
-    return headerHeight() + Math.round((expandedHeight() - headerHeight()) * fraction);
+    // The header is an overlay sibling, not the grid spacer. Let the scene place
+    // the player without requesting a fresh AndroidView measurement every frame.
+    // Return the unused touch area to the first row of tiles when collapsed.
+    return fraction == 0f ? headerHeight() : expandedHeight();
   }
 
   private void updateHostHeight() {

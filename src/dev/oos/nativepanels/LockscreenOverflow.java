@@ -1,0 +1,230 @@
+package dev.oos.nativepanels;
+
+import android.content.res.Configuration;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.drawable.Drawable;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import io.github.libxposed.api.XposedInterface;
+import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.IdentityHashMap;
+
+/** Replace only the visible edges of an OOS keyguard stack during its own draw pass. */
+final class LockscreenOverflow {
+  private static final int LIMIT = 4;
+  private static final String NOTIF = "com.android.systemui.statusbar.notification.";
+  private final IdentityHashMap<View, Boolean> stacked = new IdentityHashMap<>();
+  private final Drawable[] glyphs = new Drawable[LIMIT];
+  private final Drawable.ConstantState[] sources = new Drawable.ConstantState[LIMIT];
+  private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Path bell = new Path();
+  private WeakReference<ViewGroup> host = new WeakReference<>(null);
+  private ViewGroup drawing;
+  private Class<?> rowType;
+  private Method keyguard, viewState, progress, actualHeight, headsUp, removed, translation, entry, icons, statusIcon;
+  private Field ambient, dozing, doze, opening, hideSensitive, extension, onKeyguard, showingPublic;
+  boolean ready;
+  private int peak;
+  private String last = "idle";
+
+  void install(PanelRuntime runtime) throws ReflectiveOperationException {
+    Class<?> stack = runtime.type(NOTIF + "stack.NotificationStackScrollLayout");
+    Class<?> row = runtime.type(NOTIF + "row.ExpandableNotificationRow");
+    resolve(stack, row);
+    Method dispatch = stack.getDeclaredMethod("dispatchDraw", Canvas.class);
+    Method child = stack.getDeclaredMethod("drawChild", Canvas.class, View.class, long.class);
+    if (child.getReturnType() != boolean.class || dispatch.getReturnType() != void.class) return;
+
+    runtime.module.hook(child).setId("native-panels:lock-overflow-row")
+        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
+          if (drawing != null && replaces((ViewGroup) chain.getThisObject(), (View) chain.getArg(1))) return false;
+          return chain.proceed();
+        });
+    runtime.module.hook(dispatch).setId("native-panels:lock-overflow")
+        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
+          ViewGroup list = (ViewGroup) chain.getThisObject();
+          if (host.get() != list) host = new WeakReference<>(list);
+          if (drawing != null || !runtime.enabled(Protocol.LOCK_OVERFLOW)) return chain.proceed();
+          try {
+            Pill pill = null;
+            try {
+              pill = begin(list);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+              last = error.getClass().getSimpleName();
+            }
+            if (pill == null) return chain.proceed();
+            Object result = chain.proceed();
+            draw((Canvas) chain.getArg(0), pill);
+            return result;
+          } finally {
+            end();
+          }
+        });
+    ready = true;
+  }
+
+  void resolve(Class<?> stack, Class<?> row) throws ReflectiveOperationException {
+    rowType = row;
+    keyguard = stack.getMethod("onKeyguard");
+    ambient = Reflect.field(stack, "mAmbientState");
+    Class<?> env = ambient.getType();
+    dozing = Reflect.field(env, "mDozing");
+    doze = Reflect.field(env, "mDozeAmount");
+    opening = Reflect.field(env, "mFractionToShade");
+    hideSensitive = Reflect.field(env, "mHideSensitive");
+    viewState = row.getMethod("getViewState");
+    extension = Reflect.field(viewState.getReturnType(), "mExpandableViewStateEx");
+    progress = extension.getType().getMethod("getNotificationStackedProgress");
+    actualHeight = row.getMethod("getActualHeight");
+    headsUp = row.getMethod("isHeadsUpState");
+    removed = row.getMethod("isRemoved");
+    translation = row.getMethod("getTranslation");
+    onKeyguard = Reflect.field(row, "mOnKeyguard");
+    showingPublic = Reflect.field(row, "mShowingPublic");
+    entry = row.getMethod("getEntry");
+    icons = entry.getReturnType().getMethod("getIcons");
+    statusIcon = icons.getReturnType().getMethod("getStatusBarIcon");
+  }
+
+  boolean replaces(ViewGroup list, View child) {
+    return list == drawing && stacked.containsKey(child);
+  }
+
+  void end() {
+    drawing = null;
+    if (!stacked.isEmpty()) stacked.clear();
+  }
+
+  void refresh() {
+    ViewGroup list = host.get();
+    if (list != null) list.invalidate();
+  }
+
+  String report() { return "Lock overflow: hook=" + ready + " peak=" + peak + " last=" + last; }
+
+  Pill begin(ViewGroup list) throws ReflectiveOperationException {
+    if (!(Boolean) keyguard.invoke(list)) return null;
+    Object env = ambient.get(list);
+    if (env == null || dozing.getBoolean(env) || doze.getFloat(env) != 0f || opening.getFloat(env) != 0f)
+      return null;
+    View anchor = null;
+    float bottom = 0f;
+    boolean privateMode = hideSensitive.getBoolean(env);
+    for (int i = 0; i < list.getChildCount(); i++) {
+      View v = list.getChildAt(i);
+      if (v.getVisibility() == View.GONE || !rowType.isInstance(v) || !onKeyguard.getBoolean(v)
+          || (Boolean) removed.invoke(v)) continue;
+      // OOS can swipe the row contents while keeping the row itself at x=0.
+      if ((Boolean) headsUp.invoke(v) || v.getTranslationX() != 0f || (Float) translation.invoke(v) != 0f)
+        return null;
+      Object state = viewState.invoke(v);
+      Object extra = state == null ? null : extension.get(state);
+      if (extra == null) return null;
+      float folded = (Float) progress.invoke(extra);
+      if (!Float.isFinite(folded) || folded < 0f || folded > 1f) return null;
+      if (folded == 0f) {
+        if (v.getVisibility() != View.VISIBLE || v.getAlpha() <= 0f) continue;
+        // Do not collapse a transient mix of old and newly inserted rows.
+        if (!stacked.isEmpty()) return null;
+        float end = v.getY() + (Integer) actualHeight.invoke(v);
+        if (end > bottom) { bottom = end; anchor = v; }
+      } else {
+        // OOS uses .5 and 1 for the two static edges. Dynamic stacks have
+        // intermediate fractions during the handoff to the expanded list.
+        if (folded < .49f || anchor == null) return null;
+        int index = stacked.size();
+        if (index < LIMIT) icon(index, v, privateMode || showingPublic.getBoolean(v));
+        stacked.put(v, Boolean.TRUE);
+      }
+    }
+    if (anchor == null || stacked.isEmpty()) return null;
+    float density = list.getResources().getDisplayMetrics().density;
+    boolean rtl = list.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+    float inset = rtl ? list.getWidth() - anchor.getRight() : anchor.getLeft();
+    Pill pill = place(stacked.size(), density, list.getWidth(), list.getHeight() - list.getPaddingBottom(),
+        bottom, inset, rtl, (list.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+            == Configuration.UI_MODE_NIGHT_YES);
+    if (pill != null) {
+      drawing = list;
+      peak = Math.max(peak, stacked.size());
+      last = "drawn";
+    }
+    return pill;
+  }
+
+  private void icon(int index, View row, boolean redact) throws ReflectiveOperationException {
+    Drawable.ConstantState source = null;
+    if (!redact) {
+      // Use only the already bound status icon. The shelf can contain private avatars.
+      Object model = entry.invoke(row);
+      Object pack = model == null ? null : icons.invoke(model);
+      if (pack != null && statusIcon.invoke(pack) instanceof ImageView image && image.getDrawable() != null)
+        source = image.getDrawable().getConstantState();
+    }
+    if (sources[index] == source) return;
+    glyphs[index] = source == null ? null : source.newDrawable(row.getResources()).mutate();
+    sources[index] = source;
+  }
+
+  record Pill(float x, float y, float width, float height, float density, int count, boolean rtl, boolean dark) {}
+
+  static Pill place(int count, float density, int width, int height, float bottom, float inset,
+      boolean rtl, boolean dark) {
+    if (count <= 0 || !(density > 0) || !Float.isFinite(bottom) || bottom <= 0) return null;
+    // Keep the centre clear for the fingerprint target, including at high DPI.
+    float margin = Math.max(inset, 16 * density);
+    float top = bottom + 6 * density;
+    float h = Math.min(48 * density, height - top - 6 * density);
+    float available = width * .5f - 48 * density - margin;
+    int fit = Math.min(Math.min(LIMIT, count), (int) ((available / density - 24) / 22));
+    if (fit < 1 || h < 36 * density) return null;
+    float w = (24 + 22 * fit) * density;
+    return new Pill(rtl ? width - margin - w : margin, top, w, h, density, fit, rtl, dark);
+  }
+
+  void draw(Canvas canvas, Pill pill) {
+    float radius = pill.height / 2;
+    paint.setColor(pill.dark ? 0xed29292f : 0xedf6f5fa);
+    canvas.drawRoundRect(pill.x, pill.y, pill.x + pill.width, pill.y + pill.height, radius, radius, paint);
+    int color = pill.dark ? Color.WHITE : 0xff202124;
+    paint.setColor(color);
+    for (int i = 0; i < pill.count; i++) {
+      int slot = pill.rtl ? pill.count - i - 1 : i;
+      float x = pill.x + (23 + slot * 22) * pill.density;
+      float y = pill.y + radius;
+      int save = canvas.save();
+      try {
+        canvas.translate(x, y);
+        Drawable glyph = glyphs[i];
+        if (glyph != null) {
+          int size = Math.round(8 * pill.density);
+          try {
+            glyph.setBounds(-size, -size, size, size);
+            glyph.setTint(color);
+            glyph.draw(canvas);
+            continue;
+          } catch (RuntimeException | LinkageError unavailable) {
+            glyphs[i] = null;
+          }
+        }
+        canvas.scale(pill.density, pill.density);
+        bell.rewind();
+        bell.moveTo(-6, 5);
+        bell.lineTo(-4.5f, 2);
+        bell.lineTo(-4.5f, -1);
+        bell.cubicTo(-4.5f, -8, 4.5f, -8, 4.5f, -1);
+        bell.lineTo(4.5f, 2);
+        bell.lineTo(6, 5);
+        bell.close();
+        canvas.drawPath(bell, paint);
+        canvas.drawCircle(0, 6, 1.5f, paint);
+      } finally { canvas.restoreToCount(save); }
+    }
+  }
+}

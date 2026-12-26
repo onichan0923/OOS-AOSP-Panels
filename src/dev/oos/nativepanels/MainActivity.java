@@ -266,6 +266,12 @@ public final class MainActivity extends AppCompatActivity {
     feature(page, "notification_cards", getString(R.string.notification_cards), getString(R.string.notification_cards_desc),
         R.drawable.ic_channels, com.google.android.material.R.attr.colorSecondaryContainer,
         com.google.android.material.R.attr.colorOnSecondaryContainer);
+    feature(page, Protocol.LOCK_OVERFLOW, getString(R.string.lock_overflow), getString(R.string.lock_overflow_desc),
+        R.drawable.ic_notification_pill, com.google.android.material.R.attr.colorSecondaryContainer,
+        com.google.android.material.R.attr.colorOnSecondaryContainer);
+    feature(page, Protocol.CLIPBOARD, getString(R.string.clipboard_overlay), getString(R.string.clipboard_overlay_desc),
+        R.drawable.ic_copy, com.google.android.material.R.attr.colorTertiaryContainer,
+        com.google.android.material.R.attr.colorOnTertiaryContainer);
     feature(page, CombinedQsSettings.HOME_BATTERY, getString(R.string.home_battery), getString(R.string.home_battery_desc),
         R.drawable.ic_battery, com.google.android.material.R.attr.colorSecondaryContainer,
         com.google.android.material.R.attr.colorOnSecondaryContainer);
@@ -434,7 +440,8 @@ public final class MainActivity extends AppCompatActivity {
       retry.setTag("launcher_scope_retry");
       actions.addView(retry, new LinearLayout.LayoutParams(0, -2, 1));
     }
-    if (persistent || "notification_cards".equals(key)) {
+    if (persistent || "notification_cards".equals(key)
+        || Protocol.CLIPBOARD.equals(key) || Protocol.LOCK_OVERFLOW.equals(key)) {
       actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
     } else if ("channels".equals(key)) {
       MaterialTextView hint = label(getString(R.string.channels_hint), 13, false);

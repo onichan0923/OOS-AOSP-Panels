@@ -1,0 +1,156 @@
+package dev.oos.nativepanels;
+
+import static org.junit.Assert.*;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import androidx.constraintlayout.widget.Barrier;
+import androidx.constraintlayout.widget.ConstraintLayout;
+import androidx.constraintlayout.widget.ConstraintLayout.LayoutParams;
+import java.io.File;
+import java.io.FileOutputStream;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 35, qualifiers = "w411dp-h891dp-mdpi")
+public class ClipboardPreviewStyleTest {
+  private final Context c = RuntimeEnvironment.getApplication();
+  private final ConstraintLayout root = new ConstraintLayout(c);
+  private final FrameLayout preview = new FrameLayout(c);
+  private final View border = new View(c);
+  private final ScrollView scroll = new ScrollView(c);
+  private final LinearLayout actions = new LinearLayout(c);
+  private final TextView text = new TextView(c), hidden = new TextView(c);
+  private final ImageView image = new ImageView(c);
+  private final FrameLayout share = chip("Share"), remote = chip("Send to device");
+
+  private FrameLayout chip(String name) {
+    FrameLayout chip = new FrameLayout(c);
+    LinearLayout body = new LinearLayout(c);
+    TextView label = new TextView(c);
+    label.setText(name);
+    body.addView(label);
+    chip.addView(body);
+    actions.addView(chip);
+    return chip;
+  }
+
+  private int barrier(int direction, int margin) {
+    Barrier bound = new Barrier(c);
+    bound.setId(View.generateViewId());
+    bound.setType(direction);
+    bound.setMargin(margin);
+    bound.setReferencedIds(new int[]{preview.getId()});
+    root.addView(bound, new LayoutParams(-2, -2));
+    return bound.getId();
+  }
+
+  @org.junit.Before public void inflateOosLayout() {
+    preview.setId(View.generateViewId());
+    border.setId(View.generateViewId());
+    scroll.setId(View.generateViewId());
+    scroll.addView(actions);
+    actions.setOrientation(LinearLayout.VERTICAL);
+    LayoutParams ap = new LayoutParams(0, -2);
+    ap.startToStart = ap.topToBottom = border.getId();
+    ap.bottomToBottom = 0;
+    ap.horizontalBias = 0;
+    ap.matchConstraintDefaultWidth = LayoutParams.MATCH_CONSTRAINT_PERCENT;
+    ap.matchConstraintMaxWidth = -2;
+    root.addView(scroll, ap);
+    LayoutParams bp = new LayoutParams(0, 0);
+    bp.startToStart = bp.bottomToBottom = 0;
+    bp.endToEnd = barrier(Barrier.END, 4);
+    bp.topToTop = barrier(Barrier.TOP, -4);
+    root.addView(border, bp);
+    LayoutParams pp = new LayoutParams(80, 80);
+    pp.startToStart = pp.topToTop = pp.bottomToBottom = pp.endToEnd = border.getId();
+    pp.setMargins(4, 4, 4, 4);
+    preview.addView(text);
+    preview.addView(hidden);
+    preview.addView(image);
+    text.setText("Shirasagi");
+    hidden.setText("••••");
+    hidden.setVisibility(View.GONE);
+    image.setVisibility(View.GONE);
+    root.addView(preview, pp);
+  }
+
+  private boolean apply() throws Exception {
+    return ClipboardPreviewStyle.apply(new ClipboardPreviewStyle.Parts(preview, border, text, hidden,
+        image, scroll, actions, share, remote), new ClipboardPreviewStyle.Constraints(LayoutParams.class));
+  }
+
+  private void layout(int width) {
+    root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(160, View.MeasureSpec.EXACTLY));
+    root.layout(0, 0, width, 160);
+  }
+
+  @Test public void shelfKeepsTheOriginalButtonsAndUsesThePreviewEnd() throws Exception {
+    int[] clicks = {0};
+    share.setOnClickListener(v -> clicks[0]++);
+    assertTrue(apply());
+    layout(411);
+    assertEquals(80, preview.getWidth());
+    assertTrue(preview.getClipToOutline());
+    assertEquals(88, border.getWidth());
+    assertEquals(14, 160 - border.getBottom());
+    assertEquals(LinearLayout.HORIZONTAL, actions.getOrientation());
+    assertTrue(scroll.getLeft() >= border.getRight());
+    assertTrue(scroll.getRight() <= 411 - 8);
+    assertEquals(48, share.getWidth());
+    assertEquals(48, remote.getWidth());
+    assertEquals(48, remote.getHeight());
+    assertEquals("Send to device", remote.getContentDescription());
+    assertTrue(remote.getLeft() > share.getRight());
+    assertEquals("Share", share.getContentDescription());
+    assertSame(actions, share.getParent());
+    share.performClick();
+    assertEquals(1, clicks[0]);
+    assertEquals(View.GONE, hidden.getVisibility());
+    Bitmap bitmap = Bitmap.createBitmap(411, 160, Bitmap.Config.ARGB_8888);
+    bitmap.eraseColor(Color.GRAY);
+    root.draw(new Canvas(bitmap));
+    File dir = new File("build/screenshots");
+    dir.mkdirs();
+    try (FileOutputStream out = new FileOutputStream(new File(dir, "clipboard.png"))) {
+      assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out));
+    }
+    bitmap.recycle();
+  }
+
+  @Test public void sensitivePreviewAndUnavailableActionsKeepTheirVisibility() throws Exception {
+    text.setVisibility(View.GONE);
+    hidden.setVisibility(View.VISIBLE);
+    remote.setVisibility(View.GONE);
+    assertTrue(apply());
+    layout(320);
+    assertEquals(View.GONE, text.getVisibility());
+    assertEquals(View.GONE, remote.getVisibility());
+    assertEquals(View.VISIBLE, hidden.getVisibility());
+    assertEquals(64, scroll.getWidth());
+    assertEquals(64, scroll.getHeight());
+    assertFalse(apply());
+  }
+
+  @Test public void unfamiliarConstraintsLeaveTheOemLayoutAlone() throws Exception {
+    ((LayoutParams) scroll.getLayoutParams()).topToBottom = -1;
+    assertFalse(apply());
+    assertSame(actions, scroll.getChildAt(0));
+    assertEquals(LinearLayout.VERTICAL, actions.getOrientation());
+    assertEquals(View.VISIBLE, share.getChildAt(0).getVisibility());
+    assertNull(preview.getBackground());
+  }
+}

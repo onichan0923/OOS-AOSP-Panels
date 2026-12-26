@@ -8,7 +8,10 @@ final class Protocol {
   static final String PERMISSION = "dev.oos.nativepanels.permission.CONTROL";
   static final String TARGET = "com.android.systemui";
   static final String QS_CLOCK_SECONDS = "qs_clock_seconds";
-  static final String[] KEYS = {"internet", "modes", "bluetooth", "media", "channels", "flashlight", "ime", "privacy", "users", "notification_cards", QS_CLOCK_SECONDS};
+  static final String CLIPBOARD = "clipboard_overlay";
+  static final String LOCK_OVERFLOW = "lock_overflow";
+  static final String[] KEYS = {"internet", "modes", "bluetooth", "media", "channels", "flashlight", "ime", "privacy", "users", "notification_cards",
+      QS_CLOCK_SECONDS, CLIPBOARD, LOCK_OVERFLOW};
 
   static final String REVISION = "systemUiRevision";
   static final String AVAILABLE = "availableFeatures";

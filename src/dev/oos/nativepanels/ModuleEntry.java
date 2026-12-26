@@ -49,6 +49,9 @@ public final class ModuleEntry extends XposedModule {
     installPart("bluetooth-tile-settings", bluetoothNavigation::installTile);
     installPart("bluetooth-dialog-icons", () -> BluetoothDialogIcons.install(runtime));
     installPart("home-battery", runtime.homeBattery::install);
+    installPart("clipboard-overlay", () -> runtime.clipboard.install(runtime));
+    installPart("lockscreen-overflow", () -> runtime.overflow.install(runtime));
+    installPart("notification-handle", () -> NotificationStackScrim.installHandle(runtime));
     installPart("combined-qs", () -> runtime.combinedQs.install());
     installPart("combined-tile-clicks", () -> CombinedTileClicks.install(runtime));
     installPart("recorder-panel-motion", () -> new RecorderPanelMotion().install(runtime));

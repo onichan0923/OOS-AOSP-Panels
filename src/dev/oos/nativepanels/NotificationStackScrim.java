@@ -41,6 +41,20 @@ final class NotificationStackScrim {
   private boolean installed, visible, tracking;
   private String problem = "";
 
+  // On OOS this dedicated drawable paints only the grip. Keep ScrimView itself,
+  // its bounds and every touch target intact, including during QS fallback.
+  static void installHandle(PanelRuntime runtime) throws ReflectiveOperationException {
+    Class<?> handle = runtime.type("com.oplus.systemui.scrim.NotificationBarDrawable");
+    if (!android.graphics.drawable.Drawable.class.isAssignableFrom(handle)
+        || handle.getDeclaredField("handleWidth").getType() != int.class
+        || handle.getDeclaredField("handleHeight").getType() != int.class) return;
+    runtime.module.hook(handle.getDeclaredMethod("draw", Canvas.class))
+        .setId("native-panels:notification-handle")
+        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain ->
+            runtime.combinedQs.status == R.string.combined_selected && runtime.combinedQs.layout.hasCombinedGrid()
+                ? null : chain.proceed());
+  }
+
   void install(PanelRuntime runtime) throws ReflectiveOperationException {
     Class<?> qs = runtime.type("com.android.systemui.shade.QuickSettingsControllerImpl");
     // applyClippingImmediately writes this rectangle before converting to stack-local coordinates.

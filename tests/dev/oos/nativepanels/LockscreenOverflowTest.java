@@ -1,0 +1,152 @@
+package dev.oos.nativepanels;
+
+import static org.junit.Assert.*;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 35, qualifiers = "w411dp-h891dp-mdpi")
+public class LockscreenOverflowTest {
+  public static final class Env {
+    boolean mDozing, mHideSensitive;
+    float mDozeAmount, mFractionToShade;
+  }
+  public static final class ListView extends FrameLayout {
+    final Env mAmbientState = new Env();
+    boolean keyguard = true;
+    ListView(Context c) { super(c); }
+    public boolean onKeyguard() { return keyguard; }
+  }
+  public static final class Row extends View {
+    boolean mOnKeyguard = true, mShowingPublic, headsUp;
+    final Row mExpandableViewStateEx = this;
+    float folded, contentTranslation;
+    int reads;
+    Row(Context c, float folded) { super(c); this.folded = folded; }
+    public Row getViewState() { return this; }
+    public Row getEntry() { reads++; return this; }
+    public Row getIcons() { return this; }
+    public ImageView getStatusBarIcon() {
+      ImageView icon = new ImageView(getContext());
+      icon.setImageDrawable(new ColorDrawable(Color.BLUE));
+      return icon;
+    }
+    public float getNotificationStackedProgress() { return folded; }
+    public int getActualHeight() { return 100; }
+    public float getTranslation() { return contentTranslation; }
+    public boolean isHeadsUpState() { return headsUp; }
+    public boolean isRemoved() { return false; }
+  }
+
+  private final Context app = RuntimeEnvironment.getApplication();
+  private final ListView list = new ListView(app);
+  private final LockscreenOverflow overflow = new LockscreenOverflow();
+  private Row add(float folded, int top) {
+    Row row = new Row(app, folded);
+    list.addView(row);
+    row.layout(18, 0, 393, 100);
+    row.setTranslationY(top);
+    return row;
+  }
+
+  @org.junit.Before public void setup() throws Exception {
+    overflow.resolve(ListView.class, Row.class);
+    list.layout(0, 0, 411, 891);
+  }
+
+  @Test public void pillUsesOnlyTheStackedRowsAndLeavesTheUnderlyingViewsIntact() throws Exception {
+    Row first = add(0, 200), second = add(0, 310), top = add(.5f, 325), hidden = add(1, 344);
+    hidden.mShowingPublic = true;
+    LockscreenOverflow.Pill pill = overflow.begin(list);
+    assertNotNull(pill);
+    assertEquals(2, pill.count());
+    assertEquals(416, pill.y(), .001f);
+    assertFalse(overflow.replaces(list, first));
+    assertFalse(overflow.replaces(list, second));
+    assertTrue(overflow.replaces(list, top));
+    assertTrue(overflow.replaces(list, hidden));
+    assertEquals(1, top.reads);
+    assertEquals(0, hidden.reads);
+    Bitmap bitmap = Bitmap.createBitmap(411, 891, Bitmap.Config.ARGB_8888);
+    Canvas canvas = new Canvas(bitmap);
+    int save = canvas.getSaveCount();
+    overflow.draw(canvas, pill);
+    assertEquals(save, canvas.getSaveCount());
+    assertNotEquals(Color.TRANSPARENT, bitmap.getPixel(40, 440));
+    assertEquals(Color.TRANSPARENT, bitmap.getPixel(205, 440));
+    bitmap.recycle();
+    overflow.end();
+    assertFalse(overflow.replaces(list, top));
+    assertEquals(325, top.getTranslationY(), .001f);
+    assertEquals(View.VISIBLE, hidden.getVisibility());
+    assertSame(list, hidden.getParent());
+    top.folded = hidden.folded = 0;
+    assertNull(overflow.begin(list));
+  }
+
+  @Test public void nativeDrawDuringShadeDragDozeHeadsUpSwipeAndUnlock() throws Exception {
+    add(0, 300);
+    Row row = add(.5f, 330);
+    Env env = list.mAmbientState;
+    env.mFractionToShade = .2f;
+    assertNull(overflow.begin(list));
+    env.mFractionToShade = 0;
+    env.mDozeAmount = .4f;
+    assertNull(overflow.begin(list));
+    env.mDozeAmount = 0;
+    env.mDozing = true;
+    assertNull(overflow.begin(list));
+    env.mDozing = false;
+    row.headsUp = true;
+    assertNull(overflow.begin(list));
+    row.headsUp = false;
+    row.setTranslationX(-12);
+    assertNull(overflow.begin(list));
+    row.setTranslationX(0);
+    row.contentTranslation = 20;
+    assertNull(overflow.begin(list));
+    row.contentTranslation = 0;
+    list.keyguard = false;
+    assertNull(overflow.begin(list));
+    list.keyguard = true;
+    env.mHideSensitive = true;
+    assertNotNull(overflow.begin(list));
+    assertEquals(0, row.reads);
+    overflow.end();
+  }
+
+  @Test public void noRowsAreSuppressedIfThePillCannotFitOrTheStackIsChanging() throws Exception {
+    Row first = add(0, 765), edge = add(.5f, 780);
+    assertNull(overflow.begin(list));
+    assertFalse(overflow.replaces(list, edge));
+    overflow.end();
+    first.setTranslationY(300);
+    add(0, 420);
+    assertNull(overflow.begin(list));
+    assertFalse(overflow.replaces(list, edge));
+    overflow.end();
+  }
+
+  @Test public void onlyUsesSpaceBesideTheSensorAndNeverClipsAtTheBottom() {
+    for (int density : new int[]{1, 2, 4}) {
+      int width = 360 * density;
+      var left = LockscreenOverflow.place(8, density, width, 780 * density, 520 * density, 0, false, false);
+      var right = LockscreenOverflow.place(8, density, width, 780 * density, 520 * density, 0, true, true);
+      assertEquals(4, left.count());
+      assertTrue(left.x() + left.width() <= width / 2f - 48 * density);
+      assertEquals(width - left.x() - left.width(), right.x(), .001f);
+      assertNull(LockscreenOverflow.place(2, density, width, 780 * density, 760 * density, 0, false, false));
+    }
+  }
+}

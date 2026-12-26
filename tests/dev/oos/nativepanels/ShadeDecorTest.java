@@ -242,7 +242,16 @@ public class ShadeDecorTest {
     }
     decor.expansion(.5f);
     assertTrue(host.getLayoutParams().height > decor.headerHeight());
-    assertTrue(host.getLayoutParams().height < decor.expandedHeight());
+    host.measure(View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(decor.expandedHeight(), View.MeasureSpec.EXACTLY));
+    host.layout(0, 0, 900, decor.expandedHeight());
+    for (float p : new float[]{.7f, 1f, .6f, .2f, .01f}) {
+      decor.expansion(p);
+      assertEquals(decor.expandedHeight(), host.getLayoutParams().height);
+      assertFalse(host.isLayoutRequested());
+    }
+    decor.expansion(0f);
+    assertEquals(decor.headerHeight(), host.getLayoutParams().height);
     android.view.View icons = host.getChildAt(0);
     FrameLayout recreated = decor.createHeaderHost(c);
     assertEquals(0, host.getChildCount());
