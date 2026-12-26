@@ -53,6 +53,7 @@ dev.oos.nativepanels:string/notification_cards = 0x7f0f0129
 dev.oos.nativepanels:string/privacy = 0x7f0f0145
 dev.oos.nativepanels:string/privacy_empty = 0x7f0f0147
 dev.oos.nativepanels:string/privacy_opened = 0x7f0f0148
+dev.oos.nativepanels:string/qs_clock_seconds = 0x7f0f0183
 dev.oos.nativepanels:string/status_header = 0x7f0f0161
 dev.oos.nativepanels:string/status_hooks = 0x7f0f0162
 dev.oos.nativepanels:string/torch_limited = 0x7f0f0163

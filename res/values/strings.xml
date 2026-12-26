@@ -148,6 +148,7 @@
     <string name="privacy_empty">No recent access to show</string>
     <string name="combined_qs">AOSP Quick Settings</string>
     <string name="combined_desc">Experimental. In combined mode, use the AOSP tiles and brightness slider. Restart System UI after changing this setting.</string>
+    <string name="qs_clock_seconds">Show seconds on the clock</string>
     <string name="combined_unavailable">Factory hook unavailable</string>
     <string name="combined_waiting">Waiting for the QS factory</string>
     <string name="combined_separate">OOS separate mode</string>

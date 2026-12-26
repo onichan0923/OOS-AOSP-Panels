@@ -481,7 +481,10 @@ public final class MainActivity extends AppCompatActivity {
               updateState();
               Snackbar.make(scroll, R.string.combined_save_failed, Snackbar.LENGTH_LONG).show();
             } else if (combined || CombinedQsSettings.HOME_BATTERY.equals(key)) {
-              if (combined) updateOosCards(checked, true);
+              if (combined) {
+                updateOosCards(checked, true);
+                updateState();
+              }
               request("status", null, false);
             } else if (permissionDialog) permissionScope.request();
             else if (bluetoothDetails) bluetoothDetailsScope.request();
@@ -492,8 +495,38 @@ public final class MainActivity extends AppCompatActivity {
         });
     body.addView(actions);
     card.addView(body);
-    margin(card, 0, 12);
+    if (combined) card.setShapeAppearanceModel(card.getShapeAppearanceModel().toBuilder()
+        .setBottomLeftCornerSize(dp(4)).setBottomRightCornerSize(dp(4)).build());
+    margin(card, 0, combined ? 2 : 12);
     page.addView(card);
+    if (combined) addClockSecondsRow(page);
+  }
+
+  private void addClockSecondsRow(LinearLayout page) {
+    MaterialCardView item = card(color(com.google.android.material.R.attr.colorSurfaceContainer), 28);
+    item.setShapeAppearanceModel(item.getShapeAppearanceModel().toBuilder()
+        .setTopLeftCornerSize(dp(4)).setTopRightCornerSize(dp(4)).build());
+    MaterialSwitch toggle = new MaterialSwitch(this);
+    toggle.setTag(Protocol.QS_CLOCK_SECONDS);
+    toggle.setText(R.string.qs_clock_seconds);
+    toggle.setTextSize(16);
+    toggle.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+    toggle.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_clock, 0, 0, 0);
+    toggle.setCompoundDrawableTintList(toggle.getTextColors());
+    toggle.setCompoundDrawablePadding(dp(16));
+    toggle.setSwitchPadding(dp(12));
+    toggle.setMinHeight(dp(64));
+    toggle.setPaddingRelative(dp(20), dp(8), dp(18), dp(8));
+    TypedValue ripple = new TypedValue();
+    if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true))
+      toggle.setBackgroundResource(ripple.resourceId);
+    toggle.setOnCheckedChangeListener((button, checked) -> {
+      if (!updating) request("set", Protocol.QS_CLOCK_SECONDS, checked);
+    });
+    switches.put(Protocol.QS_CLOCK_SECONDS, toggle);
+    item.addView(toggle, new FrameLayout.LayoutParams(-1, -2));
+    margin(item, 0, 12);
+    page.addView(item);
   }
 
   private void updateLauncherScope(OptionalSettingsScope.State state) {
@@ -834,7 +867,8 @@ public final class MainActivity extends AppCompatActivity {
       stateTitle.setText(ready ? getString(R.string.connected) : connected ? getString(R.string.preparing) : getString(R.string.offline));
       stateDetail.setText(ready ? getString(R.string.ready) : connected ? getString(R.string.pending) : getString(R.string.setup_hint));
     }
-    updateOosCards(CombinedQsSettings.enabled(this), false);
+    boolean combined = CombinedQsSettings.enabled(this);
+    updateOosCards(combined, false);
     updating = true;
     for (Map.Entry<String, MaterialSwitch> entry : switches.entrySet()) {
       String key = entry.getKey();
@@ -846,6 +880,7 @@ public final class MainActivity extends AppCompatActivity {
         toggle.setChecked(stored);
         // An unavailable hook can still be turned off if the host confirms it was enabled.
         toggle.setEnabled(connected && !pendingSettings.contains(key)
+            && (combined || !Protocol.QS_CLOCK_SECONDS.equals(key))
             && (availableFeatures.getBoolean(key) || (stored && !"ime".equals(key))));
       }
     }

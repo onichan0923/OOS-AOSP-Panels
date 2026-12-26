@@ -7,7 +7,8 @@ final class Protocol {
   static final String ACTION = "dev.oos.nativepanels.COMMAND." + BuildConfig.SYSTEM_UI_REVISION;
   static final String PERMISSION = "dev.oos.nativepanels.permission.CONTROL";
   static final String TARGET = "com.android.systemui";
-  static final String[] KEYS = {"internet", "modes", "bluetooth", "media", "channels", "flashlight", "ime", "privacy", "users", "notification_cards"};
+  static final String QS_CLOCK_SECONDS = "qs_clock_seconds";
+  static final String[] KEYS = {"internet", "modes", "bluetooth", "media", "channels", "flashlight", "ime", "privacy", "users", "notification_cards", QS_CLOCK_SECONDS};
 
   static final String REVISION = "systemUiRevision";
   static final String AVAILABLE = "availableFeatures";

@@ -155,6 +155,7 @@ final class PanelRuntime {
           note(enable ? R.string.ime_on : R.string.ime_off);
         } else {
           prefs.edit().putBoolean(feature, enable).apply();
+          if (Protocol.QS_CLOCK_SECONDS.equals(feature)) combinedQs.layout.refreshClockFormat();
           note(R.string.hook_state, featureName(feature), enable);
         }
       } else if ("test".equals(command)) {
@@ -211,6 +212,7 @@ final class PanelRuntime {
 
   private boolean available(String feature) {
     return switch (feature) {
+      case Protocol.QS_CLOCK_SECONDS -> combinedQs.status == R.string.combined_selected;
       case "notification_cards" -> combinedQs.layout.cards.isReady() && combinedQs.status == R.string.combined_selected;
       case "ime" -> imeMenu != null;
       case "internet" -> graph != null && (wifiHook || detailsHook);
@@ -417,6 +419,7 @@ final class PanelRuntime {
       case "users" -> R.string.users;
       case "privacy" -> R.string.privacy;
       case "channels" -> R.string.channels;
+      case Protocol.QS_CLOCK_SECONDS -> R.string.qs_clock_seconds;
       case "notification_cards" -> R.string.notification_cards;
       case "flashlight" -> R.string.flashlight;
       case "ime" -> R.string.ime;

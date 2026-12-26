@@ -547,6 +547,11 @@ final class ShadeLayout {
 
   boolean hasCombinedGrid() { return selected.get() != null && decor.get() != null; }
 
+  void refreshClockFormat() {
+    ShadeDecor current = decor.get();
+    if (current != null) current.refreshClockFormat();
+  }
+
   boolean gridVisible() {
     ShadeDecor current = decor.get();
     return open && current != null && current.frame.isAttachedToWindow() && current.frame.isShown();

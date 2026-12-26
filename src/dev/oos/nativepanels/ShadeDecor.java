@@ -85,7 +85,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
   private final ShadeLayout layout;
   private final PanelRuntime runtime;
   private final Context context;
-  private final LinearLayout header;
+  private final LinearLayout header, details;
   private final TextClock clock, date;
   private Object clockGraph;
   private final android.graphics.Rect clockBounds = new android.graphics.Rect();
@@ -98,7 +98,6 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
   private boolean headerBound;
   private float fraction, clockScale = 2.57f;
   private long retryBrightnessAt;
-  private final TextClock expandedClock;
   private final int horizontal, vertical;
   private final int[] location = new int[2];
   private Locale locale;
@@ -143,18 +142,20 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
       @Override protected void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
         applyHeaderTypography();
+        refreshClockFormat();
         refreshInsets = true;
         checkOrientation();
         if (statusIcons != null) statusIcons.updateSpacing();
       }
     };
     header.setGravity(Gravity.CENTER_VERTICAL);
+    header.setBaselineAligned(false);
+    header.setClipChildren(false);
+    header.setClipToPadding(false);
+    details = new LinearLayout(context);
+    details.setGravity(Gravity.CENTER_VERTICAL);
+    details.setClipChildren(false);
     clock = headerClock(context);
-    expandedClock = headerClock(context);
-    expandedClock.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-    expandedClock.setSingleLine(true);
-    expandedClock.setIncludeFontPadding(false);
-    expandedClock.setVisibility(View.INVISIBLE);
     int scaleId = id("qqs_expand_clock_scale", "dimen");
     if (scaleId != 0) {
       TypedValue scale = new TypedValue();
@@ -172,13 +173,14 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     }
     applyHeaderTypography();
     date.setEllipsize(TextUtils.TruncateAt.END);
-    header.addView(clock, new LinearLayout.LayoutParams(-2, -1));
+    header.addView(clock, new LinearLayout.LayoutParams(-2, -2));
+    header.addView(details, new LinearLayout.LayoutParams(0, -2, 1f));
     LinearLayout.LayoutParams fill = new LinearLayout.LayoutParams(0, -2, 1f);
     fill.setMarginStart(dp(10));
     fill.setMarginEnd(dp(8));
-    header.addView(date, fill);
-    header.addView(battery);
-    statusIcons = runtime == null ? null : new CombinedStatusIcons(runtime, header, battery);
+    details.addView(date, fill);
+    details.addView(battery);
+    statusIcons = runtime == null ? null : new CombinedStatusIcons(runtime, details, battery);
     header.setVisibility(View.INVISIBLE);
   }
 
@@ -190,16 +192,12 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     // Android silently returns DEFAULT when the ROM lacks the named family.
     Typeface time = Typeface.DEFAULT.equals(family) ? medium : family;
     clock.setTypeface(time);
-    expandedClock.setTypeface(time);
     date.setTypeface(medium);
     date.setLetterSpacing(0f);
     date.setTextSize(14f);
     int size = id("status_bar_clock_size", "dimen");
     if (size == 0) clock.setTextSize(14f);
     else clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, context.getResources().getDimension(size));
-    // ShadeHeader scales the rendered clock. Converting a larger sp value separately
-    // would shrink the ratio when Android's nonlinear font scaling is active.
-    expandedClock.setTextSize(TypedValue.COMPLEX_UNIT_PX, clock.getTextSize() * clockScale);
   }
 
   ImageButton createBrightnessButton(Context host) {
@@ -270,7 +268,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     if (!sharedHeader.placed()) return;
     sharedHeader.restore(header, headerHost);
     header.setPadding(sideLeft + dp(16), top, sideRight + dp(16), 0);
-    header.setLayoutParams(new FrameLayout.LayoutParams(-1, headerHeight(), Gravity.TOP));
+    header.setLayoutParams(new FrameLayout.LayoutParams(-1, expandedHeight(), Gravity.TOP));
     refreshInsets = true;
     lastReserve = -1;
     updateHostHeight();
@@ -279,7 +277,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
 
   int expandedHeight() {
     if (splitLayout()) return headerHeight();
-    return headerHeight() + Math.max(dp(44), expandedClock.getLineHeight() + dp(6));
+    return headerHeight() + Math.max(dp(44), Math.round(clock.getLineHeight() * clockScale) + dp(6));
   }
 
   void expansion(float value) {
@@ -385,28 +383,34 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     int extra = expandedHeight() - headerHeight();
     float opacity = LockscreenQsMotion.chromeAlpha(lockProgress);
     if (runtime != null && clockGraph != runtime.graph) bindClockAction();
-    boolean clockVisible = open && opacity > 0f && !preview.visible();
-    clockTarget(clock, clockVisible && p < .5f);
-    clockTarget(expandedClock, clockVisible && p >= .5f);
+    clockTarget(clock, open && opacity > 0f && !preview.visible());
     if (!sharedHeader.placed()) header.setAlpha(opacity);
-    header.setTranslationY(extra * p + (direct
-        ? LockscreenQsMotion.offset(lockProgress, dp(LockscreenQsMotion.HEADER_DP), parentTranslation) : 0f));
-    clock.setAlpha(1f - p);
-    clock.setImportantForAccessibility(p < 0.5f ? View.IMPORTANT_FOR_ACCESSIBILITY_YES : View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-    float dateOpacity = p < .14f ? 1f - p / .14f : Math.max(0f, (p - .58f) / .42f);
-    date.setAlpha(dateOpacity);
-    date.setTranslationX((header.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? 1 : -1)
-        * (clock.getWidth() + dp(10)) * p);
-    expandedClock.setVisibility(p > 0f ? View.VISIBLE : View.INVISIBLE);
-    expandedClock.setImportantForAccessibility(p >= 0.5f ? View.IMPORTANT_FOR_ACCESSIBILITY_YES : View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-    expandedClock.setAlpha(p * opacity);
-    float scale = (1f + (clockScale - 1f) * p) / clockScale;
-    expandedClock.setPivotX(frame.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? expandedClock.getWidth() : 0f);
-    expandedClock.setPivotY(expandedClock.getHeight() / 2f);
-    expandedClock.setScaleX(scale);
-    expandedClock.setScaleY(scale);
-    expandedClock.setTranslationY(top + (direct
-        ? LockscreenQsMotion.offset(lockProgress, dp(LockscreenQsMotion.CLOCK_DP), parentTranslation) : 0f));
+
+    // Both children are centred in the full header. Interpolate their centres
+    // independently so one clock follows the finger through reversals, including RTL.
+    float compact = headerHeight() - top;
+    float rowY = (p - .5f) * extra;
+    float clockY = -.5f * extra + .5f * (extra - compact) * p;
+    if (direct) {
+      rowY += LockscreenQsMotion.offset(lockProgress, dp(LockscreenQsMotion.HEADER_DP), parentTranslation);
+      clockY += LockscreenQsMotion.offset(lockProgress, dp(LockscreenQsMotion.CLOCK_DP), parentTranslation);
+    }
+    boolean rtl = header.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+    int width = header.getWidth() - header.getPaddingLeft() - header.getPaddingRight();
+    float maxScale = clockScale;
+    if (width > 0 && clock.getWidth() > 0)
+      maxScale = Math.max(1f, Math.min(clockScale, (float) width / clock.getWidth()));
+    float scale = 1f + (maxScale - 1f) * p;
+    clock.setPivotX(rtl ? clock.getWidth() : 0f);
+    clock.setPivotY(clock.getHeight() * .5f);
+    clock.setScaleX(scale);
+    clock.setScaleY(scale);
+    clock.setTranslationY(clockY);
+    details.setTranslationY(rowY);
+    // As in AOSP the two date positions fade separately. Move between them
+    // only while the date is invisible, leaving the live icon group in place.
+    date.setAlpha(p < .14f ? 1f - p / .14f : Math.max(0f, (p - .58f) / .42f));
+    date.setTranslationX(p < .58f ? 0f : (rtl ? 1 : -1) * (clock.getWidth() + dp(10)));
   }
 
   void install() {
@@ -415,10 +419,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     int status = context.getResources().getIdentifier("status_bar_height", "dimen", "android");
     top = status == 0 ? 0 : context.getResources().getDimensionPixelSize(status);
     header.setPadding(dp(16), top, dp(16), 0);
-    header.setLayoutParams(new FrameLayout.LayoutParams(-1, headerHeight(), Gravity.TOP));
-    FrameLayout.LayoutParams big = new FrameLayout.LayoutParams(-2, expandedHeight() - headerHeight(), Gravity.TOP | Gravity.START);
-    big.setMarginStart(dp(16));
-    expandedClock.setLayoutParams(big);
+    header.setLayoutParams(new FrameLayout.LayoutParams(-1, expandedHeight(), Gravity.TOP));
     frame.addOnAttachStateChangeListener(this);
     if (frame.isAttachedToWindow()) onViewAttachedToWindow(frame);
   }
@@ -433,10 +434,8 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     // recreated. The icon group belongs to this fragment and moves as one row.
     if (headerHost != null) {
       headerHost.removeView(header);
-      headerHost.removeView(expandedClock);
     }
     if (!sharedHeader.placed()) next.addView(header);
-    next.addView(expandedClock);
     next.setTranslationY(open && !splitLayout() ? headerTranslation : 0f);
     headerHost = next;
     return next;
@@ -444,12 +443,18 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
 
   private int styledNightMode = -1;
 
+  void refreshClockFormat() {
+    Locale current = context.getResources().getConfiguration().getLocales().get(0);
+    boolean seconds = runtime != null && runtime.enabled(Protocol.QS_CLOCK_SECONDS);
+    // TextClock owns the visibility-aware ticker and the user's 12/24-hour selection.
+    clock.setFontFeatureSettings(seconds ? "tnum" : null);
+    clock.setFormat12Hour(DateFormat.getBestDateTimePattern(current, seconds ? "hms" : "hm"));
+    clock.setFormat24Hour(DateFormat.getBestDateTimePattern(current, seconds ? "Hms" : "Hm"));
+  }
+
   private void style() {
     locale = context.getResources().getConfiguration().getLocales().get(0);
-    clock.setFormat12Hour(DateFormat.getBestDateTimePattern(locale, "hm"));
-    clock.setFormat24Hour(DateFormat.getBestDateTimePattern(locale, "Hm"));
-    expandedClock.setFormat12Hour(clock.getFormat12Hour());
-    expandedClock.setFormat24Hour(clock.getFormat24Hour());
+    refreshClockFormat();
     String day = DateFormat.getBestDateTimePattern(locale, "MMMEd");
     date.setFormat12Hour(day);
     date.setFormat24Hour(day);
@@ -458,7 +463,6 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     foreground = context.getColor(dark ? android.R.color.system_neutral1_100 : android.R.color.system_neutral1_900);
     fallbackColors = systemButtonColors(dark);
     for (TextView text : new TextView[]{clock, date, battery}) text.setTextColor(foreground);
-    expandedClock.setTextColor(foreground);
     buttons.keySet().forEach(this::paintButton);
     if (statusIcons != null) statusIcons.tint(foreground);
   }
@@ -497,7 +501,6 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
       } catch (Throwable failure) { layout.warn(failure); }
     }
     clock.setOnClickListener(action);
-    expandedClock.setOnClickListener(action);
   }
 
   private static void clockTarget(TextClock view, boolean active) {
@@ -507,9 +510,8 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
   }
 
   boolean hitClock(float x, float y) {
-    TextClock target = expandedClock.isClickable() ? expandedClock : clock;
-    if (!open || !target.isClickable() || !target.isShown() || !target.getGlobalVisibleRect(clockBounds)) return false;
-    target.getRootView().getLocationInWindow(location);
+    if (!open || !clock.isClickable() || !clock.isShown() || !clock.getGlobalVisibleRect(clockBounds)) return false;
+    clock.getRootView().getLocationInWindow(location);
     return clockBounds.contains((int)Math.floor(x - location[0]), (int)Math.floor(y - location[1]));
   }
 
@@ -570,7 +572,6 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
       dragging = false;
       preview.reset();
       header.setVisibility(View.INVISIBLE);
-      expandedClock.setVisibility(View.INVISIBLE);
     }
   }
 
@@ -606,7 +607,6 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     frame.removeOnAttachStateChangeListener(this);
     if (headerHost != null) {
       headerHost.removeView(header);
-      headerHost.removeView(expandedClock);
       if (headerHost.getParent() == frame) frame.removeView(headerHost);
       headerHost = null;
     }
@@ -775,7 +775,6 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
       if (editing) {
         resetContentMotion();
         header.setVisibility(View.INVISIBLE);
-        expandedClock.setVisibility(View.INVISIBLE);
         return true;
       }
     } catch (Exception e) { layout.warn(e); }
@@ -796,12 +795,8 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
         sideRight = r;
         header.setPadding(l + dp(16), t, r + dp(16), 0);
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) header.getLayoutParams();
-        params.height = headerHeight();
+        params.height = expandedHeight();
         header.setLayoutParams(params);
-        FrameLayout.LayoutParams big = (FrameLayout.LayoutParams) expandedClock.getLayoutParams();
-        big.setMarginStart(dp(16) + (frame.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? r : l));
-        big.height = expandedHeight() - headerHeight();
-        expandedClock.setLayoutParams(big);
         updateHostHeight();
         layout.measuredHeader(headerHeight(), expandedHeight());
       }

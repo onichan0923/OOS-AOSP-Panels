@@ -101,6 +101,38 @@ public class ScreenTest {
     }
   }
 
+  @Test public void secondsRowRequiresQuickSettingsAndPersistsAfterAcknowledgement() throws Exception {
+    try (TestSystemUiReceiver host = new TestSystemUiReceiver()) {
+      host.enableCardHook();
+      try (ActivityController<MainActivity> controller =
+          Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+        ShadowLooper.idleMainLooper();
+        View decor = controller.get().getWindow().getDecorView();
+        MaterialSwitch seconds = decor.findViewWithTag(Protocol.QS_CLOCK_SECONDS);
+        assertFalse(seconds.isChecked());
+        assertFalse(seconds.isEnabled());
+        decor.findViewWithTag("combined_qs").performClick();
+        ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
+        assertTrue(seconds.isEnabled());
+        seconds.performClick();
+        assertFalse(seconds.isChecked());
+        assertFalse(seconds.isEnabled());
+        ShadowLooper.idleMainLooper();
+        assertTrue(seconds.isChecked());
+        assertTrue(host.preferences.getBoolean(Protocol.QS_CLOCK_SECONDS, false));
+        controller.recreate();
+        ShadowLooper.idleMainLooper();
+        decor = controller.get().getWindow().getDecorView();
+        seconds = decor.findViewWithTag(Protocol.QS_CLOCK_SECONDS);
+        assertTrue(seconds.isChecked());
+        assertTrue(seconds.isEnabled());
+        decor.findViewWithTag("combined_qs").performClick();
+        assertFalse(seconds.isEnabled());
+        assertTrue(seconds.isChecked());
+      }
+    }
+  }
+
   @Test public void inactiveCardHookKeepsAnOffSwitchDisabled() throws Exception {
     try (TestSystemUiReceiver host = new TestSystemUiReceiver();
         ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup()) {
