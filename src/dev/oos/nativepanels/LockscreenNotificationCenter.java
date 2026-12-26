@@ -37,6 +37,13 @@ final class LockscreenNotificationCenter {
     return Math.max(spring, distance / (144f * list.getResources().getDisplayMetrics().density));
   }
 
+  // In SHADE_LOCKED the drag distance is retained until onAnimationEnd.
+  // Only rawFraction follows the return spring, including its final zero.
+  float returnProgress(ViewGroup list) throws IllegalAccessException {
+    Object target = controller(list);
+    return target == null ? Float.NaN : Math.max(0f, fraction.getFloat(target));
+  }
+
   void open(ViewGroup list) throws ReflectiveOperationException {
     Object target = controller(list);
     if (target != null && progress(list) <= 0) expand.invoke(target, true, "LockscreenOverflow", 0f);

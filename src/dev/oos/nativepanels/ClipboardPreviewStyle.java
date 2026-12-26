@@ -9,6 +9,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -50,6 +51,31 @@ final class ClipboardPreviewStyle {
           return result;
         });
     ready = true;
+    try {
+      Class<?> controller = runtime.type("com.android.systemui.clipboardoverlay.ClipboardOverlayController");
+      ClipboardMinimized compact = new ClipboardMinimized(overlay, controller, constraints);
+      runtime.module.hook(overlay.getDeclaredMethod("setMinimized", boolean.class))
+          .setId("native-panels:clipboard-compact").setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+          .intercept(chain -> {
+            Object result = chain.proceed();
+            View preview = styledPreview.get();
+            if (preview != null && preview.getParent() == chain.getThisObject()) {
+              ViewGroup root = (ViewGroup) chain.getThisObject();
+              compact.update(root, Parts.named(root, "actions_container"), (boolean) chain.getArg(0));
+            }
+            return result;
+          });
+      runtime.module.hook(controller.getDeclaredMethod("onInsetsChanged", WindowInsets.class, int.class))
+          .setId("native-panels:clipboard-ime").setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+          .intercept(chain -> {
+            Object result = chain.proceed();
+            View preview = styledPreview.get();
+            if (preview != null && preview.getParent() instanceof ViewGroup root
+                && chain.getArg(0) instanceof WindowInsets insets && insets.getInsets(WindowInsets.Type.ime()).bottom == 0)
+              compact.keyboardClosed(chain.getThisObject(), root);
+            return result;
+          });
+    } catch (ReflectiveOperationException ignored) { /* No matching OOS minimized view contract. */ }
     // OOS resets both chips on every copy. It still binds the SystemUI share
     // callback but only restores the remote chip when expanding the shelf.
     try {
@@ -129,6 +155,17 @@ final class ClipboardPreviewStyle {
       bottom = type.getField("bottomToBottom");
       constrained = type.getField("constrainedWidth");
       widthMode = type.getField("matchConstraintDefaultWidth");
+    }
+
+    ViewGroup.MarginLayoutParams compact(ShelfPalette p) throws ReflectiveOperationException {
+      // The full border follows two barriers referencing the now-hidden preview.
+      var lp = (ViewGroup.MarginLayoutParams) type.getConstructor(int.class, int.class)
+          .newInstance(p.dp(72), p.dp(48));
+      start.setInt(lp, 0);
+      bottom.setInt(lp, 0);
+      lp.setMarginStart(p.dp(12));
+      lp.bottomMargin = p.dp(8);
+      return lp;
     }
 
     boolean anchor(ViewGroup.MarginLayoutParams p, int borderId) throws IllegalAccessException {

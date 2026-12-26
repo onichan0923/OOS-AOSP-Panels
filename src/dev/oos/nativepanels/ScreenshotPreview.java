@@ -2,7 +2,9 @@ package dev.oos.nativepanels;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -30,6 +32,10 @@ final class ScreenshotPreview {
     Method preview = type.getDeclaredMethod("getPreview");
     Method actions = type.getDeclaredMethod("getActionContainer");
     Method share = type.getDeclaredMethod("getShareIconContainer");
+    Method scroll = type.getDeclaredMethod("getLongIconContainer");
+    Method collect = type.getDeclaredMethod("getCollectionContainer");
+    Method log = type.getDeclaredMethod("getLogtrialContainer");
+    Method wallet = type.getDeclaredMethod("getWalletIconContainer");
     Method border = preview.getReturnType().getDeclaredMethod("setBorderColor", int.class);
     Method width = preview.getReturnType().getDeclaredMethod("setBorderWidthDst", float.class);
     WeakHashMap<ViewGroup, Boolean> layers = new WeakHashMap<>();
@@ -46,7 +52,9 @@ final class ScreenshotPreview {
                   && preview.invoke(panel) instanceof FrameLayout image
                   && actions.invoke(panel) instanceof LinearLayout rail
                   && share.invoke(panel) instanceof TextView button) {
-                Shelf shelf = apply(panel, image, rail, button, View.MeasureSpec.getSize((int)chain.getArg(0)));
+                Buttons buttons = new Buttons(button, (View) scroll.invoke(panel), (View) collect.invoke(panel),
+                    (View) log.invoke(panel), (View) wallet.invoke(panel));
+                Shelf shelf = apply(panel, image, rail, buttons, View.MeasureSpec.getSize((int)chain.getArg(0)));
                 if (shelf != null) {
                   border.invoke(image, shelf.colors.surface);
                   width.invoke(image, (float)shelf.colors.dp(4));
@@ -68,9 +76,21 @@ final class ScreenshotPreview {
     } catch (RuntimeException unavailable) { return false; }
   }
 
-  static Shelf apply(LinearLayout panel, FrameLayout image, LinearLayout rail, TextView share, int available) {
+  // Resolve actions by host identity, independently of language, visibility and order.
+  record Buttons(View share, View scroll, View collect, View log, View wallet) {
+    ShelfIcon.Action icon(View button) {
+      if (button == share) return ShelfIcon.Action.SHARE;
+      if (button == scroll) return ShelfIcon.Action.SCROLL;
+      if (button == collect) return ShelfIcon.Action.SAVE;
+      if (button == log) return ShelfIcon.Action.LOG;
+      if (button == wallet) return ShelfIcon.Action.WALLET;
+      return null;
+    }
+  }
+
+  static Shelf apply(LinearLayout panel, FrameLayout image, LinearLayout rail, Buttons buttons, int available) {
     if (panel.getChildCount() != 2 || panel.getChildAt(0) != image || panel.getChildAt(1) != rail
-        || share.getParent() != rail || !(panel.getLayoutParams() instanceof ViewGroup.MarginLayoutParams window)
+        || buttons.share.getParent() != rail || !(panel.getLayoutParams() instanceof ViewGroup.MarginLayoutParams window)
         || !(image.getLayoutParams() instanceof LinearLayout.LayoutParams photo)
         || !(rail.getLayoutParams() instanceof LinearLayout.LayoutParams row)
         || photo.width <= 0 || photo.height <= 0 || rail.getVisibility() != View.VISIBLE) return null;
@@ -79,7 +99,8 @@ final class ScreenshotPreview {
       View action = rail.getChildAt(i);
       if (action.getVisibility() == View.GONE) continue;
       // SwitchPreviewView is a separate multi-window picker, not a shelf action.
-      if (!(action instanceof TextView) || !(action.getLayoutParams() instanceof LinearLayout.LayoutParams)) return null;
+      if (!(action instanceof TextView) || buttons.icon(action) == null
+          || !(action.getLayoutParams() instanceof LinearLayout.LayoutParams)) return null;
       count++;
     }
     if (count == 0) return null;
@@ -108,21 +129,17 @@ final class ScreenshotPreview {
     }
     // Split capture and later action updates can reset these OOS dimensions.
     if (rail.getMinimumHeight() != 0) rail.setMinimumHeight(0);
-    boolean withShare = share.getVisibility() != View.GONE;
-    int labels = count - (withShare ? 1 : 0);
-    int maxLabel = Math.max(size, (space - (withShare ? size : 0)) / Math.max(1, labels));
     int index = 0;
     for (int i = 0; i < rail.getChildCount(); i++) {
       if (!(rail.getChildAt(i) instanceof TextView action) || action.getVisibility() == View.GONE) continue;
       LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) action.getLayoutParams();
-      lp.width = action == share ? size : ViewGroup.LayoutParams.WRAP_CONTENT;
-      lp.height = size;
+      lp.width = lp.height = size;
       lp.gravity = Gravity.CENTER_VERTICAL;
       lp.setMargins(0, 0, 0, 0);
       lp.setMarginStart(index++ == 0 ? 0 : pad);
       lp.setMarginEnd(0);
       lp.resolveLayoutDirection(rail.getLayoutDirection());
-      shelf.style(action, action == share, maxLabel);
+      shelf.style(action, buttons.icon(action));
     }
     return shelf;
   }
@@ -138,47 +155,51 @@ final class ScreenshotPreview {
       setLayerGravity(0, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
     }
 
-    void style(TextView action, boolean share, int maxLabel) {
-      ShelfPalette p = colors;
-      int size = p.dp(48);
-      if (!(action.getBackground() instanceof Chip)) {
-        action.setBackgroundTintList(null);
-        action.setBackground(new Chip(p));
-        action.setGravity(Gravity.CENTER);
-        action.setElevation(0);
-        action.setMinimumWidth(0);
-        action.setMinimumHeight(0);
-        int side = share ? 0 : p.dp(12);
-        action.setPadding(side, 0, side, 0);
-        if (share) {
-          if (TextUtils.isEmpty(action.getContentDescription())) action.setContentDescription(action.getText());
-          action.setTransformationMethod(new SingleLineTransformationMethod() {
-            @Override public CharSequence getTransformation(CharSequence source, View view) { return ""; }
-          });
-          LayerDrawable icon = new LayerDrawable(new Drawable[]{new ShelfIcon(ShelfIcon.Action.SHARE, p.foreground)});
-          icon.setLayerSize(0, p.dp(24), p.dp(24));
-          icon.setLayerGravity(0, Gravity.CENTER);
-          action.setForeground(icon);
-        } else {
-          action.setMaxLines(1);
-          action.setEllipsize(TextUtils.TruncateAt.END);
-          action.setCompoundDrawableTintList(ColorStateList.valueOf(p.foreground));
-        }
-      }
-      if (action.getMinWidth() != size) action.setMinWidth(size);
-      int maximum = share ? size : maxLabel;
-      if (action.getMaxWidth() != maximum) action.setMaxWidth(maximum);
-      // OOS communicates unavailable long capture and forbidden sharing via text alpha.
-      int alpha = Color.alpha(action.getCurrentTextColor());
-      int color = (p.foreground & 0xffffff) | (alpha << 24);
-      if (action.getCurrentTextColor() != color) action.setTextColor(color);
-      if (share && action.getForeground() != null) action.getForeground().setAlpha(alpha);
+    void style(TextView action, ShelfIcon.Action icon) {
+      if (action.getBackground() instanceof Chip) return;
+      if (TextUtils.isEmpty(action.getContentDescription())) action.setContentDescription(action.getText());
+      // Preserve the localized label and host click/drag listeners. A later OOS
+      // setText or setTextColor must not paint lettering over the icon.
+      action.setTransformationMethod(new SingleLineTransformationMethod() {
+        @Override public CharSequence getTransformation(CharSequence source, View view) { return ""; }
+      });
+      action.setCompoundDrawablesRelative(null, null, null, null);
+      action.setBackgroundTintList(null);
+      action.setForeground(null);
+      action.setBackground(new Chip(colors, action, icon));
+      action.setForceDarkAllowed(false);
+      action.setGravity(Gravity.CENTER);
+      action.setElevation(0);
+      action.setMinimumWidth(0);
+      action.setMinimumHeight(0);
+      action.setMinWidth(colors.dp(48));
+      action.setMaxWidth(colors.dp(48));
+      action.setPadding(0, 0, 0, 0);
     }
   }
 
   private static final class Chip extends RippleDrawable {
-    Chip(ShelfPalette p) {
+    private final TextView button;
+    private final ShelfIcon icon;
+    private final int size;
+
+    Chip(ShelfPalette p, TextView button, ShelfIcon.Action action) {
       super(ColorStateList.valueOf((p.foreground & 0xffffff) | 0x33000000), p.round(p.accent, 32), null);
+      this.button = button;
+      icon = new ShelfIcon(action, p.foreground);
+      size = p.dp(24);
+    }
+
+    @Override public void draw(Canvas canvas) {
+      super.draw(canvas);
+      // Paint in the same bounds as the ripple, independent of the OEM
+      // foreground. OOS 17.11.10 signals unavailable actions using 30% white.
+      int alpha = Color.alpha(button.getCurrentTextColor());
+      icon.setAlpha(!button.isEnabled() || alpha == 0x4d ? 0x61 : 255);
+      Rect bounds = getBounds();
+      int x = bounds.centerX() - size / 2, y = bounds.centerY() - size / 2;
+      icon.setBounds(x, y, x + size, y + size);
+      icon.draw(canvas);
     }
   }
 }

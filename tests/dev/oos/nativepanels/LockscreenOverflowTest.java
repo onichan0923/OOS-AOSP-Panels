@@ -30,6 +30,7 @@ public class LockscreenOverflowTest {
     final Env mAmbientState = new Env();
     final Extension mExt = new Extension();
     boolean keyguard = true;
+    int mStatusBarState = 1;
     ListView(Context c) { super(c); }
     public boolean onKeyguard() { return keyguard; }
   }
@@ -195,6 +196,73 @@ public class LockscreenOverflowTest {
       overflow.end();
     }
     list.mAmbientState.mFractionToShade = 1;
+    assertNull(overflow.begin(list));
+    assertFalse(overflow.replaces(list, row));
+  }
+
+  @Test public void lockedCenterClosesContinuouslyEvenWhenDragAndShadeStayHighUntilTheEnd() throws Exception {
+    overflow.bindCenter(ListView.class, Extension.class, Center.class);
+    Row first = add(0, 300), row = add(.5f, 320);
+    var closed = overflow.begin(list);
+    assertNotNull(closed);
+    overflow.end();
+    Center center = list.mExt.shadeTransitionControllerEx;
+    list.keyguard = false;
+    list.mStatusBarState = 2;
+    row.folded = 0;
+    row.mOnKeyguard = false;
+    list.mAmbientState.mFractionToShade = 1;
+    center.notificationDragAmount = 200;
+    center.rawFraction = 1;
+    assertNull(overflow.begin(list));
+    overflow.end();
+    Bitmap bitmap = Bitmap.createBitmap(411, 891, Bitmap.Config.ARGB_8888);
+    int previous = -1;
+    for (float fraction : new float[]{.63f, .54f, .35f, .16f, .07f, 0f}) {
+      center.rawFraction = fraction;
+      first.setTranslationY(300 - fraction * 100);
+      var current = overflow.begin(list);
+      assertNotNull(current);
+      assertTrue(overflow.replaces(list, row));
+      assertTrue(current.y() >= first.getY() + 100 && current.y() <= first.getY() + 106);
+      bitmap.eraseColor(0);
+      overflow.draw(new Canvas(bitmap), current);
+      int alpha = Color.alpha(bitmap.getPixel(30, (int) current.y() + 24));
+      assertTrue(alpha > previous);
+      previous = alpha;
+      overflow.end();
+    }
+    bitmap.recycle();
+    assertEquals(255, previous);
+    list.keyguard = true;
+    list.mStatusBarState = 1;
+    center.notificationDragAmount = 0;
+    // OOS switches the bar state before updating the ambient state and rows.
+    assertEquals(closed, overflow.begin(list));
+    overflow.end();
+    list.mAmbientState.mFractionToShade = 0;
+    assertEquals(closed, overflow.begin(list));
+    overflow.end();
+    row.mOnKeyguard = true;
+    row.folded = .5f;
+    assertEquals(closed, overflow.begin(list));
+    overflow.end();
+    row.folded = 0;
+    assertNull(overflow.begin(list));
+  }
+
+  @Test public void unlockDuringTheReturnSpringStopsClippingImmediately() throws Exception {
+    overflow.bindCenter(ListView.class, Extension.class, Center.class);
+    add(0, 300);
+    Row row = add(.5f, 320);
+    assertNotNull(overflow.begin(list));
+    overflow.end();
+    list.keyguard = false;
+    list.mStatusBarState = 2;
+    list.mExt.shadeTransitionControllerEx.rawFraction = .1f;
+    assertNotNull(overflow.begin(list));
+    overflow.end();
+    list.mStatusBarState = 0;
     assertNull(overflow.begin(list));
     assertFalse(overflow.replaces(list, row));
   }

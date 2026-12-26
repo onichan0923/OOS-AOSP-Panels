@@ -26,7 +26,7 @@ import org.robolectric.annotation.Config;
 @Config(sdk = 35, qualifiers = "w411dp-h891dp-mdpi")
 public class ClipboardPreviewStyleTest {
   private final Context c = RuntimeEnvironment.getApplication();
-  private final ConstraintLayout root = new ConstraintLayout(c);
+  private final Overlay root = new Overlay(c);
   private final FrameLayout preview = new FrameLayout(c);
   private final View border = new View(c);
   private final ScrollView scroll = new ScrollView(c);
@@ -34,6 +34,39 @@ public class ClipboardPreviewStyleTest {
   private final TextView text = new TextView(c), hidden = new TextView(c);
   private final ImageView image = new ImageView(c);
   private final FrameLayout share = chip("Share"), remote = chip("Send to device");
+
+  private static final class Overlay extends ConstraintLayout {
+    Object mCallbacks;
+    View mPreviewBorder;
+    boolean attached = true;
+    Overlay(Context context) { super(context); }
+    @Override public boolean isAttachedToWindow() { return attached; }
+  }
+
+  private final class Controller {
+    final Overlay mView = root;
+    final ClipboardMinimized compact;
+    Object mClipboardModel = new Object();
+    android.animation.Animator mEnterAnimator, mExitAnimator;
+    boolean mIsMinimized;
+    int interactions, animations;
+    Runnable whenBound;
+
+    Controller() throws Exception {
+      root.mCallbacks = this;
+      root.mPreviewBorder = border;
+      compact = new ClipboardMinimized(Overlay.class, Controller.class,
+          new ClipboardPreviewStyle.Constraints(LayoutParams.class));
+    }
+    void minimize(boolean minimized) throws Exception {
+      if (minimized) mIsMinimized = true;
+      for (View child : new View[]{preview, border, actions}) child.setVisibility(minimized ? View.GONE : View.VISIBLE);
+      compact.update(root, scroll, minimized);
+    }
+    void onInteraction() { interactions++; }
+    void setExpandedView(Runnable bound) throws Exception { minimize(false); whenBound = bound; }
+    void animateIn() { animations++; }
+  }
 
   private FrameLayout chip(String name) {
     FrameLayout chip = new FrameLayout(c);
@@ -196,6 +229,64 @@ public class ClipboardPreviewStyleTest {
       assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out));
     }
     bitmap.recycle();
+  }
+
+  @Test public void imeShowsOnlyTheCompactButtonAndTapRestoresTheOriginalConstraints() throws Exception {
+    assertTrue(apply());
+    Controller host = new Controller();
+    var original = border.getLayoutParams();
+    var background = border.getBackground();
+    host.minimize(true);
+    host.minimize(true);
+    layout(411);
+    assertEquals(View.GONE, scroll.getVisibility());
+    assertEquals(View.GONE, preview.getVisibility());
+    assertEquals(View.VISIBLE, border.getVisibility());
+    assertEquals(12, border.getLeft());
+    assertEquals(8, 160 - border.getBottom());
+    assertEquals(72, border.getWidth());
+    assertEquals(48, border.getHeight());
+    assertNotNull(border.getContentDescription());
+    Bitmap bitmap = Bitmap.createBitmap(411, 160, Bitmap.Config.ARGB_8888);
+    root.draw(new Canvas(bitmap));
+    ShelfPalette p = new ShelfPalette(c);
+    for (int start : new int[]{24, 48}) {
+      int pixels = 0;
+      for (int y = 116; y < 140; y++) for (int x = start; x < start + 24; x++)
+        if (bitmap.getPixel(x, y) == p.foreground) pixels++;
+      assertTrue(pixels > 5);
+    }
+    assertEquals(0, bitmap.getPixel(120, 146));
+    bitmap.recycle();
+    assertTrue(border.performClick());
+    assertEquals(1, host.interactions);
+    assertFalse(host.mIsMinimized);
+    host.whenBound.run();
+    assertEquals(1, host.animations);
+    layout(411);
+    assertSame(original, border.getLayoutParams());
+    assertSame(background, border.getBackground());
+    assertFalse(border.isClickable());
+    assertEquals(View.VISIBLE, scroll.getVisibility());
+    assertEquals(88, border.getWidth());
+    assertEquals(80, preview.getWidth());
+  }
+
+  @Test public void laterImeCloseExpandsOnceAndStaleImageOrDetachedWindowCannotAnimate() throws Exception {
+    assertTrue(apply());
+    Controller host = new Controller();
+    host.minimize(true);
+    root.attached = false;
+    host.compact.keyboardClosed(host, root);
+    assertTrue(host.mIsMinimized);
+    root.attached = true;
+    host.compact.keyboardClosed(host, root);
+    host.compact.keyboardClosed(host, root);
+    assertFalse(host.mIsMinimized);
+    assertEquals(1, host.interactions);
+    host.mClipboardModel = new Object();
+    host.whenBound.run();
+    assertEquals(0, host.animations);
   }
 
   @Test public void unfamiliarConstraintsLeaveTheOemLayoutAlone() throws Exception {

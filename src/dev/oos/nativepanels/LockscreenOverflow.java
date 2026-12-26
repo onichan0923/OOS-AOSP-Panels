@@ -32,6 +32,7 @@ final class LockscreenOverflow {
   private Pill rest, touchTarget;
   private LockscreenNotificationCenter center;
   private float reveal;
+  private int settlingFrames;
   private int surface, foreground;
   private ViewGroup drawing;
   private Class<?> rowType;
@@ -88,7 +89,7 @@ final class LockscreenOverflow {
         });
     ready = true;
     try {
-      center = new LockscreenNotificationCenter(stack,
+      bindCenter(stack,
           runtime.type("com.oplus.systemui.statusbar.notification.stack.NotificationStackScrollLayoutExtImpl"),
           runtime.type("com.oplus.systemui.notification.lockscreen.stack.OplusLockscreenShadeTransitionControllerExImpl"));
       runtime.module.hook(stack.getDeclaredMethod("dispatchTouchEvent", MotionEvent.class))
@@ -113,6 +114,10 @@ final class LockscreenOverflow {
             return true;
           });
     } catch (ReflectiveOperationException ignored) { /* Older releases can still use the platform gesture. */ }
+  }
+
+  void bindCenter(Class<?> stack, Class<?> ext, Class<?> controller) throws ReflectiveOperationException {
+    center = new LockscreenNotificationCenter(stack, ext, controller);
   }
 
   void resolve(Class<?> stack, Class<?> row) throws ReflectiveOperationException {
@@ -156,6 +161,7 @@ final class LockscreenOverflow {
   }
 
   private void reset() {
+    settlingFrames = 0;
     touchTarget = rest = null;
     lastAnchor.clear();
     java.util.Arrays.fill(sources, null);
@@ -180,15 +186,30 @@ final class LockscreenOverflow {
       reset();
       return null;
     }
-    float amount = Math.max(opening.getFloat(env), center == null ? 0f : center.progress(list));
-    if (!Float.isFinite(amount)) return null;
     if (!locked) {
-      // OOS keeps SHADE_LOCKED until the return spring has reached zero.
-      if (barState != null && barState.getInt(list) == 2 && center != null)
-        return amount > 0f ? transition(list, amount) : null;
+      if (barState != null && barState.getInt(list) == 2 && center != null) {
+        float spring = center.returnProgress(list);
+        if (!Float.isFinite(spring) || (spring == 0f && settlingFrames == 0)) return null;
+        Pill pill = transition(list, spring);
+        // Allow the spring's zero frame plus a layout and draw on KEYGUARD.
+        if (spring > 0f) settlingFrames = pill == null ? 0 : 3;
+        else settlingFrames--;
+        return pill;
+      }
       reset();
       return null;
     }
+    float gesture = center == null ? 0f : center.progress(list);
+    float amount = Math.max(opening.getFloat(env), gesture);
+    if (!Float.isFinite(amount)) return null;
+    // OOS can post the row-state update after switching back to KEYGUARD.
+    // Keep the final clip across that handoff, never across an unlock or a new drag.
+    if (settlingFrames > 0 && gesture == 0f) {
+      settlingFrames--;
+      list.postInvalidateOnAnimation();
+      return transition(list, 0f);
+    }
+    settlingFrames = 0;
     if (amount > 0f) return transition(list, amount);
     rest = null;
     View anchor = null;
@@ -267,9 +288,11 @@ final class LockscreenOverflow {
     float end = top + rest.height + (list.getHeight() - top - rest.height) * reveal;
     float radius = rest.height * .5f * (1f - reveal);
     revealClip.rewind();
-    revealClip.addRoundRect(left, top, right, end, radius, radius, Path.Direction.CW);
+    // At full reveal the clip must meet the entire native canvas. Otherwise
+    // overlapping rows lose their top edge on the first frame of collapse.
+    revealClip.addRoundRect(left, top * (1f - reveal), right, end, radius, radius, Path.Direction.CW);
     drawing = list;
-    last = "opening";
+    last = "transition";
     return new Pill(rest.x, top, rest.width, rest.height, rest.density, rest.count, rest.rtl, rest.dark);
   }
 

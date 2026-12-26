@@ -32,6 +32,7 @@ public class ScreenshotPreviewTest {
   private final LinearLayout panel = new LinearLayout(app), actions = new LinearLayout(app);
   private final FrameLayout image = new FrameLayout(app);
   private final Button share = new Button(app), longer = new Button(app), collect = new Button(app);
+  private final ScreenshotPreview.Buttons buttons = new ScreenshotPreview.Buttons(share, longer, collect, null, null);
   private final LinearLayout picker = new LinearLayout(app);
 
   @org.junit.Before public void inflateScreenshot171110() {
@@ -70,7 +71,7 @@ public class ScreenshotPreviewTest {
     image.setOnClickListener(v -> clicks[0]++);
     share.setOnClickListener(v -> clicks[1]++);
     longer.setOnClickListener(v -> clicks[2]++);
-    var shelf = ScreenshotPreview.apply(panel, image, actions, share, 411);
+    var shelf = ScreenshotPreview.apply(panel, image, actions, buttons, 411);
     assertNotNull(shelf);
     measure(411);
     assertSame(original, image.getBackground());
@@ -102,12 +103,45 @@ public class ScreenshotPreviewTest {
     bitmap.recycle();
   }
 
+  @Test @Config(qualifiers = "w411dp-h891dp-night-mdpi")
+  public void allThreeIconsUseTheNightPaletteEvenAfterOosRecolorsTheText() {
+    collect.setText("Mind Space");
+    longer.setText("スクロール");
+    share.setTextColor(0);
+    var shelf = ScreenshotPreview.apply(panel, image, actions, buttons, 411);
+    measure(411);
+    assertEquals("Mind Space", collect.getContentDescription());
+    assertEquals("スクロール", longer.getContentDescription());
+    collect.setTextColor(0xffffffff);
+    longer.setTextColor(0xffffffff);
+    share.setText("共有");
+    measure(411);
+    Bitmap bitmap = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888);
+    for (Button button : new Button[]{share, longer, collect}) {
+      assertEquals(48, button.getWidth());
+      assertEquals(0, button.getLayout().getText().length());
+      bitmap.eraseColor(0);
+      button.draw(new Canvas(bitmap));
+      assertEquals(shelf.colors.accent, bitmap.getPixel(8, 24));
+      int pixels = 0;
+      for (int y = 12; y < 36; y++) for (int x = 12; x < 36; x++)
+        if (bitmap.getPixel(x, y) == shelf.colors.foreground) pixels++;
+      assertTrue(button.getText().toString(), pixels > 20);
+    }
+    // The host changes availability without measuring again.
+    longer.setTextColor(0x4dffffff);
+    longer.draw(new Canvas(bitmap));
+    assertNotEquals(shelf.colors.accent, bitmap.getPixel(24, 24));
+    assertNotEquals(shelf.colors.foreground, bitmap.getPixel(24, 24));
+    bitmap.recycle();
+  }
+
   @Test public void rebindingRespectsOosAvailabilityAndFitsLargeLabels() {
     collect.setText("Save to collection");
     longer.setText("Capture more content");
     longer.setTextColor(0x4dffffff);
     longer.setEnabled(false);
-    var shelf = ScreenshotPreview.apply(panel, image, actions, share, 320);
+    var shelf = ScreenshotPreview.apply(panel, image, actions, buttons, 320);
     assertNotNull(shelf);
     measure(320);
     assertTrue(panel.getRight() <= 304);
@@ -116,7 +150,7 @@ public class ScreenshotPreviewTest {
     assertFalse(longer.isEnabled());
     collect.setVisibility(View.GONE);
     actions.setMinimumHeight(200);
-    assertSame(shelf, ScreenshotPreview.apply(panel, image, actions, share, 320));
+    assertSame(shelf, ScreenshotPreview.apply(panel, image, actions, buttons, 320));
     measure(320);
     assertEquals(0, longer.getLeft());
     assertEquals(64, actions.getHeight());
@@ -128,7 +162,7 @@ public class ScreenshotPreviewTest {
     ((FrameLayout.LayoutParams) panel.getLayoutParams()).gravity = android.view.Gravity.BOTTOM | android.view.Gravity.END;
     image.setLayoutParams(new LinearLayout.LayoutParams(164, 76));
     longer.setVisibility(View.GONE);
-    assertNotNull(ScreenshotPreview.apply(panel, image, actions, share, 891));
+    assertNotNull(ScreenshotPreview.apply(panel, image, actions, buttons, 891));
     measure(891);
     assertEquals(875, panel.getRight());
     assertEquals(164, image.getWidth());
@@ -138,12 +172,12 @@ public class ScreenshotPreviewTest {
   }
 
   @Test public void narrowWindowsPickersAndUnboundPreviewsKeepOosLayout() {
-    assertNull(ScreenshotPreview.apply(panel, image, actions, share, 200));
+    assertNull(ScreenshotPreview.apply(panel, image, actions, buttons, 200));
     picker.setVisibility(View.VISIBLE);
-    assertNull(ScreenshotPreview.apply(panel, image, actions, share, 411));
+    assertNull(ScreenshotPreview.apply(panel, image, actions, buttons, 411));
     picker.setVisibility(View.GONE);
     image.getLayoutParams().height = -2;
-    assertNull(ScreenshotPreview.apply(panel, image, actions, share, 411));
+    assertNull(ScreenshotPreview.apply(panel, image, actions, buttons, 411));
     assertNull(panel.getBackground());
     assertEquals(LinearLayout.VERTICAL, panel.getOrientation());
     assertEquals(LinearLayout.VERTICAL, actions.getOrientation());
