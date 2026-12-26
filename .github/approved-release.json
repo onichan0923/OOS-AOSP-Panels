@@ -1,6 +1,6 @@
 {
-  "version": "0.6.86",
-  "artifact_id": "17742691696",
-  "apk_sha256": "df07cb067166c5e660b137a60df74a631e0fc077eceb53368c7ab2f832a6d115",
-  "note": "適配 17.0.1 系統。可直接覆蓋安裝，原有設定與更新通道維持不變。"
+  "version": "0.6.87",
+  "artifact_id": "17894543582",
+  "apk_sha256": "7ca80ea518d5eb7a6980f560517e8eb6b6d97ec0b4ceed465599c6142eade04c",
+  "note": "可直接覆蓋安裝。已安裝 GitHub Actions 第 65 次構建的使用者無須重裝。"
 }
