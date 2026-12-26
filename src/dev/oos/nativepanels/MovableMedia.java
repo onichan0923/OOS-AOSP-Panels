@@ -1,5 +1,6 @@
 package dev.oos.nativepanels;
 
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.Set;
@@ -18,8 +19,7 @@ final class MovableMedia {
     quick = scenes.getMethod("getQuickQuickSettings").invoke(instance);
     full = scenes.getMethod("getQuickSettings").invoke(instance);
     Class<?> type = runtime.type(SCENE + "MovableElementKey");
-    key = type.getConstructor(String.class, Set.class, Object.class)
-        .newInstance("MediaCarousel", Set.of(quick, full), new Object());
+    key = carouselKey(runtime, type);
     Class<?> scope = runtime.type(SCENE + "ContentScope");
     sceneKey = scope.getMethod("getContentKey");
     inRow = runtime.type("com.android.systemui.qs.composefragment.viewmodel.QSFragmentComposeViewModel")
@@ -33,6 +33,41 @@ final class MovableMedia {
     if (!Float.isFinite(dp) || dp <= 0) throw new IllegalArgumentException("Invalid QS media height");
     expandedHeight = runtime.type("androidx.compose.foundation.layout.SizeKt")
         .getMethod("height-3ABfNKs", modifier, float.class).invoke(null, base, dp);
+  }
+
+  // QuickSettingsContent fades in after the drag starts. Moving to that
+  // parent on the first frame hides the player even though its position
+  // is already interpolated. Stay in the unfaded QQS slot until settled.
+  static Object transitionHost(Object quick, Object full, Object from, Object to, Object stock) {
+    return (quick.equals(from) && full.equals(to)) || (full.equals(from) && quick.equals(to))
+        ? quick : stock;
+  }
+
+  private Object carouselKey(PanelRuntime runtime, Class<?> type) throws ReflectiveOperationException {
+    Set<Object> scenes = Set.of(quick, full);
+    try {
+      Class<?> picker = runtime.type(SCENE + "StaticElementContentPicker");
+      Object stock = runtime.type(SCENE + "MovableElementContentPicker").getConstructor(Set.class)
+          .newInstance(scenes);
+      Class<?> transition = runtime.type(SCENE + "content.state.TransitionState$Transition");
+      Method from = transition.getMethod("getFromContent"), to = transition.getMethod("getToContent");
+      picker.getMethod("contentDuringTransition", runtime.type(SCENE + "ElementKey"), transition,
+          long.class, long.class);
+      Object pinned = Proxy.newProxyInstance(runtime.loader, new Class<?>[]{picker}, (p, method, args) -> {
+        if (method.getName().equals("equals")) return p == args[0];
+        if (method.getName().equals("hashCode")) return System.identityHashCode(p);
+        try {
+          Object choice = method.invoke(stock, args);
+          if (!method.getName().equals("contentDuringTransition")) return choice;
+          return transitionHost(quick, full, from.invoke(args[1]), to.invoke(args[1]), choice);
+        } catch (InvocationTargetException failure) { throw failure.getCause(); }
+      });
+      return type.getConstructor(String.class, picker, Object.class)
+          .newInstance("MediaCarousel", pinned, new Object());
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+      return type.getConstructor(String.class, Set.class, Object.class)
+          .newInstance("MediaCarousel", scenes, new Object());
+    }
   }
 
   static MovableMedia resolve(PanelRuntime runtime, Class<?> modifier, Class<?> three,

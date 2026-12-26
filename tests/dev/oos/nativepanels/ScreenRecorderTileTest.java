@@ -8,11 +8,11 @@ public class ScreenRecorderTileTest {
   private static final String PLATFORM = "com.oplus.systemui.qs.tiles.ScreenRecorderTile";
   private static final String SERVICE = "com.android.systemui.qs.external.CustomTile";
 
-  @Test public void bothRecorderTypesUseTheirOwnSystemUiResources() {
+  @Test public void recorderUsesStaticRoundFallbackAndLeavesOosResourcesAlone() {
     String nativeTile = "custom(dev.oos.nativepanels/.NativeRecordingTile)";
     assertFalse(CombinedTileClicks.recorderSpec(nativeTile));
-    assertEquals("qs_screen_record_icon_off", CombinedTileClicks.gridDrawable(nativeTile, 1));
-    assertEquals("qs_screen_record_icon_on", CombinedTileClicks.gridDrawable(
+    assertEquals("vd_screenrecord", CombinedTileClicks.gridDrawable(nativeTile, 1));
+    assertEquals("vd_screenrecord", CombinedTileClicks.gridDrawable(
         "custom(dev.oos.nativepanels/dev.oos.nativepanels.NativeRecordingTile)", 2));
     assertEquals("status_bar_qs_screenrecord_full_record", CombinedTileClicks.gridDrawable("screenrecord", 2));
     assertEquals("status_bar_qs_screenrecord_disable", CombinedTileClicks.gridDrawable("screenrecord", 0));

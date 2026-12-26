@@ -81,7 +81,10 @@ final class RecordingUi {
     return managing == null || managing.isEmpty() || card.equals(managing) ? card : null;
   }
 
-  void installAlerts() throws ReflectiveOperationException {
+  static final String TIMER_FLOW =
+      "com.android.systemui.statusbar.chips.screenrecord.ui.viewmodel.ScreenRecordChipViewModel$special$$inlined$map$2$2";
+
+  void installTimerCopy() throws ReflectiveOperationException {
     Class<?> model = runtime.type(CHIPS + "model.OngoingActivityChipModel");
     Class<?> running = runtime.type(model.getName() + "$Active");
     Class<?> timer = runtime.type(model.getName() + "$Content$Timer");
@@ -106,10 +109,18 @@ final class RecordingUi {
           }
           return result;
         });
-    runtime.module.deoptimize(runtime.type(CHIPS + "screenrecord.ui.viewmodel."
-        + "ScreenRecordChipViewModel$special$$inlined$map$2$2")
+    runtime.module.deoptimize(runtime.type(TIMER_FLOW)
         .getDeclaredMethod("emit", Object.class, runtime.type("kotlin.coroutines.Continuation")));
+  }
 
+  // Neither the timer flow's generated class nor its optimization is an
+  // installation dependency of the live alert adapter.
+  void installAlerts() throws ReflectiveOperationException {
+    Class<?> model = runtime.type(CHIPS + "model.OngoingActivityChipModel");
+    Class<?> running = runtime.type(model.getName() + "$Active");
+    Class<?> timer = runtime.type(model.getName() + "$Content$Timer");
+    Method key = running.getMethod("getKey"), body = running.getMethod("getContent");
+    Method card = running.getMethod("getChipCardModel");
     var inactive = runtime.type(model.getName() + "$Inactive").getConstructor(int.class);
     Method owner = card.getReturnType().getMethod("getPackageName");
     Method stop = card.getReturnType().getMethod("getStopIntent");
@@ -146,6 +157,14 @@ final class RecordingUi {
           return result;
         });
     alertState = "waiting";
+  }
+
+  void installLiveIcon() throws ReflectiveOperationException {
+    Class<?> model = runtime.type(CHIPS + "model.OngoingActivityChipModel");
+    Class<?> running = runtime.type(model.getName() + "$Active");
+    Class<?> timer = runtime.type(model.getName() + "$Content$Timer");
+    Method body = running.getMethod("getContent"), card = running.getMethod("getChipCardModel");
+    Method owner = card.getReturnType().getMethod("getPackageName");
     Class<?> alert = runtime.type(LIVE + "LiveAlertChipModel");
     Class<?> record = runtime.type(alert.getName() + "$ScreenRecordChipModel");
     Method value = alert.getMethod("getModel");
@@ -160,6 +179,20 @@ final class RecordingUi {
           Object[] args = c.getArgs().toArray();
           args[0] = Icon.createWithResource(Protocol.TARGET, savedIcon);
           return c.proceed(args);
+        });
+  }
+
+  void installRecordingEnd() throws ReflectiveOperationException {
+    Class<?> controller = runtime.type("com.android.systemui.screenrecord.RecordingController");
+    Field recordingState = Reflect.field(controller, "mIsRecording");
+    if (recordingState.getType() != boolean.class) return;
+    runtime.module.hook(controller.getDeclaredMethod("updateState", boolean.class))
+        .setId("native-panels:record-end").setExceptionMode(ExceptionMode.PROTECTIVE).intercept(c -> {
+          boolean stopping = Boolean.FALSE.equals(c.getArg(0)) && recordingState.getBoolean(c.getThisObject());
+          Object result = c.proceed();
+          if (stopping && !recordingState.getBoolean(c.getThisObject()))
+            runtime.main.post(runtime.combinedQs.expansion::recordingEnded);
+          return result;
         });
   }
 

@@ -4,6 +4,11 @@ import static org.junit.Assert.*;
 import org.junit.Test;
 
 public class NativeRecordingTest {
+  @Test public void timerFlowIsNotUnderTheSharedChipUiPackage() {
+    assertEquals("com.android.systemui.statusbar.chips.screenrecord.ui.viewmodel."
+        + "ScreenRecordChipViewModel$special$$inlined$map$2$2", RecordingUi.TIMER_FLOW);
+  }
+
   @Test public void genericProjectionUsesCardOwnerAndConflictingHostsNeverMerge() {
     String app = Protocol.TARGET;
     assertEquals(app, RecordingUi.alertOwner(app, null));

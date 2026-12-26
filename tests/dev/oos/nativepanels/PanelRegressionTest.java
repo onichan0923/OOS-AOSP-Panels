@@ -4,6 +4,9 @@ import static org.junit.Assert.*;
 import android.content.*;
 import android.content.pm.*;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.URLSpan;
@@ -18,6 +21,55 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
 public class PanelRegressionTest {
+  @Test public void capsuleTintKeepsArtworkAndFollowsATranslatedLabel() {
+    Context context = RuntimeEnvironment.getApplication();
+    FrameLayout row = new FrameLayout(context);
+    ImageView image = new ImageView(context);
+    TextView title = new TextView(context);
+    row.addView(image);
+    row.addView(title);
+    row.layout(0, 0, 100, 32);
+    image.layout(0, 0, 32, 32);
+    title.layout(32, 0, 80, 32);
+    title.setTranslationX(10);
+    Bitmap pixels = Bitmap.createBitmap(100, 32, Bitmap.Config.ARGB_8888);
+    Canvas canvas = new Canvas(pixels);
+    int layer = canvas.saveLayer(0, 0, 100, 32, null);
+    android.graphics.Paint paint = new android.graphics.Paint();
+    paint.setColor(Color.RED);
+    canvas.drawRect(0, 0, 16, 32, paint);
+    paint.setColor(Color.BLUE);
+    canvas.drawRect(16, 0, 32, 32, paint);
+    paint.setColor(0x80ffffff);
+    canvas.drawRect(42, 8, 92, 24, paint);
+    LockscreenCapsuleColors.tintLabels(canvas, row, Color.BLACK);
+    canvas.restoreToCount(layer);
+    assertEquals(Color.RED, pixels.getPixel(8, 8));
+    assertEquals(Color.BLUE, pixels.getPixel(24, 8));
+    assertEquals(Color.TRANSPARENT, pixels.getPixel(64, 4));
+    assertEquals(0x80000000, pixels.getPixel(88, 16));
+    assertEquals(1, canvas.getSaveCount());
+  }
+
+  @Test public void recordingTileUsesRoundDotAndFullAospRing() {
+    var icon = CombinedTileClicks.recordingMask(RuntimeEnvironment.getApplication());
+    Bitmap pixels = Bitmap.createBitmap(240, 240, Bitmap.Config.ARGB_8888);
+    icon.setBounds(0, 0, 240, 240);
+    icon.draw(new Canvas(pixels));
+    assertEquals(255, Color.alpha(pixels.getPixel(120, 120)));
+    assertEquals(255, Color.alpha(pixels.getPixel(120, 85)));
+    assertEquals(0, Color.alpha(pixels.getPixel(85, 85))); // Outside a round dot.
+    assertEquals(255, Color.alpha(pixels.getPixel(120, 24))); // At least 19dp across.
+  }
+
+  @Test public void playerRemainsInTheUnfadedParentInBothDragDirections() {
+    assertEquals("quick", MovableMedia.transitionHost("quick", "full", "quick", "full", "full"));
+    assertEquals("quick", MovableMedia.transitionHost("quick", "full", "full", "quick", "quick"));
+    assertEquals("full", MovableMedia.transitionHost("quick", "full", "full", "edit", "full"));
+    assertEquals("full", MovableMedia.transitionHost("quick", "full", "edit", "full", "full"));
+    assertNull(MovableMedia.transitionHost("quick", "full", "other", "edit", null));
+  }
+
   private final Context ctx = RuntimeEnvironment.getApplication();
 
   @Test public void recordingTileKeepsItsManifestLabelWhenSystemUiHasNoMatchingResource() {

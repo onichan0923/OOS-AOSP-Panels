@@ -19,7 +19,12 @@ final class CombinedQsExpansion {
   private boolean afterRecording;
   private volatile String lastRecovery = "none";
 
-  void recordingEnded() { afterRecording = true; }
+  void recordingEnded() {
+    if (!afterRecording) {
+      afterRecording = true;
+      lastRecovery = "post-record pending";
+    }
+  }
   static final int SHADE = 0, KEYGUARD = 1, SHADE_LOCKED = 2;
   // updateExpansion and the fragment setter run synchronously on the UI thread.
   private boolean closingUpdate;
@@ -157,8 +162,7 @@ final class CombinedQsExpansion {
                       // Wait for the first idle, unlocked pull before remeasuring.
                       if (bar.getInt(host) != SHADE || dozing.getBoolean(host) || runtime.locked()
                           || !(Boolean)expansionEnabled.invoke(host) || qs.get(host) != fragment
-                          || !runtime.combinedQs.layout.acceptsPullMotion(fragment)
-                          || pane() == ShadePullMotion.Pane.STOCK) return;
+                          || !runtime.combinedQs.layout.acceptsPullMotion(fragment)) return;
                       Object vm = Reflect.get(fragment, "viewModel");
                       float shade = shadeFraction.getFloat(host);
                       boolean allowed = (Boolean)Reflect.call(vm, "isQsEnabled");
@@ -166,17 +170,22 @@ final class CombinedQsExpansion {
                       boolean missing = needsPlacement(shade, allowed, (Boolean)Reflect.call(root, "getQsVisible"),
                           (Boolean)Reflect.call(vm, "isQsVisibleAndAnyShadeExpanded"));
                       if (!refreshBounds(shade, allowed, afterRecording, visibleNow, missing)) return;
-                      lastRecovery = (afterRecording ? "post-record" : "visibility")
-                          + " host=" + visibleNow + " " + lastOpen;
-                      afterRecording = false;
-                      // setClippingBounds owns both mVisible and the exclusion path.
-                      // Replaying just the fragment setters leaves those stale.
-                      if (computeBounds != null) computeBounds.invoke(host);
-                      if ((Boolean)nativeVisible.invoke(host)) {
+                      boolean stock = pane() == ShadePullMotion.Pane.STOCK;
+                      // A heads-up can temporarily own the shade after saving.
+                      // Never change placement in that case. A visible QS can
+                      // still redraw its own layers without changing policy.
+                      if (stock && (!afterRecording || missing || !visibleNow)) return;
+                      if (!stock && (missing || !visibleNow)) {
+                        if (computeBounds != null) computeBounds.invoke(host);
+                        if (!(Boolean)nativeVisible.invoke(host)) return;
                         setVisible.invoke(fragment, true);
                         setPanelExpanded.invoke(fragment, true);
                       }
+                      boolean layers = afterRecording && invalidateLayers(root);
                       invalidatePlacement(root);
+                      lastRecovery = (afterRecording ? "post-record" : "visibility")
+                          + " layers=" + layers + " stock=" + stock + " host=" + visibleNow + " " + lastOpen;
+                      afterRecording = false;
                       resynced++;
                     } catch (Throwable unsupported) { runtime.combinedQs.layout.warn(unsupported); }
                   }, 180);
@@ -352,6 +361,24 @@ final class CombinedQsExpansion {
         .getDeclaredMethod("invoke"));
   }
 
+  // A ComposeView can have valid layout and visibility while nested
+  // RenderNodes retain empty display lists. Refresh those once, without
+  // disposing the composition, resetting the scene or toggling visibility.
+  static boolean invalidateLayers(View root) {
+    if (!(root instanceof ViewGroup frame) || frame.getChildCount() == 0
+        || !(frame.getChildAt(0) instanceof ViewGroup content)) return false;
+    for (int i = 0; i < content.getChildCount(); i++) {
+      View owner = content.getChildAt(i);
+      if (!owner.getClass().getName().equals("androidx.compose.ui.platform.AndroidComposeView")) continue;
+      try {
+        owner.getClass().getMethod("invalidateDescendants").invoke(owner);
+        owner.invalidate();
+        return true;
+      } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) { return false; }
+    }
+    return false;
+  }
+
   private static void invalidatePlacement(View root) {
     // FrameLayoutTouchPassthrough.setClipData skips equal values. Rebuild the
     // cached Path for this frame's size, retaining SystemUI's actual clip data.
@@ -413,7 +440,9 @@ final class CombinedQsExpansion {
           + " qqsHeight=" + Reflect.call(vm, "getQqsHeight")
           + " frameAlpha=" + frame.getAlpha() + "/" + frame.getTransitionAlpha()
           + " child=" + (child == null ? "none" : child.getHeight() + "/" + child.getAlpha() + "/" + child.getTranslationY())
-          + " clip=" + clipData(frame);
+          + " clip=" + clipData(frame)
+          + " y=" + frame.getTranslationY() + "/" + Reflect.call(vm, "getViewTranslationY")
+          + " mirror=" + Reflect.call(vm, "getShowingMirror");
     } catch (Throwable e) {
       return geometry + " (" + e + ")";
     }

@@ -50,12 +50,16 @@ public final class ModuleEntry extends XposedModule {
     installPart("bluetooth-dialog-icons", () -> BluetoothDialogIcons.install(runtime));
     installPart("home-battery", runtime.homeBattery::install);
     installPart("record-countdown", runtime.recordingUi::installCountdown);
+    installPart("record-timer-copy", runtime.recordingUi::installTimerCopy);
     installPart("record-alerts", runtime.recordingUi::installAlerts);
+    installPart("record-live-icon", runtime.recordingUi::installLiveIcon);
+    installPart("record-end", runtime.recordingUi::installRecordingEnd);
     installPart("record-saved-icon", runtime.recordingUi::installSavedIcon);
     installPart("clipboard-overlay", () -> runtime.clipboard.install(runtime));
     installPart("clipboard-sync-toast", () -> runtime.clipboardToasts.install(runtime));
     installPart("lockscreen-overflow", () -> runtime.overflow.install(runtime));
     installPart("lockscreen-capsule-colors", () -> runtime.capsuleColors.install(runtime));
+    installPart("lockscreen-capsule-handles", () -> runtime.capsuleColors.installHandles(runtime));
     installPart("lockscreen-section-header", () -> LockscreenOverflow.installHeader(runtime));
     installPart("pill-test-grouping", () -> PillTestGrouping.install(runtime));
     installPart("notification-handle", () -> NotificationStackScrim.installHandle(runtime));

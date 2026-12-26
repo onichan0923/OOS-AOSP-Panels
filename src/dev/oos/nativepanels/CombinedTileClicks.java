@@ -1,6 +1,8 @@
 package dev.oos.nativepanels;
 
+import android.content.Context;
 import android.content.res.Resources;
+import android.graphics.drawable.Drawable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Locale;
@@ -72,10 +74,29 @@ final class CombinedTileClicks {
     if ("rotation".equals(spec)) return rotationDrawable(state);
     if ("custom(dev.oos.nativepanels/.NativeRecordingTile)".equals(spec)
         || "custom(dev.oos.nativepanels/dev.oos.nativepanels.NativeRecordingTile)".equals(spec))
-      return state == 2 ? "qs_screen_record_icon_on" : "qs_screen_record_icon_off";
+      return "vd_screenrecord"; // Static round centre, including while recording.
     if (recorderSpec(spec))
       return state == 0 ? "status_bar_qs_screenrecord_disable" : "status_bar_qs_screenrecord_full_record";
     return null;
+  }
+
+  // SystemUI's animated vector starts with a square and occupies only
+  // ~16/24dp. The manifest vector is AOSP's round 20/24dp screen recorder.
+  // Feed the unpadded drawable to the grid, leaving the active tint to QS.
+  static Drawable recordingMask(Context context) {
+    Drawable glyph = ShelfIcon.resources(context)
+        .getDrawable(R.drawable.ic_screenrecord, context.getTheme()).mutate();
+    // colorControlNormal can include a disabled-state alpha. QS supplies
+    // the tile tint itself, so keep the source mask fully opaque.
+    glyph.setTintList(null);
+    return glyph;
+  }
+
+  private static Object recorderGlyph(PanelRuntime runtime, Context context) {
+    try {
+      return runtime.type("com.android.systemui.qs.tileimpl.QSTileImpl$DrawableIcon")
+          .getConstructor(Drawable.class).newInstance(recordingMask(context));
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) { return null; }
   }
 
   static void installRotation(PanelRuntime r) throws Exception {
@@ -92,11 +113,12 @@ final class CombinedTileClicks {
       ShadeDecor owner = r.combinedQs.layout.hapticOwner();
       if (owner == null) return c.proceed();
       android.content.Context ctx = owner.frame.getContext();
-      // Use the same 24dp SystemUI resource path for both recorders. A CustomTile's
-      // service icon otherwise gets an extra inset before the grid sizes it.
-      int id = ctx.getResources().getIdentifier(resource, "drawable", Protocol.TARGET);
-      if (id == 0) return c.proceed();
-      Object replacement = load.invoke(null, id, ctx);
+      Object replacement = resource.equals("vd_screenrecord") ? recorderGlyph(r, ctx) : null;
+      if (replacement == null) {
+        int id = ctx.getResources().getIdentifier(resource, "drawable", Protocol.TARGET);
+        if (id == 0) return c.proceed();
+        replacement = load.invoke(null, id, ctx);
+      }
       if (replacement == null) return c.proceed();
       Object forGrid = copy.invoke(original);
       icon.set(forGrid, replacement);
