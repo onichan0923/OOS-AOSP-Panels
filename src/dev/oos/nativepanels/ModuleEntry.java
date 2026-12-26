@@ -53,7 +53,7 @@ public final class ModuleEntry extends XposedModule {
     installPart("record-timer-copy", runtime.recordingUi::installTimerCopy);
     installPart("record-alerts", runtime.recordingUi::installAlerts);
     installPart("record-live-icon", runtime.recordingUi::installLiveIcon);
-    installPart("record-end", runtime.recordingUi::installRecordingEnd);
+    installPart("record-state", runtime.recordingUi::installRecordingState);
     installPart("record-saved-icon", runtime.recordingUi::installSavedIcon);
     installPart("clipboard-overlay", () -> runtime.clipboard.install(runtime));
     installPart("clipboard-sync-toast", () -> runtime.clipboardToasts.install(runtime));

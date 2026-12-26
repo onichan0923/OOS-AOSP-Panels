@@ -182,16 +182,16 @@ final class RecordingUi {
         });
   }
 
-  void installRecordingEnd() throws ReflectiveOperationException {
+  void installRecordingState() throws ReflectiveOperationException {
     Class<?> controller = runtime.type("com.android.systemui.screenrecord.RecordingController");
     Field recordingState = Reflect.field(controller, "mIsRecording");
     if (recordingState.getType() != boolean.class) return;
     runtime.module.hook(controller.getDeclaredMethod("updateState", boolean.class))
-        .setId("native-panels:record-end").setExceptionMode(ExceptionMode.PROTECTIVE).intercept(c -> {
-          boolean stopping = Boolean.FALSE.equals(c.getArg(0)) && recordingState.getBoolean(c.getThisObject());
+        .setId("native-panels:record-state").setExceptionMode(ExceptionMode.PROTECTIVE).intercept(c -> {
+          boolean before = recordingState.getBoolean(c.getThisObject());
           Object result = c.proceed();
-          if (stopping && !recordingState.getBoolean(c.getThisObject()))
-            runtime.main.post(runtime.combinedQs.expansion::recordingEnded);
+          boolean after = recordingState.getBoolean(c.getThisObject());
+          if (before != after) runtime.main.post(() -> runtime.combinedQs.expansion.recordingChanged(after));
           return result;
         });
   }
@@ -228,7 +228,8 @@ final class RecordingUi {
       Object body = active.isInstance(value) ? content.invoke(value) : null;
       boolean wasRecording = recording;
       recording = recordingTimer.isInstance(body);
-      if (wasRecording && !active.isInstance(value)) runtime.combinedQs.expansion.recordingEnded();
+      if (wasRecording != recording && (recording || !active.isInstance(value)))
+        runtime.combinedQs.expansion.recordingChanged(recording);
       // Countdown is the only iconless, noninteractive recording chip. All
       // other states stay on the OEM path, including cancel and recording.
       if (!countdown.isInstance(body) || (Long)seconds.invoke(body) <= 0 || icon.invoke(value) != null

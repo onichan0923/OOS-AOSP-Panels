@@ -353,6 +353,7 @@ public final class MainActivity extends AppCompatActivity {
         R.drawable.ic_keyboard, com.google.android.material.R.attr.colorSecondaryContainer,
         com.google.android.material.R.attr.colorOnSecondaryContainer);
     addOptionRow(page, Protocol.CLIPBOARD_TOAST, R.string.clipboard_sync_toast, R.drawable.ic_dnd);
+    addOptionRow(page, Protocol.LOCK_CAPSULE_COLORS, R.string.lock_capsule_colors, R.drawable.ic_notification_pill);
     MaterialTextView hint = label(getString(R.string.try_hint), 13, false);
     hint.setGravity(Gravity.CENTER);
     hint.setTextColor(color(com.google.android.material.R.attr.colorOnSurfaceVariant));
@@ -536,14 +537,12 @@ public final class MainActivity extends AppCompatActivity {
         });
     body.addView(actions);
     card.addView(body);
-    boolean withOptions = combined || screenshot || Protocol.LOCK_OVERFLOW.equals(key);
+    boolean withOptions = combined || screenshot;
     if (withOptions) card.setShapeAppearanceModel(card.getShapeAppearanceModel().toBuilder()
         .setBottomLeftCornerSize(dp(4)).setBottomRightCornerSize(dp(4)).build());
     margin(card, 0, withOptions ? 2 : 12);
     page.addView(card);
     if (combined) addOptionRow(page, Protocol.QS_CLOCK_SECONDS, R.string.qs_clock_seconds, R.drawable.ic_clock);
-    if (Protocol.LOCK_OVERFLOW.equals(key))
-      addOptionRow(page, Protocol.LOCK_CAPSULE_COLORS, R.string.lock_capsule_colors, R.drawable.ic_notification_pill);
     if (screenshot) {
       addOptionRow(page, CombinedQsSettings.HIDE_MIND_SPACE, R.string.screenshot_hide_mind_space, R.drawable.ic_bookmark_add);
       addOptionRow(page, CombinedQsSettings.SHOW_DELETE, R.string.screenshot_show_delete, R.drawable.ic_screenshot_delete);
@@ -552,13 +551,13 @@ public final class MainActivity extends AppCompatActivity {
 
   private void addOptionRow(LinearLayout page, String key, int label, int icon) {
     MaterialCardView item = card(color(com.google.android.material.R.attr.colorSurfaceContainer), 28);
-    boolean middle = CombinedQsSettings.HIDE_MIND_SPACE.equals(key);
+    boolean joinedBelow = CombinedQsSettings.HIDE_MIND_SPACE.equals(key) || Protocol.CLIPBOARD_TOAST.equals(key);
     boolean screenshot = CombinedQsSettings.screenshotOption(key);
-    if (screenshot || Protocol.QS_CLOCK_SECONDS.equals(key) || Protocol.LOCK_CAPSULE_COLORS.equals(key)) {
-      var shape = item.getShapeAppearanceModel().toBuilder().setTopLeftCornerSize(dp(4)).setTopRightCornerSize(dp(4));
-      if (middle) shape.setBottomLeftCornerSize(dp(4)).setBottomRightCornerSize(dp(4));
-      item.setShapeAppearanceModel(shape.build());
-    }
+    var shape = item.getShapeAppearanceModel().toBuilder();
+    if (screenshot || Protocol.QS_CLOCK_SECONDS.equals(key) || Protocol.LOCK_CAPSULE_COLORS.equals(key))
+      shape.setTopLeftCornerSize(dp(4)).setTopRightCornerSize(dp(4));
+    if (joinedBelow) shape.setBottomLeftCornerSize(dp(4)).setBottomRightCornerSize(dp(4));
+    item.setShapeAppearanceModel(shape.build());
     MaterialSwitch toggle = new MaterialSwitch(this);
     toggle.setTag(key);
     toggle.setText(label);
@@ -583,7 +582,7 @@ public final class MainActivity extends AppCompatActivity {
     });
     switches.put(key, toggle);
     item.addView(toggle, new FrameLayout.LayoutParams(-1, -2));
-    margin(item, 0, middle ? 2 : 12);
+    margin(item, 0, joinedBelow ? 2 : 12);
     page.addView(item);
   }
 

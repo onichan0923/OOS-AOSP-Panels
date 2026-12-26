@@ -21,6 +21,7 @@ final class ShadeLayout {
   final CombinedTouch touch;
   final CombinedMedia media;
   final CombinedBrightness brightness;
+  final QsContentPlacement placement = new QsContentPlacement();
   private WeakReference<Object> headerController = new WeakReference<>(null);
   private WeakReference<Fragment> selected = new WeakReference<>(null);
   private WeakReference<ShadeDecor> decor = new WeakReference<>(null);
@@ -123,6 +124,8 @@ final class ShadeLayout {
       });
       runtime.module.deoptimize(expandedElement);
       Class<?> fragmentModel = runtime.type("com.android.systemui.qs.composefragment.viewmodel.QSFragmentComposeViewModel");
+      try { placement.install(runtime, fragment, fragmentModel); }
+      catch (ReflectiveOperationException | RuntimeException | LinkageError missing) { warn(missing); }
       try {
         viewMotion = fragmentModel.getMethod("getViewTranslationY");
         viewAlpha = fragmentModel.getMethod("getViewAlpha");
@@ -131,6 +134,7 @@ final class ShadeLayout {
           float original = (Float)chain.proceed();
           Object vm = chain.getThisObject();
           if (vm != model.get()) return original;
+          placement.observe();
           float progress = (Float)fraction.invoke(vm);
           if (lockedShade) return CombinedQsExpansion.lockedProgress(original, progress);
           if (!Float.isFinite(progress) || progress >= 1f) return original;

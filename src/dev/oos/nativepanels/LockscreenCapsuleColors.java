@@ -34,7 +34,9 @@ final class LockscreenCapsuleColors {
   }
 
   static boolean compact(int width, int height, float density, int displayState) {
-    return displayState == Display.STATE_ON && width > height && height > 0 && height <= 96 * density;
+    // The next CapsuleItemView starts as a narrow handle and passes through
+    // a circle on its way to full width. It still owns the same background.
+    return displayState == Display.STATE_ON && width > 0 && height > 0 && height <= 96 * density;
   }
 
   private boolean palette(Context app) {
@@ -128,15 +130,26 @@ final class LockscreenCapsuleColors {
     Class<?> ear = runtime.type(CAPSULE + "CapsuleEarView");
     Field path = Reflect.field(ear, "earPath");
     if (path.getType() != Path.class) return;
+    Field data = Reflect.optionalField(ear, "vectorPathData");
+    Method transform;
+    try { transform = ear.getDeclaredMethod("updatePathTransform", String.class); }
+    catch (NoSuchMethodException unavailable) { transform = null; }
+    Method preparePath = transform;
     runtime.module.hook(ear.getDeclaredMethod("onDraw", Canvas.class))
         .setId("native-panels:lock-capsule-handles").setExceptionMode(ExceptionMode.PROTECTIVE)
         .intercept(c -> {
           View handle = (View)c.getThisObject();
           if (!ready || !runtime.enabled(Protocol.LOCK_CAPSULE_COLORS)) return c.proceed();
           Display display = handle.getDisplay();
+          if (display == null || display.getState() != Display.STATE_ON) return c.proceed();
           Path shape = (Path)path.get(handle);
-          if (display == null || display.getState() != Display.STATE_ON || shape == null || shape.isEmpty()
-              || !palette(handle.getContext().getApplicationContext())) return c.proceed();
+          // As in CapsuleEarView.onDraw, let OOS build its path on first use.
+          if (shape == null && preparePath != null && data != null && data.get(handle) instanceof String vector) {
+            preparePath.invoke(handle, vector);
+            shape = (Path)path.get(handle);
+          }
+          if (shape == null || shape.isEmpty() || !palette(handle.getContext().getApplicationContext()))
+            return c.proceed();
           ((Canvas)c.getArg(0)).drawPath(shape, fill);
           ears++;
           return null;

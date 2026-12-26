@@ -23,6 +23,7 @@ final class CombinedSettingsLaunch {
   private Method updateExpansion;
   private float exitScene = Float.NaN, exitTranslation;
   private boolean enteringCollapse;
+  private boolean recorderPrompt;
   private int programmaticCloses;
   private float startHeight, lastHeight;
   private int startY, presses, launches, frames;
@@ -47,8 +48,18 @@ final class CombinedSettingsLaunch {
 
   void reset() {
     pending = null;
+    recorderPrompt = false;
     revealFrame();
     stopWatching();
+  }
+
+  // The recorder opens a SystemUI dialog in the same window lifecycle.
+  // Let the next collapse reach QQS while the panel is still visible instead
+  // of holding the expanded scene until the window is already at height zero.
+  void recordingPrompt(boolean opening) { recorderPrompt = opening; }
+
+  boolean shouldHoldScene(float fraction) {
+    return !recorderPrompt && fullyExpanded(fraction) && Float.isNaN(exitScene);
   }
 
   private void revealFrame() {
@@ -109,6 +120,7 @@ final class CombinedSettingsLaunch {
   }
 
   void panelState(boolean wasOpen, boolean open, boolean restricted) {
+    if (!open || restricted) recorderPrompt = false;
     if (open || restricted) revealFrame();
     if (!wasOpen || (open && !restricted)) return;
     // Compose can still draw its previous scene after the panel reports height zero.
@@ -236,7 +248,7 @@ final class CombinedSettingsLaunch {
       ShadeLayout layout = r.combinedQs.layout;
       Object target = c.getThisObject();
       float scene = layout.sceneFraction();
-      if (height == null || !fullyExpanded(scene) || !Float.isNaN(exitScene)) return c.proceed();
+      if (height == null || !shouldHoldScene(scene)) return c.proceed();
       ShadeDecor owner = layout.touchOwner();
       Object qsController = controller.get(target);
       if (owner == null || qsController == null || !layout.isSelected(fragment.get(qsController))

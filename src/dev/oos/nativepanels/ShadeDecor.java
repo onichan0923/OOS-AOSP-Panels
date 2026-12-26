@@ -428,6 +428,10 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     if (frame.isAttachedToWindow()) onViewAttachedToWindow(frame);
   }
 
+  View embeddedHeader() {
+    return headerHost != null && headerHost.getParent() != frame ? headerHost : null;
+  }
+
   FrameLayout createHeaderHost(Context context) {
     FrameLayout next = new FrameLayout(context);
     next.setClipChildren(false);

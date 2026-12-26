@@ -21,6 +21,18 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
 public class PanelRegressionTest {
+  @Test public void adjacentCapsuleKeepsItsPaletteThroughBothDirectionsOfASwipe() {
+    int on = android.view.Display.STATE_ON;
+    int[] widths = {1, 60, 190, 191, 192, 650, 192, 191, 190, 60, 1};
+    for (int width : widths) {
+      assertTrue(LockscreenCapsuleColors.compact(width, 191, 3.5f, on));
+      assertFalse(LockscreenCapsuleColors.compact(width, 191, 3.5f, android.view.Display.STATE_DOZE));
+      assertFalse(LockscreenCapsuleColors.compact(width, 337, 3.5f, on));
+    }
+    assertFalse(LockscreenCapsuleColors.compact(0, 191, 3.5f, on));
+    assertFalse(LockscreenCapsuleColors.compact(-1, 191, 3.5f, on));
+  }
+
   @Test public void capsuleTintKeepsArtworkAndFollowsATranslatedLabel() {
     Context context = RuntimeEnvironment.getApplication();
     FrameLayout row = new FrameLayout(context);
@@ -123,6 +135,41 @@ public class PanelRegressionTest {
     assertFalse(CombinedQsExpansion.refreshBounds(1, false, true, false, true));
     assertFalse(CombinedQsExpansion.refreshBounds(.9f, true, true, true, true));
     assertFalse(CombinedQsExpansion.refreshBounds(Float.NaN, true, true, false, true));
+  }
+
+  @Test public void recordingRefreshArmsAtStartAndStopEvenWithoutAnIntermediatePull() {
+    CombinedQsExpansion expansion = new CombinedQsExpansion();
+    expansion.recordingChanged(true);
+    assertTrue(expansion.report().contains("QS recovery: record-start pending"));
+    expansion.recordingChanged(true);
+    expansion.recordingChanged(false);
+    assertTrue(expansion.report().contains("QS recovery: post-record pending"));
+    expansion.recordingChanged(true);
+    assertTrue(expansion.report().contains("QS recovery: record-start pending"));
+    expansion.reset();
+    assertTrue(expansion.report().contains("QS recovery: none"));
+  }
+
+  static final class HeaderHolder {
+    boolean isPlaced, transparent;
+    HeaderHolder getLayoutNode() { return this; }
+    HeaderHolder getMeasurePassDelegate$ui() { return this; }
+    HeaderHolder getOuterCoordinator$ui() { return this; }
+    boolean isTransparent() { return transparent; }
+  }
+
+  @Test public void actualHeaderPlacementCanDisagreeWithTheVisibleFrame() throws Throwable {
+    HeaderHolder holder = new HeaderHolder();
+    assertFalse(CombinedQsExpansion.needsPlacement(1, true, true, true));
+    assertEquals(QsContentPlacement.State.UNPLACED, QsContentPlacement.inspectHolder(holder));
+    holder.isPlaced = true;
+    holder.transparent = true;
+    assertEquals(QsContentPlacement.State.TRANSPARENT, QsContentPlacement.inspectHolder(holder));
+    assertTrue(CombinedQsExpansion.refreshBounds(1, true, QsContentPlacement.inspectHolder(holder).missing(), true, false));
+    holder.transparent = false;
+    assertEquals(QsContentPlacement.State.PLACED, QsContentPlacement.inspectHolder(holder));
+    assertFalse(QsContentPlacement.inspectHolder(holder).missing());
+    assertFalse(QsContentPlacement.inspect(null).missing());
   }
 
   @Test public void bottomCapsuleUsesShortcutPaletteAndLeavesTallCardsAndDozeAlone() {

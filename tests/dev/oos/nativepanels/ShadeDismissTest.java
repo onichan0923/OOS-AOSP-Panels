@@ -4,6 +4,19 @@ import static org.junit.Assert.*;
 import org.junit.Test;
 
 public class ShadeDismissTest {
+  @Test public void recordingPromptCannotPinTheFullGridOrAffectSubsequentLaunches() {
+    CombinedSettingsLaunch launch = new CombinedSettingsLaunch(null);
+    assertTrue(launch.shouldHoldScene(1f));
+    launch.recordingPrompt(true);
+    assertFalse(launch.shouldHoldScene(1f));
+    launch.panelState(true, false, false);
+    assertTrue(launch.shouldHoldScene(1f));
+    launch.recordingPrompt(true);
+    launch.interruptForTouch();
+    assertTrue(launch.shouldHoldScene(1f));
+    assertFalse(launch.shouldHoldScene(.25f));
+  }
+
   @Test public void onlyASettledExpandedSceneIsEligible() {
     assertTrue(CombinedSettingsLaunch.fullyExpanded(1f));
     assertFalse(CombinedSettingsLaunch.fullyExpanded(.8f));

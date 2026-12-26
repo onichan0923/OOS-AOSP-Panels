@@ -16,14 +16,18 @@ final class CombinedQsExpansion {
   private boolean checkingOpen;
   private int generation, resynced;
   private volatile String lastOpen = "none";
-  private boolean afterRecording;
+  private Boolean recording;
+  private String recordingRefresh;
   private volatile String lastRecovery = "none";
 
-  void recordingEnded() {
-    if (!afterRecording) {
-      afterRecording = true;
-      lastRecovery = "post-record pending";
-    }
+  // RecordingController and the chip may announce the same edge. If the
+  // shade stayed closed for the whole recording, only the last edge matters.
+  void recordingChanged(boolean active) {
+    if (Boolean.valueOf(active).equals(recording)) return;
+    recording = active;
+    recordingRefresh = active ? "record-start" : "post-record";
+    lastRecovery = recordingRefresh + " pending";
+    if (checkingOpen) scheduleOpenCheck();
   }
   static final int SHADE = 0, KEYGUARD = 1, SHADE_LOCKED = 2;
   // updateExpansion and the fragment setter run synchronously on the UI thread.
@@ -55,12 +59,37 @@ final class CombinedQsExpansion {
   void reset() {
     generation++;
     checkingOpen = false;
-    afterRecording = false;
+    recording = null;
+    recordingRefresh = null;
+    lastRecovery = "none";
     lastOpen = "none";
     current.clear();
     controllerRef.clear();
     if (backdrop != null) backdrop.release();
     bridgeError = "";
+  }
+
+  private interface OpenCheck {
+    void run(Object host, Fragment fragment, View root, int pull) throws Throwable;
+  }
+
+  private OpenCheck openCheck;
+
+  // A recording may stop from its notification with QS already open. Reuse
+  // the same guarded check as a fresh pull and cancel older work on close.
+  private void scheduleOpenCheck() {
+    int pull = ++generation;
+    Fragment fragment = current.get();
+    Object host = controllerRef.get();
+    if (!checkingOpen || openCheck == null || fragment == null || host == null) return;
+    View root = fragment.getView();
+    if (root == null || !root.isAttachedToWindow()) return;
+    root.postDelayed(() -> {
+      if (pull != generation || fragment != current.get() || root != fragment.getView()
+          || !root.isAttachedToWindow() || controllerRef.get() != host) return;
+      try { openCheck.run(host, fragment, root, pull); }
+      catch (Throwable unsupported) { bridgeError = android.util.Log.getStackTraceString(unsupported); }
+    }, 180);
   }
 
   void install(PanelRuntime runtime, Class<?> compose) throws Exception {
@@ -88,6 +117,50 @@ final class CombinedQsExpansion {
     Method getPanel = runtime.type("dagger.Lazy").getMethod("get");
     Method closing = optionalMethod(runtime.type("com.android.systemui.shade.NotificationPanelViewController"), "isClosing");
     Method setPanelExpanded = compose.getDeclaredMethod("setPanelExpanded", boolean.class);
+    if (nativeVisible != null && expansionEnabled != null && setVisible != null) openCheck = (host, fragment, root, pull) -> {
+      ShadeLayout layout = runtime.combinedQs.layout;
+      ShadeDecor owner = layout.hapticOwner();
+      View headerView = owner == null ? null : owner.embeddedHeader();
+      QsContentPlacement.State content = QsContentPlacement.inspect(headerView);
+      lastOpen = describe(fragment) + " node=" + content + QsContentPlacement.geometry(root, headerView);
+      if (bar.getInt(host) != SHADE || dozing.getBoolean(host) || runtime.locked()
+          || !(Boolean)expansionEnabled.invoke(host) || qs.get(host) != fragment
+          || !layout.acceptsPullMotion(fragment)) return;
+      Object vm = Reflect.get(fragment, "viewModel");
+      if (vm != layout.selectedModel() || (Boolean)Reflect.call(vm, "getShowingMirror")) return;
+      float shade = shadeFraction.getFloat(host);
+      boolean allowed = (Boolean)Reflect.call(vm, "isQsEnabled");
+      boolean visibleNow = (Boolean)nativeVisible.invoke(host);
+      boolean missing = needsPlacement(shade, allowed, (Boolean)Reflect.call(root, "getQsVisible"),
+          (Boolean)Reflect.call(vm, "isQsVisibleAndAnyShadeExpanded"));
+      boolean refreshContent = recordingRefresh != null || content.missing();
+      if (!refreshBounds(shade, allowed, refreshContent, visibleNow, missing)) return;
+      boolean stock = pane() == ShadePullMotion.Pane.STOCK;
+      // A heads-up can temporarily own the shade after saving.
+      // Never change placement in that case. A visible QS can
+      // still redraw its own layers without changing policy.
+      if (stock && (!refreshContent || missing || !visibleNow)) return;
+      if (!stock && (missing || !visibleNow)) {
+        if (computeBounds != null) computeBounds.invoke(host);
+        if (!(Boolean)nativeVisible.invoke(host)) return;
+        setVisible.invoke(fragment, true);
+        setPanelExpanded.invoke(fragment, true);
+      }
+      boolean snapshot = layout.placement.refresh();
+      boolean layers = refreshContent && invalidateLayers(root);
+      invalidatePlacement(root);
+      String reason = recordingRefresh != null ? recordingRefresh : content.missing() ? "content" : "visibility";
+      String attempt = reason + " snapshot=" + snapshot + " layers=" + layers
+          + " stock=" + stock + " host=" + visibleNow + " node=" + content;
+      lastRecovery = attempt;
+      recordingRefresh = null;
+      resynced++;
+      root.postDelayed(() -> {
+        if (pull == generation && attempt.equals(lastRecovery) && fragment == current.get()
+            && root == fragment.getView() && root.isAttachedToWindow())
+          lastRecovery = attempt + "->" + QsContentPlacement.inspect(headerView);
+      }, 100);
+    };
     runtime.module.hook(controller.getDeclaredMethod("updateExpansion"))
         .setId("native-panels:combined-qs-expansion")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
@@ -150,45 +223,7 @@ final class CombinedQsExpansion {
               boolean settled = expanded && !lockedShade && fraction >= .999f;
               if (settled != checkingOpen) {
                 checkingOpen = settled;
-                int pull = ++generation;
-                View root = fragment.getView();
-                if (settled && root != null && nativeVisible != null && expansionEnabled != null && setVisible != null)
-                  root.postDelayed(() -> {
-                    if (pull != generation || fragment != current.get() || root != fragment.getView()
-                        || !root.isAttachedToWindow() || controllerRef.get() != host) return;
-                    lastOpen = describe(fragment);
-                    try {
-                      // A recording can start and finish entirely outside the shade.
-                      // Wait for the first idle, unlocked pull before remeasuring.
-                      if (bar.getInt(host) != SHADE || dozing.getBoolean(host) || runtime.locked()
-                          || !(Boolean)expansionEnabled.invoke(host) || qs.get(host) != fragment
-                          || !runtime.combinedQs.layout.acceptsPullMotion(fragment)) return;
-                      Object vm = Reflect.get(fragment, "viewModel");
-                      float shade = shadeFraction.getFloat(host);
-                      boolean allowed = (Boolean)Reflect.call(vm, "isQsEnabled");
-                      boolean visibleNow = (Boolean)nativeVisible.invoke(host);
-                      boolean missing = needsPlacement(shade, allowed, (Boolean)Reflect.call(root, "getQsVisible"),
-                          (Boolean)Reflect.call(vm, "isQsVisibleAndAnyShadeExpanded"));
-                      if (!refreshBounds(shade, allowed, afterRecording, visibleNow, missing)) return;
-                      boolean stock = pane() == ShadePullMotion.Pane.STOCK;
-                      // A heads-up can temporarily own the shade after saving.
-                      // Never change placement in that case. A visible QS can
-                      // still redraw its own layers without changing policy.
-                      if (stock && (!afterRecording || missing || !visibleNow)) return;
-                      if (!stock && (missing || !visibleNow)) {
-                        if (computeBounds != null) computeBounds.invoke(host);
-                        if (!(Boolean)nativeVisible.invoke(host)) return;
-                        setVisible.invoke(fragment, true);
-                        setPanelExpanded.invoke(fragment, true);
-                      }
-                      boolean layers = afterRecording && invalidateLayers(root);
-                      invalidatePlacement(root);
-                      lastRecovery = (afterRecording ? "post-record" : "visibility")
-                          + " layers=" + layers + " stock=" + stock + " host=" + visibleNow + " " + lastOpen;
-                      afterRecording = false;
-                      resynced++;
-                    } catch (Throwable unsupported) { runtime.combinedQs.layout.warn(unsupported); }
-                  }, 180);
+                scheduleOpenCheck();
               }
             }
           } catch (Throwable e) {
@@ -409,8 +444,8 @@ final class CombinedQsExpansion {
     return fraction >= .999f && fraction <= 1f && enabled && (!frameVisible || !placed);
   }
 
-  static boolean refreshBounds(float shade, boolean enabled, boolean afterRecording, boolean host, boolean missing) {
-    return enabled && shade >= .999f && shade <= 1f && (afterRecording || !host || missing);
+  static boolean refreshBounds(float shade, boolean enabled, boolean refreshContent, boolean host, boolean missing) {
+    return enabled && shade >= .999f && shade <= 1f && (refreshContent || !host || missing);
   }
 
   String report() {
@@ -433,7 +468,7 @@ final class CombinedQsExpansion {
       Object vm = Reflect.get(fragment, "viewModel");
       return geometry + " composition=" + (child == null ? "—" : Reflect.call(child, "getHasComposition"))
           + " frameVisible=" + Reflect.call(frame, "getQsVisible")
-          + " placed=" + Reflect.call(vm, "isQsVisibleAndAnyShadeExpanded")
+          + " placementAllowed=" + Reflect.call(vm, "isQsVisibleAndAnyShadeExpanded")
           + " qsEnabled=" + Reflect.call(vm, "isQsEnabled")
           + " shade=" + Reflect.call(vm, "getPanelExpansionFraction")
           + " alpha=" + Reflect.call(vm, "getViewAlpha")

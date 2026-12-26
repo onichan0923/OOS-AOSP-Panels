@@ -353,13 +353,17 @@ public class ScreenTest {
       assertHomeSwitches(decor);
       TextView test = decor.findViewWithTag("send_test_notification");
       TextView sync = decor.findViewWithTag(Protocol.CLIPBOARD_TOAST);
-      for (TextView label : new TextView[]{test, sync}) {
+      TextView capsule = decor.findViewWithTag(Protocol.LOCK_CAPSULE_COLORS);
+      View syncCard = (View)sync.getParent(), capsuleCard = (View)capsule.getParent();
+      ViewGroup page = (ViewGroup)syncCard.getParent();
+      assertSame(capsuleCard, page.getChildAt(page.indexOfChild(syncCard) + 1));
+      for (TextView label : new TextView[]{test, sync, capsule}) {
         assertTrue(label.getLayout().getHeight() <= label.getHeight());
         assertEquals(0, label.getLayout().getEllipsisCount(label.getLineCount() - 1));
       }
       capture(decor, "locale-" + tag + ".png");
       if ("ja".equals(tag)) {
-        sync.requestRectangleOnScreen(new android.graphics.Rect(0, 0, sync.getWidth(), sync.getHeight()), true);
+        capsule.requestRectangleOnScreen(new android.graphics.Rect(0, 0, capsule.getWidth(), capsule.getHeight()), true);
         capture(decor, "clipboard-settings-ja.png");
       }
       findText(decor, activity.getString(R.string.restart_ui)).performClick();
