@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the OOS SystemUI paths used by the v0.4.0 detail panels."""
+"""Check OOS detail panel paths. Use ROOT --channels-only with just SystemUI smali."""
 import re
 import sys
 from pathlib import Path
@@ -28,17 +28,47 @@ def body(text, method):
 
 
 rows = "com.android.systemui.statusbar.notification.row."
-menu = "com.oplus.systemui.notification.row.menupanel.OplusNotificationPopupMenuImpl"
-actions = "$r8$lambda$fNxQdPMIg70ELy1_UZZUEDoi9GI"
-check(body(read(menu + "$init$1"), "onLongPress"), "->tryShowPopupMenu(")
-check(body(read(menu), "tryShowPopupMenu"), "->isNoPopmenuByPkg(", "->post(Ljava/lang/Runnable;)")
-check(body(read(menu + "$$ExternalSyntheticLambda1"), "invoke"), "->" + actions + "(")
-check(body(read(menu + "$$ExternalSyntheticLambda0"), "invoke"), "->" + "$r8$lambda$wUVF2Ixub1VO_nR6fzx0G3onhEk(")
-check(read(menu), actions + "(Lcom/android/systemui/statusbar/notification/row/ExpandableNotificationRow;Lcom/oplus/systemui/notification/row/menupanel/OplusNotificationPopupMenuImpl;ZLcom/oplus/systemui/notification/row/menupanel/OplusNotificationPopupMenuImpl$$ExternalSyntheticLambda0;)")
+menus = "com.oplus.systemui.notification.row.menupanel."
+menu = menus + "OplusNotificationPopupMenuImpl"
+press = body(read(menu + "$init$1"), "onLongPress")
+check(press, "->tryShowPopupMenu(")
+popup = body(read(menu), "tryShowPopupMenu")
+check(popup, "->isNoPopmenuByPkg(")
+if "->overlayMenuSession:" in popup:
+    session = menus + "session."
+    overlay = menus + "overlay."
+    path = "L" + session.replace(".", "/")
+    check(press, "->sIsSwipeLeftToShowMenu:Z",
+          "->tryShowPopupMenu(Lcom/android/systemui/statusbar/notification/row/ExpandableNotificationRow;Z)V")
+    check(popup, "->NOTIFICATION:", "->fromKeyguardShowing(Z)",
+          f"->requestShow({path}OverlayMenuSessionRequest;{path}OverlayMenuPrepare;)Z")
+    check(read(session + "OverlayMenuSessionRequest"), " getTrack()", " getHostHint()",
+          " getOriginView()", " getOnItemClick()", " getOnShown()")
+    check(read(session + "OverlayMenuHost"), " UNLOCKED:")
+    controller = read(session + "OverlayMenuSessionController")
+    check(body(controller, "requestHide"), "->getOnAborted()", "->cancel()V")
+    check(body(controller, "access$onPrepareReady"),
+          "->getOriginView()", "->getOnItemClick()", "->getItems()", "OverlayMenuViewManager;->show(")
+    check(read(overlay + "OverlayMenuShowRequest"), " getOriginView()", " getOnItemClick()",
+          " getCanAttach()", " getOnAbandoned()")
+    manager = read(overlay + "OverlayMenuViewManagerBase")
+    check(body(manager, "show"), "->getItems()", "->getOnAbandoned()", "->getPhase()")
+    check(manager, "->getCanAttach()")
+    check(read(overlay + "OverlayMenuViewPhase"), " IDLE:")
+    notification = read(overlay + "NotificationOverlayMenuViewManager")
+    check(notification, "OverlayMenuViewManagerBase;")
+    check(body(notification, "onShown"), "->performHapticFeedback(II)Z")
+else:
+    actions = "$r8$lambda$fNxQdPMIg70ELy1_UZZUEDoi9GI"
+    check(popup, "->post(Ljava/lang/Runnable;)")
+    check(body(read(menu + "$$ExternalSyntheticLambda1"), "invoke"), "->" + actions + "(")
+    check(body(read(menu + "$$ExternalSyntheticLambda0"), "invoke"), "->" + "$r8$lambda$wUVF2Ixub1VO_nR6fzx0G3onhEk(")
+    check(read(menu), actions + "(Lcom/android/systemui/statusbar/notification/row/ExpandableNotificationRow;Lcom/oplus/systemui/notification/row/menupanel/OplusNotificationPopupMenuImpl;ZLcom/oplus/systemui/notification/row/menupanel/OplusNotificationPopupMenuImpl$$ExternalSyntheticLambda0;)")
+    popup = read("com.oplus.systemui.statusbar.notification.row.menupanel.NotificationPopupMenuControllerImpl$showPopupMenu$1")
+    assert re.search(r"const/4 v9, 0x0\s+const/4 v11, 0x1\s+invoke-virtual \{v10, v9, v11\}, Landroid/widget/FrameLayout;->performHapticFeedback\(II\)Z", popup)
+    checks += 1
 check(read(rows + "ExpandableNotificationRow"), "mShowingPublic:Z", " isSummaryWithChildren()Z", " getEntry()")
 check(read("com.android.systemui.statusbar.notification.collection.NotificationEntry"), "mBlockable:Z", " getChannel()", " getSbn()")
-check(read("android.service.notification.StatusBarNotification", "framework"), " getUid()I")
-check(read("android.content.Context", "framework"), " createContextAsUser(Landroid/os/UserHandle;I)Landroid/content/Context;")
 editor = read(rows + "ChannelEditorDialogController")
 check(editor, "shadeDialogContextInteractor:", "noMan:", "dialog:Lcom/android/systemui/statusbar/notification/row/ChannelEditorDialog;",
       "prepareDialogForApp(Ljava/lang/String;Ljava/lang/String;ILandroid/app/NotificationChannel;Landroid/graphics/drawable/Drawable;Lcom/android/systemui/statusbar/notification/row/NotificationInfo$OnSettingsClickListener;)V")
@@ -49,7 +79,14 @@ check(body(read(rows + "NotificationGutsManager"), "startAppNotificationSettings
 
 graph_name = "com.oplus.systemui.dagger.DaggerOplusReferenceGlobalRootComponent$OplusReferenceSysUIComponentImpl"
 graph = read(graph_name)
-check(graph, "channelEditorDialogControllerProvider:", "notificationGutsManagerProvider:", "flashlightRepositoryImplProvider:", "flashlightDialogDelegateProvider:", "flashlightControllerImplProvider:", "superPowerSaveRepositoryImplProvider:")
+check(graph, "channelEditorDialogControllerProvider:", "notificationGutsManagerProvider:")
+if sys.argv[2:] == ["--channels-only"]:
+    print(f"Passed {checks} SystemUI notification channel checks")
+    sys.exit(0)
+
+check(read("android.service.notification.StatusBarNotification", "framework"), " getUid()I")
+check(read("android.content.Context", "framework"), " createContextAsUser(Landroid/os/UserHandle;I)Landroid/content/Context;")
+check(graph, "flashlightRepositoryImplProvider:", "flashlightDialogDelegateProvider:", "flashlightControllerImplProvider:", "superPowerSaveRepositoryImplProvider:")
 torch = read("com.oplus.systemui.qs.tiles.OplusFlashlightTile")
 for m in ["handleLongClick", "handleSecondaryClick"]:
     check(body(torch, m), "->setExpandableView(", "->showDialog(Lcom/oplusos/systemui/common/viewdialog/model/ViewDialogAdapter;)V")
@@ -67,9 +104,6 @@ check(body(vm, "setFlashlightLevel$1"), "->setEnabled(Z)V", "->setTemporaryLevel
 dialog = "com.android.systemui.flashlight.ui.dialog.FlashlightDialogDelegate"
 check(read(dialog), "currentDialog:", " createDialog()", "dialogTransitionAnimator:")
 check(body(read(dialog + "$showDialog$2"), "invokeSuspend"), "->dialogTransitionController(", "->show(Landroid/app/Dialog;", "->access$setCurrentDialog$p(")
-popup = read("com.oplus.systemui.statusbar.notification.row.menupanel.NotificationPopupMenuControllerImpl$showPopupMenu$1")
-assert re.search(r"const/4 v9, 0x0\s+const/4 v11, 0x1\s+invoke-virtual \{v10, v9, v11\}, Landroid/widget/FrameLayout;->performHapticFeedback\(II\)Z", popup)
-checks += 1
 check(read("android.view.HapticFeedbackConstants", "framework"), "LONG_PRESS:I = 0x0", "FLAG_IGNORE_VIEW_SETTING:I = 0x1")
 check(read("android.provider.Settings$Global", "framework"), '"DELETE_global"')
 check(body(read("android.view.inputmethod.InputMethodManager", "framework"), "showInputMethodPickerLocked"), "->showInputMethodPickerFromClient(")

@@ -19,12 +19,13 @@ import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.Arrays;
 
-/** Runs on the posted, policy-checked OOS row action before its popup animation starts. */
+/** Opens the channel editor once OOS has approved the notification menu. */
 final class ChannelPanel {
   private static final String ROW = "com.android.systemui.statusbar.notification.row.";
-  private static final String MENU =
-      "com.oplus.systemui.notification.row.menupanel.OplusNotificationPopupMenuImpl";
+  static final String MENUS = "com.oplus.systemui.notification.row.menupanel.";
+  private static final String MENU = MENUS + "OplusNotificationPopupMenuImpl";
   private final PanelRuntime r;
+  private ChannelOverlay overlay;
   private WeakReference<Dialog> active = new WeakReference<>(null);
   private String hook = "unavailable";
   private String installError = "";
@@ -84,7 +85,22 @@ final class ChannelPanel {
   }
 
   void install() throws Throwable {
-    PopupAction action = popupAction(r.type(MENU), r.type(ROW + "ExpandableNotificationRow"));
+    Class<?> menu = r.type(MENU), row = r.type(ROW + "ExpandableNotificationRow");
+    if (Reflect.optionalField(menu, "overlayMenuSession") != null) {
+      ChannelOverlay sessions = new ChannelOverlay(r);
+      sessions.install(menu, row);
+      overlay = sessions;
+      hook = "overlay-session";
+    } else {
+      PopupAction action = popupAction(menu, row);
+      installPostedAction(action);
+      hook = action.method().getName();
+    }
+    installError = "";
+    r.channelsHook = true;
+  }
+
+  private void installPostedAction(PopupAction action) {
     r.module.hook(action.method()).setId("native-panels:notification-channel")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(c -> {
           if (!Boolean.TRUE.equals(c.getArg(action.longPress())) || Looper.myLooper() != Looper.getMainLooper()
@@ -93,9 +109,6 @@ final class ChannelPanel {
           // The original completion resets the exposed swipe menu and shade overscroll.
           return Reflect.call(c.getArg(action.completion()), "invoke");
         });
-    hook = action.method().getName();
-    installError = "";
-    r.channelsHook = true;
     // ART can inline the action into the posted Function0.invoke on the original OOS layout.
     try {
       r.module.deoptimize(r.type(MENU + "$$ExternalSyntheticLambda1").getDeclaredMethod("invoke"));
@@ -111,7 +124,8 @@ final class ChannelPanel {
 
   String report() {
     return "Notification channels: hook=" + hook + " enabled=" + r.enabled("channels")
-        + " presses=" + presses + " last=" + last + installError;
+        + " presses=" + presses + " last=" + last + installError
+        + (overlay == null ? "" : " overlay=" + overlay.stage);
   }
 
   boolean tryShow(View row) {
