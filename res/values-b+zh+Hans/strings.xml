@@ -8,6 +8,11 @@
     <string name="section_about">关于</string>
     <string name="restart_required">需要重启系统界面</string>
     <string name="diagnostics">诊断日志</string>
+    <string name="help_title">使用说明</string>
+    <string name="help_scope">仅在 ColorOS 17 国际版上测试。快速设置仅支持「经典」样式。</string>
+    <string name="help_companions">建议搭配 Material You for ColorOS 和 COUI Expressive 使用。</string>
+    <string name="help_telegram">在 Telegram 打开 %1$s 群组</string>
+    <string name="help_link_failed">找不到可以打开此链接的应用。</string>
     <string name="connect">连接系统界面</string>
     <string name="loading">正在读取状态</string>
     <string name="internet">互联网</string>

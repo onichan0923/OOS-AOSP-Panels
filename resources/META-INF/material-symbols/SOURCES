@@ -9,4 +9,5 @@ The Android Open Source Project, platform/frameworks/base
 
 Google Material Design Icons (https://github.com/google/material-design-icons)
   src/action/{bookmark_add,bug_report,account_balance_wallet}/materialicons/24px.svg
+  symbols/web/help/materialsymbolsrounded/help_fill1_24px.svg
   Paths converted to Android vector drawable format.

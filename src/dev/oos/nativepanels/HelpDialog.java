@@ -1,0 +1,43 @@
+package dev.oos.nativepanels;
+
+import android.app.Dialog;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.widget.Toast;
+import androidx.fragment.app.DialogFragment;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+public final class HelpDialog extends DialogFragment {
+  static final String TAG = "help";
+
+  @Override public Dialog onCreateDialog(Bundle state) {
+    var dialog = new MaterialAlertDialogBuilder(requireContext());
+    View body = LayoutInflater.from(dialog.getContext()).inflate(R.layout.help_dialog, null);
+    MainActivity.wrapText(body.findViewById(R.id.help_scope));
+    MainActivity.wrapText(body.findViewById(R.id.help_companions));
+    link(body.findViewById(R.id.help_myfc), "https://t.me/+6AnXLj3reLI3ZWRl");
+    link(body.findViewById(R.id.help_coe), "https://t.me/couiexpressive");
+    return dialog.setTitle(R.string.help_title)
+        .setView(body)
+        .setPositiveButton(R.string.close, null)
+        .create();
+  }
+
+  private void link(MaterialButton button, String url) {
+    String description = getString(R.string.help_telegram, button.getText());
+    button.setContentDescription(description);
+    button.setTooltipText(description);
+    button.setOnClickListener(v -> {
+      try {
+        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+      } catch (ActivityNotFoundException | SecurityException unavailable) {
+        Toast.makeText(requireContext(), R.string.help_link_failed, Toast.LENGTH_LONG).show();
+      }
+    });
+  }
+}

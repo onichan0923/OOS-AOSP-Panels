@@ -223,7 +223,7 @@ public final class MainActivity extends AppCompatActivity {
       private final TextPaint probe = new TextPaint();
 
       @Override protected void onMeasure(int widthSpec, int heightSpec) {
-        // Account for both toolbar actions and insets. Allow wrapping at large font scales.
+        // Account for toolbar actions and insets. Allow wrapping at large font scales.
         if (MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
           int width = MeasureSpec.getSize(widthSpec) - getCompoundPaddingLeft() - getCompoundPaddingRight();
           probe.set(getPaint());
@@ -265,9 +265,18 @@ public final class MainActivity extends AppCompatActivity {
     top.addView(restartButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
     MaterialButton log = iconButton(R.drawable.ic_diagnostics, getString(R.string.diagnostics));
     log.setOnClickListener(v -> showDiagnostics());
-    LinearLayout.LayoutParams logParams = new LinearLayout.LayoutParams(dp(48), dp(48));
-    logParams.setMarginStart(dp(8));
-    top.addView(log, logParams);
+    MaterialButton help = iconButton(R.drawable.ic_help, getString(R.string.help_title));
+    help.setTag("help");
+    help.setOnClickListener(v -> {
+      var fragments = getSupportFragmentManager();
+      if (!fragments.isStateSaved() && fragments.findFragmentByTag(HelpDialog.TAG) == null)
+        new HelpDialog().showNow(fragments, HelpDialog.TAG);
+    });
+    for (MaterialButton action : new MaterialButton[] {log, help}) {
+      LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(48), dp(48));
+      params.setMarginStart(dp(8));
+      top.addView(action, params);
+    }
     page.addView(top);
     MaterialCardView state =
         card(color(com.google.android.material.R.attr.colorSecondaryContainer), 28);
@@ -376,10 +385,10 @@ public final class MainActivity extends AppCompatActivity {
     return view;
   }
 
-  private void wrapText(TextView text) {
+  static void wrapText(TextView text) {
     text.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE);
     if (Build.VERSION.SDK_INT >= 33) {
-      Locale locale = getResources().getConfiguration().getLocales().get(0);
+      Locale locale = text.getResources().getConfiguration().getLocales().get(0);
       text.setLineBreakWordStyle("ja".equals(locale.getLanguage())
           ? LineBreakConfig.LINE_BREAK_WORD_STYLE_PHRASE : LineBreakConfig.LINE_BREAK_WORD_STYLE_NONE);
     }

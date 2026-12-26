@@ -9,6 +9,11 @@
     <string name="section_about">このアプリについて</string>
     <string name="restart_required">システム UI の再起動が必要です</string>
     <string name="diagnostics">診断ログ</string>
+    <string name="help_title">ご利用にあたって</string>
+    <string name="help_scope">動作確認は ColorOS 17 のグローバル版でのみ行っています。クイック設定は「クラシック」のみに対応しています。</string>
+    <string name="help_companions">Material You for ColorOS と COUI Expressive の併用をおすすめします。</string>
+    <string name="help_telegram">%1$s のグループを Telegram で開く</string>
+    <string name="help_link_failed">このリンクを開けるアプリがありません。</string>
     <string name="connect">システム UI に接続</string>
     <string name="loading">状態を確認しています</string>
     <string name="internet">インターネット</string>

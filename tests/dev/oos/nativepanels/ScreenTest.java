@@ -417,6 +417,12 @@ public class ScreenTest {
           > heading.getLayout().getPrimaryHorizontal(shortName.length()));
       assertTrue(heading.getLayout().getLineRight(0) <= heading.getWidth());
       assertEquals(0, heading.getLayout().getEllipsisCount(0));
+      View help = decor.findViewWithTag("help");
+      assertEquals(activity.getString(R.string.help_title), help.getContentDescription());
+      ViewGroup toolbar = (ViewGroup) heading.getParent();
+      assertSame(help, toolbar.getChildAt(toolbar.getChildCount() - 1));
+      assertTrue(help.getRight() <= toolbar.getWidth());
+      assertTrue(help.getWidth() >= 48 * activity.getResources().getDisplayMetrics().density);
       assertNotNull(findText(decor, picker));
       assertNotNull(findText(decor, activity.getString(R.string.privacy)));
       assertNotNull(findText(decor, activity.getString(R.string.try_hint)));
@@ -434,6 +440,21 @@ public class ScreenTest {
       capture(decor, "locale-" + tag + ".png");
       assertLabelsFit((View) heading.getParent().getParent());
       assertTrue(sync.getLineCount() + capsule.getLineCount() + summary.getLineCount() < narrowLines);
+      help.performClick();
+      ShadowLooper.idleMainLooper();
+      AlertDialog notes = (AlertDialog) ShadowDialog.getLatestDialog();
+      View panel = notes.getWindow().getDecorView();
+      assertNotNull(findText(panel, activity.getString(R.string.help_title)));
+      assertNotNull(findText(panel, activity.getString(R.string.help_scope)));
+      assertNotNull(findText(panel, activity.getString(R.string.help_companions)));
+      assertNotNull(findText(panel, "MYFC"));
+      assertNotNull(findText(panel, "COE"));
+      panel.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+          View.MeasureSpec.makeMeasureSpec(1782, View.MeasureSpec.AT_MOST));
+      panel.layout(0, 0, width, panel.getMeasuredHeight());
+      captureLayout(panel, "help-" + tag + ".png");
+      notes.dismiss();
+      ShadowLooper.idleMainLooper();
       if ("ja".equals(tag)) {
         sync.requestRectangleOnScreen(new android.graphics.Rect(0, 0, sync.getWidth(), sync.getHeight()), true);
         capture(decor, "clipboard-settings-ja.png");
@@ -628,7 +649,11 @@ public class ScreenTest {
         View.MeasureSpec.makeMeasureSpec(822, View.MeasureSpec.EXACTLY),
         View.MeasureSpec.makeMeasureSpec(1782, View.MeasureSpec.EXACTLY));
     v.layout(0, 0, 822, 1782);
-    Bitmap bitmap = Bitmap.createBitmap(822, 1782, Bitmap.Config.ARGB_8888);
+    captureLayout(v, name);
+  }
+
+  private void captureLayout(View v, String name) throws Exception {
+    Bitmap bitmap = Bitmap.createBitmap(v.getWidth(), v.getHeight(), Bitmap.Config.ARGB_8888);
     v.draw(new Canvas(bitmap));
     File dir = new File("build/screenshots");
     dir.mkdirs();

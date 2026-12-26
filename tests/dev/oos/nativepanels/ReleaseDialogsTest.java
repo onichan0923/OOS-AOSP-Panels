@@ -2,6 +2,7 @@ package dev.oos.nativepanels;
 
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
+import android.content.Intent;
 import android.view.View;
 import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
@@ -53,6 +54,37 @@ public class ReleaseDialogsTest {
       assertEquals(1, ShadowGitHubUpdates.calls.get());
       assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(UpdateCheckDialog.TAG));
     }
+  }
+
+  @Test public void helpOpensOnlyTheChosenCommunityAndSurvivesRecreation() {
+    try (var ui = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      MainActivity activity = ui.get();
+      View help = activity.getWindow().getDecorView().findViewWithTag("help");
+      help.performClick();
+      help.performClick();
+      ShadowLooper.idleMainLooper();
+      AlertDialog first = dialog(activity, HelpDialog.TAG);
+      assertTrue(first.isShowing());
+      assertNull(shadowOf(activity).getNextStartedActivity());
+      assertCommunityLink(activity, first, R.id.help_myfc, "https://t.me/+6AnXLj3reLI3ZWRl");
+      ui.recreate().visible();
+      ShadowLooper.idleMainLooper();
+      AlertDialog restored = dialog(ui.get(), HelpDialog.TAG);
+      assertCommunityLink(ui.get(), restored, R.id.help_coe, "https://t.me/couiexpressive");
+      restored.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+      ShadowLooper.idleMainLooper();
+      assertFalse(restored.isShowing());
+    }
+  }
+
+  private static void assertCommunityLink(MainActivity activity, AlertDialog dialog, int id, String url) {
+    TextView button = dialog.findViewById(id);
+    assertEquals(activity.getString(R.string.help_telegram, button.getText()), button.getContentDescription());
+    button.performClick();
+    Intent link = shadowOf(activity).getNextStartedActivity();
+    assertEquals(Intent.ACTION_VIEW, link.getAction());
+    assertEquals(url, link.getDataString());
+    assertTrue(dialog.isShowing());
   }
 
   @Test public void homeOpensSummaryAndBundledGplOffline() {
