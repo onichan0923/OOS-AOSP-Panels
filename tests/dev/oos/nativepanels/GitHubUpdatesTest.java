@@ -27,6 +27,17 @@ public class GitHubUpdatesTest {
     return GitHubUpdates.result(installed, GitHubUpdates.newestOnPage(feed, installed, null));
   }
 
+  @Test public void shortMajorReleaseLabelPreservesTheThreePartUpgradePath() throws Exception {
+    var stable = release("v1.0.0", "1.0.0");
+    var update = check("0.6.87", stable);
+    assertEquals(GitHubUpdates.Status.AVAILABLE, update.status());
+    assertEquals("1.0", GitHubUpdates.versionLabel(update.release().version().name()));
+    assertTrue(update.release().page().endsWith("/v1.0.0"));
+    assertEquals(GitHubUpdates.Status.CURRENT, check("1.0.0", stable).status());
+    assertEquals("1.0.1", GitHubUpdates.versionLabel("1.0.1"));
+    assertEquals("1.0.0-test", GitHubUpdates.versionLabel("1.0.0-test"));
+  }
+
   @Test public void stableBuildOnlySeesPublishedStableApksAndComparesNumerically() throws Exception {
     var result = check("0.6.9", release("v0.7.0-test", "0.7.0-test"),
         release("v0.6.15", "0.6.15").put("prerelease", true), release("v0.6.14", null),

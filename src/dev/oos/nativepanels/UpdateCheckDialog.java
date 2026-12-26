@@ -68,8 +68,8 @@ public final class UpdateCheckDialog extends DialogFragment {
     action.setVisibility(View.GONE);
     switch (result.status()) {
       case AVAILABLE -> {
-        dialog.setMessage(getString(R.string.update_available, result.release().version().name(),
-            BuildConfig.VERSION_NAME));
+        dialog.setMessage(getString(R.string.update_available,
+            GitHubUpdates.versionLabel(result.release().version().name()), GitHubUpdates.INSTALLED_LABEL));
         action.setText(R.string.update_view_release);
         action.setOnClickListener(v -> {
           try {
@@ -88,7 +88,7 @@ public final class UpdateCheckDialog extends DialogFragment {
         action.setOnClickListener(v -> check.start());
         action.setVisibility(View.VISIBLE);
       }
-      case CURRENT -> dialog.setMessage(getString(R.string.update_current, BuildConfig.VERSION_NAME));
+      case CURRENT -> dialog.setMessage(getString(R.string.update_current, GitHubUpdates.INSTALLED_LABEL));
       case EMPTY -> dialog.setMessage(getString(R.string.update_empty));
       case CHECKING -> dialog.setMessage(getString(R.string.update_checking));
     }

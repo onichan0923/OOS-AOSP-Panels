@@ -395,8 +395,13 @@ public class ScreenTest {
       ShadowLooper.idleMainLooper();
       View decor = activity.getWindow().getDecorView();
       String shortName = "ja".equals(tag) ? "しらさぎ" : "Shirasagi";
-      TextView heading = (TextView) findText(decor, shortName);
+      TextView heading = decor.findViewWithTag("home_title");
       assertNotNull(heading);
+      String version = GitHubUpdates.INSTALLED_LABEL;
+      assertEquals(shortName + "\u2002" + version, heading.getText().toString());
+      String spokenVersion = activity.getString(R.string.installed_version, version);
+      assertEquals(shortName + " " + spokenVersion, heading.getContentDescription().toString());
+      assertNull(findText(decor, spokenVersion));
       var pm = activity.getPackageManager();
       assertEquals(shortName, activity.getTitle().toString());
       assertEquals(fullName, activity.getApplicationInfo().loadLabel(pm).toString());
@@ -408,6 +413,9 @@ public class ScreenTest {
       assertTrue(heading.getHeight() >= heading.getLayout().getHeight());
       assertEquals(new MaterialTextView(activity).getLetterSpacing(), heading.getLetterSpacing(), 0f);
       assertEquals(1, heading.getLineCount());
+      assertTrue(heading.getLayout().getPrimaryHorizontal(shortName.length() + 1)
+          > heading.getLayout().getPrimaryHorizontal(shortName.length()));
+      assertTrue(heading.getLayout().getLineRight(0) <= heading.getWidth());
       assertEquals(0, heading.getLayout().getEllipsisCount(0));
       assertNotNull(findText(decor, picker));
       assertNotNull(findText(decor, activity.getString(R.string.privacy)));

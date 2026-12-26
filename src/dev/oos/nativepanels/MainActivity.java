@@ -8,7 +8,12 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.text.LineBreakConfig;
 import android.os.*;
 import android.text.Layout;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextPaint;
+import android.text.style.AbsoluteSizeSpan;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.TypefaceSpan;
 import android.util.TypedValue;
 import android.view.*;
 import android.widget.*;
@@ -234,7 +239,19 @@ public final class MainActivity extends AppCompatActivity {
         super.onMeasure(widthSpec, heightSpec);
       }
     };
-    title.setText(getTitle());
+    // Keep the version on the title baseline and measure both before sizing the title.
+    String version = GitHubUpdates.INSTALLED_LABEL;
+    SpannableString heading = new SpannableString(getTitle() + "\u2002" + version);
+    int start = heading.length() - version.length();
+    int versionSize = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14,
+        getResources().getDisplayMetrics()));
+    heading.setSpan(new AbsoluteSizeSpan(versionSize), start, heading.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    heading.setSpan(new TypefaceSpan("sans-serif"), start, heading.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    heading.setSpan(new ForegroundColorSpan(color(com.google.android.material.R.attr.colorOnSurfaceVariant)),
+        start, heading.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    title.setTag("home_title");
+    title.setText(heading);
+    title.setContentDescription(getTitle() + " " + getString(R.string.installed_version, version));
     title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
     title.setTextColor(color(com.google.android.material.R.attr.colorOnSurface));
     title.setIncludeFontPadding(false);
@@ -344,10 +361,6 @@ public final class MainActivity extends AppCompatActivity {
     });
     aboutAction(about, R.string.license_title, R.drawable.ic_diagnostics,
         v -> new LicenseDialog().showNow(getSupportFragmentManager(), "license"));
-    MaterialTextView version = supportingText(getString(R.string.installed_version, BuildConfig.VERSION_NAME));
-    version.setGravity(Gravity.CENTER);
-    margin(version, 16, 0);
-    page.addView(version);
 
     updatePermissionScope(permissionScope.state());
     updateBluetoothScope(bluetoothDetailsScope.state());

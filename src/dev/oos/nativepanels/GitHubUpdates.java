@@ -14,6 +14,13 @@ import org.json.JSONObject;
 
 final class GitHubUpdates {
   private static final String REPO = "onichan0923/OOS-AOSP-Panels";
+  static final String INSTALLED_LABEL = versionLabel(BuildConfig.VERSION_NAME);
+
+  // Older clients require three components in release tags and APK filenames.
+  static String versionLabel(String version) {
+    return version.replaceFirst("^(\\d+\\.\\d+)\\.0$", "$1");
+  }
+
   private static final Pattern TAG = Pattern.compile(
       "v?(([0-9]{1,9})\\.([0-9]{1,9})\\.([0-9]{1,9})(-test)?)(?:-build\\.[0-9]+\\.[0-9]+)?");
 

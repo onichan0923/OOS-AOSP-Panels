@@ -34,7 +34,7 @@ public class ReleaseDialogsTest {
   }
 
   @Test public void startupChecksBeforeFocusAndDefersOnlyThePrompt() throws Exception {
-    var release = new GitHubUpdates.Release(GitHubUpdates.Version.parse("1.0.0"), "v1.0.0");
+    var release = new GitHubUpdates.Release(GitHubUpdates.Version.parse("1.1.0"), "v1.1.0");
     ShadowGitHubUpdates.response = new GitHubUpdates.Result(GitHubUpdates.Status.AVAILABLE, release);
     try (var ui = Robolectric.buildActivity(MainActivity.class).create()) {
       MainActivity activity = ui.get();
@@ -44,8 +44,8 @@ public class ReleaseDialogsTest {
       ui.start().resume().visible().windowFocusChanged(true);
       ShadowLooper.idleMainLooper();
       AlertDialog prompt = dialog(activity, UpdateCheckDialog.TAG);
-      assertTrue(message(prompt).contains("1.0.0"));
-      assertTrue(message(prompt).contains(BuildConfig.VERSION_NAME));
+      assertEquals(activity.getString(R.string.update_available, "1.1", GitHubUpdates.INSTALLED_LABEL),
+          message(prompt));
       prompt.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
       ShadowLooper.idleMainLooper();
       ui.recreate().visible().windowFocusChanged(true);
@@ -72,17 +72,17 @@ public class ReleaseDialogsTest {
   @Test public void checkResultSurvivesRotationAndOpensTheMatchingRelease() throws Exception {
     try (var ui = Robolectric.buildActivity(MainActivity.class).setup()) {
       MainActivity initial = ui.get();
-      var release = new GitHubUpdates.Release(GitHubUpdates.Version.parse("1.0.0"), "v1.0.0");
+      var release = new GitHubUpdates.Release(GitHubUpdates.Version.parse("1.1.1"), "v1.1.1");
       finishCheck(initial);
       ShadowGitHubUpdates.response = new GitHubUpdates.Result(GitHubUpdates.Status.AVAILABLE, release);
       button(initial, R.string.check_updates).performClick();
       finishCheck(initial);
       assertEquals(2, ShadowGitHubUpdates.calls.get());
-      assertTrue(message(dialog(initial, "updates")).contains("1.0.0"));
+      assertTrue(message(dialog(initial, "updates")).contains("1.1.1"));
       ui.recreate();
       ShadowLooper.idleMainLooper();
       AlertDialog updates = dialog(ui.get(), "updates");
-      assertTrue(message(updates).contains("1.0.0"));
+      assertTrue(message(updates).contains("1.1.1"));
       updates.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
       assertEquals(release.page(), shadowOf(ui.get()).getNextStartedActivity().getDataString());
     }
@@ -100,7 +100,7 @@ public class ReleaseDialogsTest {
         ShadowLooper.idleMainLooper();
         assertNull(activity.getSupportFragmentManager().findFragmentByTag(UpdateCheckDialog.TAG));
       }
-      var release = new GitHubUpdates.Release(GitHubUpdates.Version.parse("1.0.0"), "v1.0.0");
+      var release = new GitHubUpdates.Release(GitHubUpdates.Version.parse("1.1.0"), "v1.1.0");
       check.result.setValue(new GitHubUpdates.Result(GitHubUpdates.Status.AVAILABLE, release));
       ShadowLooper.idleMainLooper();
       dialog(activity, UpdateCheckDialog.TAG).getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
