@@ -231,6 +231,7 @@ public final class ModuleEntry extends XposedModule {
       installed.add(key);
     } catch (Throwable e) {
       if ("combined-qs".equals(key)) runtime.combinedQs.error = Log.getStackTraceString(e);
+      if ("channels".equals(key)) runtime.channels.installFailed(e);
       log(Log.ERROR, "OOSNativePanels", "Failed to install hook: " + key, e);
     }
   }

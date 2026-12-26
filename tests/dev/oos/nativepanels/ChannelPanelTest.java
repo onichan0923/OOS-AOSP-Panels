@@ -5,6 +5,7 @@ import static org.junit.Assert.*;
 import android.app.Application;
 import android.app.KeyguardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.view.View;
 import io.github.libxposed.api.XposedInterface;
@@ -32,6 +33,19 @@ public class ChannelPanelTest {
     static void $r8$lambda$wrong(View row, Menu menu, boolean show, $ExternalSyntheticLambda8 done) {}
   }
 
+  static class Reordered {
+    static class $ExternalSyntheticLambda3 { Object invoke() { return this; } }
+    static void tryShowPopupMenu$lambda$2(Reordered menu, $ExternalSyntheticLambda3 done,
+        Row row, boolean show) {}
+  }
+
+  @Test public void readsEachCaptureFromItsOwnArgumentAfterReordering() throws Exception {
+    var binding = ChannelPanel.popupAction(Reordered.class, Row.class);
+    assertEquals(2, binding.row());
+    assertEquals(3, binding.longPress());
+    assertEquals(1, binding.completion());
+  }
+
   static class Ambiguous {
     static class $ExternalSyntheticLambda0 { Object invoke() { return this; } }
     static void $r8$lambda$a(Row row, Ambiguous menu, boolean show, $ExternalSyntheticLambda0 done) {}
@@ -39,15 +53,39 @@ public class ChannelPanelTest {
   }
 
   @Test public void acceptsRenamedActionAndRenumberedCompletionOnly() throws Exception {
-    Method action = ChannelPanel.popupAction(Menu.class, Row.class);
+    var binding = ChannelPanel.popupAction(Menu.class, Row.class);
+    Method action = binding.method();
+    assertEquals(0, binding.row());
+    assertEquals(2, binding.longPress());
+    assertEquals(3, binding.completion());
     assertEquals("$r8$lambda$changed", action.getName());
     Menu.$ExternalSyntheticLambda8 completion = new Menu.$ExternalSyntheticLambda8();
     assertSame(completion, action.invoke(null, null, new Menu(), true, completion));
   }
 
   @Test public void neverGuessesBetweenUnknownOrAmbiguousPopupActions() {
-    assertThrows(NoSuchMethodException.class, () -> ChannelPanel.popupAction(Menu.class, Object.class));
-    assertThrows(NoSuchMethodException.class, () -> ChannelPanel.popupAction(Ambiguous.class, Row.class));
+    var missing = assertThrows(NoSuchMethodException.class, () -> ChannelPanel.popupAction(Menu.class, Object.class));
+    assertTrue(missing.getMessage().contains("tryShowPopupMenu(Row,Menu,boolean,"));
+    var ambiguous = assertThrows(NoSuchMethodException.class, () -> ChannelPanel.popupAction(Ambiguous.class, Row.class));
+    assertTrue(ambiguous.getMessage().contains("$r8$lambda$a("));
+    assertTrue(ambiguous.getMessage().contains("$r8$lambda$b("));
+  }
+
+  @Test public void missingEntrypointReportsTheInstallErrorAndPreservesPreviousChoice() throws Exception {
+    try (var host = new TestSystemUiReceiver()) {
+      host.preferences.edit().putBoolean("channels", true).apply();
+      ChannelPanel panel = host.runtime.channels;
+      panel.installFailed(new NoSuchMethodException("No compatible notification popup action"));
+      assertTrue(panel.report().contains("hook=unavailable enabled=true presses=0"));
+      assertTrue(panel.report().contains("NoSuchMethodException: No compatible notification popup action"));
+      Intent set = new Intent().putExtra("command", "set").putExtra("feature", "channels");
+      var reply = host.runtime.handleCommand(set.putExtra("enabled", true));
+      assertEquals(Protocol.UNAVAILABLE, reply.code());
+      assertFalse(reply.values().getBundle(Protocol.AVAILABLE).getBoolean("channels"));
+      assertTrue(reply.values().getBoolean("channels"));
+      assertEquals(1, host.runtime.handleCommand(set.putExtra("enabled", false)).code());
+      assertFalse(host.preferences.getBoolean("channels", true));
+    }
   }
 
   static class Row extends View {

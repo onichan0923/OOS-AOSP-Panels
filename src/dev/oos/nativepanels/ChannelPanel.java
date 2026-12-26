@@ -17,6 +17,7 @@ import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
+import java.util.Arrays;
 
 /** Runs on the posted, policy-checked OOS row action before its popup animation starts. */
 final class ChannelPanel {
@@ -26,6 +27,7 @@ final class ChannelPanel {
   private final PanelRuntime r;
   private WeakReference<Dialog> active = new WeakReference<>(null);
   private String hook = "unavailable";
+  private String installError = "";
   private String last = "none";
   private int presses;
 
@@ -33,39 +35,66 @@ final class ChannelPanel {
     this.r = r;
   }
 
-  // R8 regenerates the lambda name and may renumber the completion on each SystemUI build.
-  // Match only the unique posted action, downstream of tryShowPopupMenu's policy checks.
-  static Method popupAction(Class<?> menu, Class<?> row) throws NoSuchMethodException {
-    Method match = null;
-    for (Method m : menu.getDeclaredMethods()) {
-      if (!Modifier.isStatic(m.getModifiers()) || !m.getName().startsWith("$r8$lambda$")
-          || m.getParameterCount() != 4) continue;
-      Class<?>[] p = m.getParameterTypes();
-      if (p[0] != row || p[1] != menu || p[2] != boolean.class
-          || !(p[3].getName().startsWith(menu.getName() + "$$ExternalSyntheticLambda")
-              || p[3].getName().equals("kotlin.jvm.functions.Function0"))) continue;
-      Class<?> result = m.getReturnType();
+  record PopupAction(Method method, int row, int longPress, int completion) {}
+
+  // Only the posted action after tryShowPopupMenu's policy checks carries all four
+  // captures. Compiler-generated names and the capture order can change independently.
+  static PopupAction popupAction(Class<?> menu, Class<?> row) throws NoSuchMethodException {
+    PopupAction match = null;
+    Method[] methods = menu.getDeclaredMethods();
+    for (Method method : methods) {
+      String name = method.getName();
+      if (!Modifier.isStatic(method.getModifiers()) || method.getParameterCount() != 4
+          || !(name.startsWith("$r8$lambda$") || name.startsWith("tryShowPopupMenu$lambda$"))) continue;
+      Class<?> result = method.getReturnType();
       if (result != void.class && result != Object.class && !result.getName().equals("kotlin.Unit")) continue;
+      var params = Arrays.asList(method.getParameterTypes());
+      int rowIndex = params.indexOf(row), menuIndex = params.indexOf(menu), flagIndex = params.indexOf(boolean.class);
+      if (rowIndex < 0 || menuIndex < 0 || flagIndex < 0) continue;
+      int doneIndex = 0;
+      while (doneIndex == rowIndex || doneIndex == menuIndex || doneIndex == flagIndex) doneIndex++;
+      Class<?> done = params.get(doneIndex);
+      if (!done.getName().startsWith(menu.getName() + "$$ExternalSyntheticLambda")
+          && !done.getName().equals("kotlin.jvm.functions.Function0")) continue;
       try {
-        if (Modifier.isStatic(p[3].getDeclaredMethod("invoke").getModifiers())) continue;
+        if (Modifier.isStatic(done.getDeclaredMethod("invoke").getModifiers())) continue;
       } catch (NoSuchMethodException absent) { continue; }
-      if (match != null) throw new NoSuchMethodException("Ambiguous notification popup actions");
-      match = m;
+      if (match != null) throw new NoSuchMethodException("Ambiguous notification popup actions" + signatures(methods, row));
+      match = new PopupAction(method, rowIndex, flagIndex, doneIndex);
     }
-    if (match == null) throw new NoSuchMethodException("No compatible notification popup action");
+    if (match == null) throw new NoSuchMethodException("No compatible notification popup action" + signatures(methods, row));
     return match;
   }
 
+  // On an unfamiliar ROM, include only the menu's method shapes. No notification data is read.
+  private static String signatures(Method[] methods, Class<?> row) {
+    StringBuilder out = new StringBuilder();
+    for (Method m : methods) {
+      Class<?>[] parameters = m.getParameterTypes();
+      if (!m.getName().contains("PopupMenu") && !Arrays.asList(parameters).contains(row)) continue;
+      out.append(' ').append(m.getName()).append('(');
+      for (int i = 0; i < parameters.length; i++) {
+        if (i != 0) out.append(',');
+        out.append(parameters[i].getSimpleName());
+      }
+      out.append(")->").append(m.getReturnType().getSimpleName());
+      if (out.length() >= 1000) break;
+    }
+    return out.toString();
+  }
+
   void install() throws Throwable {
-    Method action = popupAction(r.type(MENU), r.type(ROW + "ExpandableNotificationRow"));
-    r.module.hook(action).setId("native-panels:notification-channel")
+    PopupAction action = popupAction(r.type(MENU), r.type(ROW + "ExpandableNotificationRow"));
+    r.module.hook(action.method()).setId("native-panels:notification-channel")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(c -> {
-          if (!Boolean.TRUE.equals(c.getArg(2)) || Looper.myLooper() != Looper.getMainLooper()
-              || !(c.getArg(0) instanceof View row) || c.getArg(3) == null || !tryShow(row)) return c.proceed();
+          if (!Boolean.TRUE.equals(c.getArg(action.longPress())) || Looper.myLooper() != Looper.getMainLooper()
+              || !(c.getArg(action.row()) instanceof View row) || c.getArg(action.completion()) == null
+              || !tryShow(row)) return c.proceed();
           // The original completion resets the exposed swipe menu and shade overscroll.
-          return Reflect.call(c.getArg(3), "invoke");
+          return Reflect.call(c.getArg(action.completion()), "invoke");
         });
-    hook = action.getName();
+    hook = action.method().getName();
+    installError = "";
     r.channelsHook = true;
     // ART can inline the action into the posted Function0.invoke on the original OOS layout.
     try {
@@ -75,9 +104,14 @@ final class ChannelPanel {
     }
   }
 
+  void installFailed(Throwable failure) {
+    // Installation precedes Application.onCreate. Resources and the command receiver may not exist yet.
+    installError = " install=" + failure;
+  }
+
   String report() {
     return "Notification channels: hook=" + hook + " enabled=" + r.enabled("channels")
-        + " presses=" + presses + " last=" + last;
+        + " presses=" + presses + " last=" + last + installError;
   }
 
   boolean tryShow(View row) {
