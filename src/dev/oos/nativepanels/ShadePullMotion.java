@@ -91,8 +91,10 @@ final class ShadePullMotion {
 
   private Pane pane(Object controller, Object expectedList) throws ReflectiveOperationException {
     if (headsUp == null || controller == null || bar.getInt(controller) != CombinedQsExpansion.SHADE
-        || dozing.getBoolean(controller) || !policy.getBoolean(controller) || transition.getFloat(controller) > 0f
-        || !runtime.combinedQs.layout.acceptsPullMotion(fragment.get(controller))) return Pane.STOCK;
+        || dozing.getBoolean(controller) || !policy.getBoolean(controller) || transition.getFloat(controller) > 0f)
+      return Pane.STOCK;
+    ShadeDecor decor = runtime.combinedQs.layout.pullOwner(fragment.get(controller));
+    if (decor == null) return Pane.STOCK;
     Object stackController = listController.get(controller);
     if (stackController == null) return Pane.STOCK;
     Object list = listView.invoke(stackController);
@@ -100,7 +102,10 @@ final class ShadePullMotion {
     Object owner = list == null ? null : panel.get(list);
     if (owner == null || bouncer.getBoolean(owner) || fromHeadsUp.getBoolean(owner) || pinned.getBoolean(list)
         || headsUpAway.getBoolean(list) || (Boolean)headsUp.invoke(list)) return Pane.STOCK;
-    return split.getBoolean(controller) ? Pane.SPLIT : Pane.PORTRAIT;
+    // Use the same pane geometry as the header, scrim and touch routing,
+    // including during the first controller update after a rotation.
+    return SplitShadeChrome.split(decor.frame, split.getBoolean(controller), (View)list)
+        ? Pane.SPLIT : Pane.PORTRAIT;
   }
 
   XposedInterface.Hooker openingScrollHook(Class<?> list) throws ReflectiveOperationException {

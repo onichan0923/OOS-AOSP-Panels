@@ -592,6 +592,28 @@ public class ShadeDecorTest {
     decor.dispose();
   }
 
+  @Test public void liveLocaleSwitchReformatsTheSameHeaderInBothHourModes() {
+    Context context = RuntimeEnvironment.getApplication();
+    ShadeDecor decor = new ShadeDecor(new FrameLayout(context), null, null);
+    decor.install();
+    try {
+      LinearLayout header = (LinearLayout)decor.createHeaderHost(context).getChildAt(0);
+      TextClock date = (TextClock)header.getChildAt(1);
+      Configuration config = new Configuration(context.getResources().getConfiguration());
+      for (java.util.Locale locale : new java.util.Locale[]{java.util.Locale.US, java.util.Locale.JAPAN}) {
+        config.setLocale(locale);
+        header.dispatchConfigurationChanged(config);
+        String pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "MMMEd");
+        assertSame(date, header.getChildAt(1));
+        assertEquals(locale, date.getTextLocale());
+        assertEquals(pattern, date.getFormat12Hour());
+        assertEquals(pattern, date.getFormat24Hour());
+      }
+    } finally {
+      decor.dispose();
+    }
+  }
+
   @Test public void japaneseDateAndBatteryAreBoundToTheFrameLifecycle() {
     Context c = RuntimeEnvironment.getApplication();
     FrameLayout frame = new FrameLayout(c);

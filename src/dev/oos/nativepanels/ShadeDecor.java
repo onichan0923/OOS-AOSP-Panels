@@ -166,7 +166,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
         super.onConfigurationChanged(config);
         applyHeaderTypography();
         estimate.expanded(false);
-        refreshHeaderSettings();
+        refreshHeaderSettings(config);
         refreshInsets = true;
         checkOrientation();
         if (statusIcons != null) statusIcons.updateSpacing();
@@ -508,7 +508,19 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
   private int styledNightMode = -1;
 
   void refreshHeaderSettings() {
-    Locale current = context.getResources().getConfiguration().getLocales().get(0);
+    refreshHeaderSettings(context.getResources().getConfiguration());
+  }
+
+  private void refreshHeaderSettings(Configuration config) {
+    Locale current = config.getLocales().isEmpty() ? Locale.getDefault() : config.getLocales().get(0);
+    if (!current.equals(locale)) {
+      locale = current;
+      clock.setTextLocale(current);
+      date.setTextLocale(current);
+      String day = DateFormat.getBestDateTimePattern(current, "MMMEd");
+      date.setFormat12Hour(day);
+      date.setFormat24Hour(day);
+    }
     boolean seconds = runtime != null && runtime.enabled(Protocol.QS_CLOCK_SECONDS);
     // TextClock owns the visibility-aware ticker and the user's 12/24-hour selection.
     clock.setFontFeatureSettings(seconds ? "tnum" : null);
@@ -517,11 +529,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
   }
 
   private void style() {
-    locale = context.getResources().getConfiguration().getLocales().get(0);
     refreshHeaderSettings();
-    String day = DateFormat.getBestDateTimePattern(locale, "MMMEd");
-    date.setFormat12Hour(day);
-    date.setFormat24Hour(day);
     styledNightMode = context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
     boolean dark = styledNightMode == Configuration.UI_MODE_NIGHT_YES;
     foreground = context.getColor(dark ? android.R.color.system_neutral1_100 : android.R.color.system_neutral1_900);
@@ -859,7 +867,10 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     if (disposed) return true;
     checkOrientation();
     if (!open) return true;
-    if ((context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) != styledNightMode) style();
+    Configuration config = context.getResources().getConfiguration();
+    if ((config.uiMode & Configuration.UI_MODE_NIGHT_MASK) != styledNightMode) style();
+    else if (!config.getLocales().isEmpty() && !config.getLocales().get(0).equals(locale))
+      refreshHeaderSettings(config);
     try {
       boolean editing = layout.isEditing();
       boolean split = !lockedShade && !editing && splitLayout();

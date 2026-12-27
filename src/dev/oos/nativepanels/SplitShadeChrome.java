@@ -29,11 +29,29 @@ final class SplitShadeChrome {
     return frame;
   }
 
-  static boolean split(View frame, boolean reported) {
+  static boolean split(View frame, boolean reported, View list) {
     if (!landscape(frame)) return false;
     View root = frame.getRootView();
-    if (root.getWidth() <= root.getHeight()) return false;
-    return reported || narrow(frame.getWidth(), root.getWidth()) || narrow(qsSlot(frame).getWidth(), root.getWidth());
+    int width = root.getWidth();
+    if (width <= root.getHeight()) return false;
+    View slot = qsSlot(frame);
+    if (!narrow(slot.getWidth(), width)) slot = frame;
+    if (!narrow(slot.getWidth(), width)) return reported;
+    // A full-window scroller can draw into just one half. Retain the narrow
+    // QS fallback until both panes have useful bounds in the same window.
+    if (list == null || list.getRootView() != root || !narrow(list.getWidth(), width)) return true;
+    return separated(layoutCoordinate(slot, true), slot.getWidth(),
+        layoutCoordinate(list, true), list.getWidth(), width);
+  }
+
+  static boolean separated(int qsLeft, int qsWidth, int listLeft, int listWidth, int window) {
+    // OPD2513 centres a narrower column on a wide display. Insets and rounding
+    // can put its two centres on opposite sides of the midpoint. Require that
+    // most of the narrower pane also lies outside the other pane.
+    int overlap = Math.min(qsLeft + qsWidth, listLeft + listWidth) - Math.max(qsLeft, listLeft);
+    if (2 * overlap >= Math.min(qsWidth, listWidth)) return false;
+    int qs = 2 * qsLeft + qsWidth, notifications = 2 * listLeft + listWidth;
+    return (qs < window && notifications > window) || (notifications < window && qs > window);
   }
 
   static boolean narrow(int pane, int window) {

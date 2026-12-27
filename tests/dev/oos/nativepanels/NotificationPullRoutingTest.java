@@ -64,17 +64,20 @@ public class NotificationPullRoutingTest {
   Stack stack;
   ShadePullMotion motion;
   ShadeDecor decor;
+  ShadeLayout layout;
 
   @Before public void setUp() throws Exception {
     Activity activity = Robolectric.buildActivity(Activity.class).setup().visible().get();
     FrameLayout frame = new FrameLayout(activity);
-    activity.setContentView(frame);
+    FrameLayout panel = new FrameLayout(activity);
+    activity.setContentView(panel);
+    panel.addView(frame);
     stack = new Stack(activity);
-    frame.addView(stack);
+    panel.addView(stack);
     qs.listController = stack;
     stack.panelQs = qs;
     PanelRuntime runtime = new PanelRuntime(null, getClass().getClassLoader());
-    ShadeLayout layout = runtime.combinedQs.layout;
+    layout = runtime.combinedQs.layout;
     layout.select(qs.fragment);
     decor = new ShadeDecor(frame, layout, runtime);
     Reflect.field(ShadeLayout.class, "decor").set(layout, new WeakReference<>(decor));
@@ -148,11 +151,11 @@ public class NotificationPullRoutingTest {
     }
   }
 
-  @Test public void wholeStackSplitKeyguardAndUnknownExtensionsKeepSystemAnimationPolicy() throws Throwable {
+  @Test public void wholeStackKeyguardAndUnknownExtensionsKeepSystemAnimationPolicy() throws Throwable {
     assertSystemRowAnimation();
     stack.mExt.stackAlpha = false;
     qs.split = true;
-    assertSystemRowAnimation();
+    assertEquals(PORTRAIT, motion.listPane(stack)); // Stale split flag after rotating to portrait.
     qs.split = false;
     qs.bar = CombinedQsExpansion.KEYGUARD;
     assertSystemRowAnimation();
@@ -204,10 +207,12 @@ public class NotificationPullRoutingTest {
     expandStack(true);
     expandStack(false);
     qs.bar = CombinedQsExpansion.SHADE;
-    qs.split = true;
-    expandStack(true);
     assertEquals(800, stack.ownScrollY);
     assertEquals(0, stack.resets);
+    qs.split = true; // A stale flag must not prevent the next portrait scroll reset.
+    expandStack(true);
+    assertEquals(0, stack.ownScrollY);
+    assertEquals(1, stack.resets);
   }
 
   @Test public void scrollRecoveryAlsoWorksWithRowAlphaAndWithAnUnknownAnimationMode() throws Throwable {
@@ -242,8 +247,7 @@ public class NotificationPullRoutingTest {
       assertEquals(PORTRAIT, motion.pane(qs));
     }
     qs.split = true;
-    assertEquals(SPLIT, motion.listPane(stack));
-    qs.split = false;
+    assertEquals(PORTRAIT, motion.pane(qs));
     assertEquals(STOCK, motion.listPane(stack));
   }
 
@@ -282,14 +286,35 @@ public class NotificationPullRoutingTest {
   }
 
   @Test @Config(qualifiers = "land")
-  public void landscapeKeepsPreviousRoutingForSingleAndSplitPanes() throws Throwable {
+  public void landscapeUsesSameGeometryForRowsHeaderAndScrim() throws Throwable {
+    View root = decor.frame.getRootView();
+    root.layout(0, 0, 2000, 1000);
+    qs.split = true;
+    layout.notificationScrim.bind(qs, true);
+    Reflect.field(NotificationStackScrim.class, "stack").set(layout.notificationScrim, stack);
+    decor.frame.layout(599, 0, 1399, 1000);
+    stack.layout(635, 0, 1435, 1000);
+    stack.setTranslationX(900); // A temporary animation must not split the centred column.
     stack.ownScrollY = 800;
     expandStack(true);
     assertEquals(800, stack.ownScrollY);
+    assertEquals(false, decor.splitLayout());
     assertEquals(PORTRAIT, motion.listPane(stack));
     assertSystemRowAnimation();
-    qs.split = true;
+    stack.setTranslationX(0);
+    decor.frame.layout(0, 0, 960, 1000);
+    stack.layout(1040, 0, 2000, 1000);
+    for (boolean flag : new boolean[]{true, false}) {
+      qs.split = flag;
+      layout.notificationScrim.bind(qs, flag);
+      Reflect.field(NotificationStackScrim.class, "stack").set(layout.notificationScrim, stack);
+      assertEquals(true, decor.splitLayout());
+      assertEquals(SPLIT, motion.listPane(stack));
+      assertSystemRowAnimation();
+    }
+    stack.layout(0, 0, 2000, 1000);
     assertEquals(SPLIT, motion.listPane(stack));
-    assertSystemRowAnimation();
+    stack.layout(0, 0, 0, 0);
+    assertEquals(SPLIT, motion.listPane(stack));
   }
 }

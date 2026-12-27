@@ -75,6 +75,7 @@ final class ShadeLayout {
   }
 
   void warn(Throwable failure) {
+    failure = Reflect.unwrap(failure);
     String message = failure.toString();
     if (message.equals(warning)) return;
     warning = message;
@@ -536,9 +537,14 @@ final class ShadeLayout {
   boolean isSelected(Object fragment) { return fragment != null && fragment == selected.get(); }
 
   boolean acceptsPullMotion(Object fragment) throws ReflectiveOperationException {
+    return pullOwner(fragment) != null;
+  }
+
+  ShadeDecor pullOwner(Object fragment) throws ReflectiveOperationException {
     ShadeDecor owner = decor.get();
     return isSelected(fragment) && owner != null && editing != null && owner.frame.isAttachedToWindow()
-        && !owner.preview.visible() && !runtime.settingsLaunch.isTracking(owner.frame) && !isEditing();
+        && !owner.preview.visible() && !runtime.settingsLaunch.isTracking(owner.frame) && !isEditing()
+        ? owner : null;
   }
 
   ShadeDecor compositionOwner(Object composer) {

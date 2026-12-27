@@ -75,3 +75,17 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.15.1'
 }
+
+// Run the lightweight View stubs in a separate JVM so they never shadow Robolectric.
+def hostRegressionTest = tasks.register('hostRegressionTest', Exec) {
+    group = 'verification'
+    dependsOn 'compileDebugJavaWithJavac'
+    doFirst {
+        def compiled = project.tasks.getByName('compileDebugJavaWithJavac')
+        def cp = project.files(compiled.destinationDirectory, compiled.classpath, project.android.bootClasspath)
+        commandLine 'python3', 'host-tests/run.py', cp.asPath
+    }
+}
+if (System.getenv('GITHUB_ACTIONS') == 'true') {
+    tasks.matching { it.name == 'testDebugUnitTest' }.configureEach { dependsOn hostRegressionTest }
+}

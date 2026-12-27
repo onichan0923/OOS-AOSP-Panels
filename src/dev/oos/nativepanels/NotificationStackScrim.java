@@ -233,7 +233,11 @@ final class NotificationStackScrim {
   }
 
   boolean isSplit() { return effectiveSplit; }
-  boolean splitFor(View frame) { return SplitShadeChrome.split(frame, splitShade); }
+  boolean splitFor(View frame) {
+    if (!SplitShadeChrome.landscape(frame)) return false;
+    if (controller != null) resolveStack(frame);
+    return SplitShadeChrome.split(frame, splitShade, stack);
+  }
 
   private void releaseColumn() {
     if (splitLayer == null) return;
@@ -247,19 +251,25 @@ final class NotificationStackScrim {
     splitLayer = null;
   }
 
-  private void updateColumn(View frame, int alpha) throws ReflectiveOperationException {
+  private void resolveStack(View frame) {
     if (stack == null || !stack.isAttachedToWindow() || stack.getRootView() != frame.getRootView()) {
       stack = null;
       try {
         Object owner = Reflect.field(controller.getClass(), "mNotificationStackScrollLayoutController").get(controller);
         Object candidate = owner == null ? null : Reflect.method(owner.getClass(), "getView").invoke(owner);
         if (candidate instanceof View v && v.getRootView() == frame.getRootView()) stack = v;
-      } catch (ReflectiveOperationException unavailable) { /* Look up the live view in this shade window below. */ }
+      } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+        // Fall back to the stack in this window if the vendor controller differs.
+      }
       if (stack == null) {
         if (stackId == 0) stackId = frame.getResources().getIdentifier("notification_stack_scroller", "id", Protocol.TARGET);
         stack = stackId == 0 ? null : frame.getRootView().findViewById(stackId);
       }
     }
+  }
+
+  // splitFor has already resolved the stack for this update.
+  private void updateColumn(View frame, int alpha) throws ReflectiveOperationException {
     if (stack == null || !stack.isShown() || !(stack.getParent() instanceof ViewGroup parent)) {
       hide(); problem = "waiting for live notification stack"; return;
     }

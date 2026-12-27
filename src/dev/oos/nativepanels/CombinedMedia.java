@@ -32,7 +32,8 @@ final class CombinedMedia {
   private Class<?> listenerType;
   private Method getState, setState, getEntries, getValue, getId, getToken, isPlaying,
       hasActive, hasAny, isSwipedAway, add, remove, addListener, removeListener;
-  private boolean installed, rendered;
+  private final MediaDiagnostics diagnostics = new MediaDiagnostics();
+  private boolean installed;
   private boolean movablePlayer;
   private Scenes currentScenes = Scenes.LEGACY;
   final QsExpansionFrames frames = new QsExpansionFrames();
@@ -148,12 +149,11 @@ final class CombinedMedia {
         Object placement = c.getArg(2) == null ? base : c.getArg(2);
         Object vmFactory = c.getArg(3), presentation = c.getArg(4), dismiss = c.getArg(5), uiBehavior = c.getArg(6);
         Object visible = c.getArg(7), expansion = c.getArg(9);
-        rendered = true;
         movablePlayer = move;
         if (scenes == Scenes.EXPANDED_ONLY) {
           // QuickSettingsContent already owns the grid's native fade and anchored translation.
           // An independent shared element with no visible QQS counterpart can switch in at the endpoint.
-          render.invoke(null, vmFactory, presentation, uiBehavior, dismiss, placement, visible, null,
+          diagnostics.render(render, vmFactory, presentation, uiBehavior, dismiss, placement, visible, null,
               where, expansion, composition, 0, 0x40);
           return null;
         }
@@ -170,7 +170,7 @@ final class CombinedMedia {
           Object block = Proxy.newProxyInstance(runtime.loader, new Class<?>[]{three}, (proxy, m, args) ->
               switch (m.getName()) {
                 case "invoke" -> {
-                  render.invoke(null, vmFactory, presentation, uiBehavior, dismiss, player, visible, null, where,
+                  diagnostics.render(render, vmFactory, presentation, uiBehavior, dismiss, player, visible, null, where,
                       expansion, args[1], 0, 0x40);
                   yield unit;
                 }
@@ -230,6 +230,21 @@ final class CombinedMedia {
       removeListener = legacyFilter.getMethod("removeListener", listenerType);
     } catch (ReflectiveOperationException e) { layout.warn(e); }
     installed = true;
+    // The outer carousel receives its model even if AnimatedVisibility hides the content.
+    try {
+      Method carouselEntry = renderer.getDeclaredMethod("CardCarousel",
+          runtime.type(MEDIA + "remedia.ui.viewmodel.MediaViewModel"), style, behavior,
+          function, modifier, function, function, composer, int.class);
+      runtime.module.hook(carouselEntry).setId("native-panels:media-diagnostics")
+          .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
+            Object player = chain.getArg(0);
+            if (listening && !diagnostics.observing(player) && layout.compositionOwner(chain.getArg(7)) != null)
+              diagnostics.observe(player);
+            return chain.proceed();
+          });
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError missing) {
+      // An older renderer still reports feed and render status.
+    }
   }
 
   record CompactEndpoint(Object compressed, Object height) {
@@ -426,7 +441,7 @@ final class CombinedMedia {
   void bind(Object owner) {
     stop();
     model = owner;
-    rendered = movablePlayer = false;
+    movablePlayer = false;
     currentScenes = Scenes.LEGACY;
     frames.reset();
   }
@@ -512,6 +527,7 @@ final class CombinedMedia {
   }
 
   void stop() {
+    diagnostics.clear();
     ripple.clear();
     main.removeCallbacks(refresh);
     listening = false;
@@ -539,7 +555,7 @@ final class CombinedMedia {
       try { state = scenes().name(); } catch (ReflectiveOperationException ignored) {}
     }
     return "QS media: listening=" + listening + " bridged=" + entries.size()
-        + " nativeRendered=" + rendered + " scenes=" + state
+        + diagnostics.report(repository, runtime.locked()) + " scenes=" + state
         + " movable=" + (movablePlayer && currentScenes == Scenes.SHARED)
         + " transport=" + transportReady + " restoredActions=" + restoredActions
         + " reusedActions=" + transport.hits() + " ripple=" + ripple.report() + "\n" + frames.report();

@@ -40,6 +40,15 @@ final class Reflect {
     return invoke(method(obj.getClass(), name), obj);
   }
 
+  static Throwable unwrap(Throwable failure) {
+    while (failure instanceof InvocationTargetException || failure instanceof UndeclaredThrowableException) {
+      Throwable cause = failure.getCause();
+      if (cause == null || cause == failure) break;
+      failure = cause;
+    }
+    return failure;
+  }
+
   static Object invoke(Method m, Object obj, Object... args) throws Throwable {
     try {
       return m.invoke(obj, args);

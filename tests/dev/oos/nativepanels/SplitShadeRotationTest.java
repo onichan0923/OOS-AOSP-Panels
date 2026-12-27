@@ -26,6 +26,17 @@ public class SplitShadeRotationTest {
     assertFalse(CombinedTouch.canScroll(0, 0, -10, false));
     assertFalse(CombinedTouch.canScroll(Float.NaN, 100, -10, false));
   }
+  @Test public void centredTabletColumnStaysStackedAcrossRoundingAndAsymmetricInsets() {
+    // OPD2513 in landscape, with its notification list offset to the right.
+    for (int x : new int[]{1070, 1071, 1072})
+      assertFalse(SplitShadeChrome.separated(x, 1250, 1178, 1206, 3392));
+    assertFalse(SplitShadeChrome.separated(0, 1250, 100, 1206, 3392));
+    assertFalse(SplitShadeChrome.separated(0, 640, 530, 300, 2000));
+    assertTrue(SplitShadeChrome.separated(0, 1696, 1696, 1696, 3392));
+    assertTrue(SplitShadeChrome.separated(1696, 1696, 0, 1696, 3392));
+    assertTrue(SplitShadeChrome.separated(0, 1001, 1000, 1000, 2000));
+  }
+
   @Test public void fullWindowDoesNotImplyTwoSeparatePanes() {
     assertTrue(SplitShadeChrome.narrow(950, 2048));
     assertFalse(SplitShadeChrome.narrow(2048, 2048));

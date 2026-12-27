@@ -16,7 +16,7 @@ public class TestDisplay {
   Panel panel=new Panel();panel.w=1900;panel.h=950; ViewGroup group=new ViewGroup();group.w=1900;group.h=950;group.root=panel;group.parent=panel;group.context=panel.context;
   Stack stack=new Stack();stack.row.top=90;stack.row.h=150;View frame=new View(),scrim=new View();stack.root=frame.root=scrim.root=panel;stack.context=frame.context=panel.context;
   group.list.add(stack);stack.parent=group;frame.parent=panel;frame.w=920;frame.h=950;frame.id=7;frame.left=18;frame.x=18;
-  panel.children.put(1,scrim);stack.x=1010;stack.y=65;stack.top=65;stack.w=810;stack.h=800;
+  panel.children.put(1,scrim);stack.left=stack.x=1010;stack.y=65;stack.top=65;stack.w=810;stack.h=800;
   Controller c=new Controller();c.mNotificationStackScrollLayoutController.v=stack;c.clip.set(0,760,1900,900);
   n.bind(c,true);frame.context.res.config.orientation=2;
   n.update(frame,1,1);SplitShadeChrome.Surface surface=(SplitShadeChrome.Surface)field(n,"splitLayer").get(n);
@@ -39,8 +39,8 @@ public class TestDisplay {
   expect(stack.padding==0,"native stack begins below the header in this example");
   expect(surface.onSystemPadding(84f)==0,"native updates preserved while active");
   n.update(frame,.5f,1);expect(((Paint)field(surface,"paint").get(surface)).getAlpha()==Math.round(128 * ShadePullMotion.splitContentAlpha(.5f)),"split fade");
-  stack.x=0;stack.w=1900;n.update(frame,1,1);expect(rect(surface).equals("950,65,1900,865"),"full-window scroller limited to right pane");
-  frame.x=980;frame.rtl=1;n.update(frame,1,1);expect(rect(surface).equals("0,65,950,865"),"mirrored left pane");
+  stack.left=stack.x=0;stack.w=1900;n.update(frame,1,1);expect(rect(surface).equals("950,65,1900,865"),"full-window scroller limited to right pane");
+  frame.left=frame.x=980;frame.rtl=1;n.update(frame,1,1);expect(rect(surface).equals("0,65,950,865"),"mirrored left pane");
   stack.visibility=8;n.update(frame,1,1);expect(surface.visibility==4,"hidden stack hides column");
   stack.visibility=0;frame.rtl=0;frame.context.res.config.orientation=1;panel.w=950;panel.h=1900;frame.w=950;
   n.update(frame,1,0);expect(stack.padding==84,"latest native row padding restored");expect(!n.isSplit() && !group.list.contains(surface),"portrait removes split surface even with stale controller flag");
