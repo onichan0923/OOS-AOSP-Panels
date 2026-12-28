@@ -1,10 +1,15 @@
 package dev.oos.nativepanels;
 
 import android.app.PendingIntent;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Canvas;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
+import io.github.libxposed.api.XposedInterface;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -25,7 +30,7 @@ final class CombinedSettingsLaunch {
   private boolean enteringCollapse;
   private int programmaticCloses;
   private float startHeight, lastHeight;
-  private int startY, presses, launches, frames;
+  private int startY, presses, launches, frames, mediaFallbacks;
   private long watchUntil;
   private Method height;
 
@@ -135,7 +140,10 @@ final class CombinedSettingsLaunch {
     stopWatching();
   }
 
-  String report() { return "QS launch: longPress=" + presses + " immediate=" + launches + " expandedDismiss=" + programmaticCloses + " movingFrames=" + frames; }
+  String report() {
+    return "QS launch: longPress=" + presses + " immediate=" + launches + " expandedDismiss=" + programmaticCloses
+        + " movingFrames=" + frames + " mediaFallbacks=" + mediaFallbacks;
+  }
 
   private void watch() throws Throwable {
     ShadeDecor owner = r.combinedQs.layout.touchOwner();
@@ -315,6 +323,41 @@ final class CombinedSettingsLaunch {
     r.module.deoptimize(click);
     r.module.deoptimize(r.type("com.android.systemui.media.remedia.domain.interactor.MediaInteractorImpl$toMediaSessionModel$1$$ExternalSyntheticLambda0")
         .getDeclaredMethod("invoke", Object.class));
+    Class<?> model = r.type("com.android.systemui.media.remedia.data.model.MediaDataModel");
+    r.module.hook(model.getMethod("getClickIntent")).setId("native-panels:qs-media-launcher")
+        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(mediaFallbackHook(model));
+  }
+
+  // ReMedia reads this getter after accepting the card tap. Supply only the missing
+  // intent so startClickIntent still handles the launch and shade dismissal.
+  XposedInterface.Hooker mediaFallbackHook(Class<?> model) throws NoSuchMethodException {
+    Method pkg = model.getMethod("getPackageName"), uid = model.getMethod("getAppUid");
+    return c -> {
+      Object original = c.proceed();
+      if (original != null || Looper.myLooper() != Looper.getMainLooper()
+          || !r.combinedQs.layout.active() || r.locked()) return original;
+      Object card = c.getThisObject();
+      Context user = (Context) Reflect.call(r.provider("provideUserTrackerProvider"), "getUserContext");
+      PendingIntent fallback = mediaLauncher(user, (String) pkg.invoke(card), (int) uid.invoke(card));
+      if (fallback != null) mediaFallbacks++;
+      return fallback;
+    };
+  }
+
+  static PendingIntent mediaLauncher(Context user, String pkg, int uid) {
+    if (user == null || pkg == null || pkg.isEmpty() || uid < 0) return null;
+    try {
+      PackageManager pm = user.getPackageManager();
+      Intent launch = pm.getLaunchIntentForPackage(pkg);
+      if (launch == null || launch.getComponent() == null
+          || !pkg.equals(launch.getComponent().getPackageName())) return null;
+      // A different profile can have its own copy of the same media app.
+      ActivityInfo target = pm.getActivityInfo(launch.getComponent(), 0);
+      if (!target.exported || target.applicationInfo.uid != uid) return null;
+      return PendingIntent.getActivity(user, 0, launch, PendingIntent.FLAG_IMMUTABLE);
+    } catch (PackageManager.NameNotFoundException | RuntimeException unavailable) {
+      return null;
+    }
   }
 
   void installTravel() throws Exception {

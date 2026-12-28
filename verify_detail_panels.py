@@ -704,7 +704,11 @@ check(npvc.split(".method public final collapse(ZFLjava/lang/String;)V", 1)[1].s
 check(npvc, "mQsController:Lcom/android/systemui/shade/QuickSettingsControllerImpl;", " getExpandedHeight()F",
       " setExpandedHeightInternal(FLjava/lang/Boolean;)V", " setClosing(Z)V")
 media_domain = "com.android.systemui.media.remedia.domain.interactor.MediaInteractorImpl"
-check(body(read(media_domain + "$toMediaSessionModel$1$$ExternalSyntheticLambda0"), "invoke"), "->startClickIntent(")
+media_model = "com.android.systemui.media.remedia.data.model.MediaDataModel"
+check(read(media_model), " getClickIntent()Landroid/app/PendingIntent;", " getPackageName()Ljava/lang/String;", " getAppUid()I")
+media_tap = body(read(media_domain + "$toMediaSessionModel$1$$ExternalSyntheticLambda0"), "invoke")
+check(media_tap, "MediaDataModel;->getClickIntent()Landroid/app/PendingIntent;", "->startClickIntent(")
+assert media_tap.index("->getClickIntent(") < media_tap.index("->startClickIntent(")
 check(body(read(media_domain), "startClickIntent"), "->launchOverLockscreen(", "->activityTransitionController(",
       "->postStartActivityDismissingKeyguard(Landroid/app/PendingIntent;")
 phone = "com.android.systemui.statusbar.phone."
