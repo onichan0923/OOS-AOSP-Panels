@@ -467,8 +467,10 @@ public class ScreenTest {
       toggle.performClick();
       ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
       assertTrue(readCombinedSetting(activity));
+      // The PIN option stays collapsed with its own disabled parent in both QS modes.
       for (String feature : Protocol.KEYS)
-        assertEquals(feature, !Protocol.oosPanel(feature), decor.findViewWithTag(feature).isShown());
+        assertEquals(feature, !Protocol.oosPanel(feature) && !Protocol.PIN_AUTO_CONFIRM.equals(feature),
+            decor.findViewWithTag(feature).isShown());
       controller.recreate();
       ShadowLooper.idleMainLooper();
       toggle = controller.get().getWindow().getDecorView().findViewWithTag("combined_qs");
@@ -478,7 +480,8 @@ public class ScreenTest {
       assertFalse(readCombinedSetting(controller.get()));
       decor = controller.get().getWindow().getDecorView();
       for (String feature : Protocol.KEYS)
-        assertEquals(feature, !Protocol.qsOption(feature), decor.findViewWithTag(feature).isShown());
+        assertEquals(feature, !Protocol.qsOption(feature) && !Protocol.PIN_AUTO_CONFIRM.equals(feature),
+            decor.findViewWithTag(feature).isShown());
       assertNull(controller.get().getContentResolver().call(CombinedQsSettings.URI, "set", null, null));
     }
   }
