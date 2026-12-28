@@ -382,12 +382,13 @@ public class ScreenTest {
       host.runtime.clipboardToasts.ready = true;
       host.runtime.overflow.ready = true;
       host.runtime.capsuleColors.ready = true;
+      host.runtime.capsuleText.ready = true;
       try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup()) {
         ShadowLooper.idleMainLooper();
         View root = controller.get().getWindow().getDecorView();
         assertFalse(((MaterialSwitch) root.findViewWithTag("combined_qs")).isChecked());
         for (String key : new String[]{Protocol.CLIPBOARD_TOAST, Protocol.CLIPBOARD,
-            Protocol.LOCK_CAPSULE_COLORS, Protocol.LOCK_OVERFLOW}) {
+            Protocol.LOCK_CAPSULE_TEXT, Protocol.LOCK_CAPSULE_COLORS, Protocol.LOCK_OVERFLOW}) {
           MaterialSwitch toggle = root.findViewWithTag(key);
           assertTrue(toggle.isEnabled());
           assertFalse(toggle.isChecked());
@@ -396,6 +397,7 @@ public class ScreenTest {
           assertTrue(toggle.isChecked());
           assertTrue(host.preferences.getBoolean(key, false));
           if (key.equals(Protocol.CLIPBOARD_TOAST)) assertFalse(host.preferences.getBoolean(Protocol.CLIPBOARD, false));
+          if (key.equals(Protocol.LOCK_CAPSULE_TEXT)) assertFalse(host.preferences.getBoolean(Protocol.LOCK_CAPSULE_COLORS, false));
           if (key.equals(Protocol.LOCK_CAPSULE_COLORS)) assertFalse(host.preferences.getBoolean(Protocol.LOCK_OVERFLOW, false));
         }
         assertNull(root.findViewWithTag("notification_cards"));
@@ -903,7 +905,7 @@ public class ScreenTest {
       String[][] groups = {
           {"combined_qs", CombinedQsSettings.HOME_BATTERY},
           {"internet", "modes", "bluetooth", "media", "users", "privacy", "flashlight"},
-          {"channels", CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, Protocol.LOCK_OVERFLOW, Protocol.LOCK_CAPSULE_COLORS},
+          {"channels", CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, Protocol.LOCK_OVERFLOW, Protocol.LOCK_CAPSULE_COLORS, Protocol.LOCK_CAPSULE_TEXT},
           {Protocol.CLIPBOARD, CombinedQsSettings.SCREENSHOT, Protocol.CLIPBOARD_TOAST},
           {CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, AppInfoOpenSettingsProvider.KEY,
               CombinedQsSettings.BLUETOOTH_DETAILS, "ime",
@@ -967,7 +969,7 @@ public class ScreenTest {
       }
       for (int[] labels : new int[][]{
           {R.string.combined_qs, R.string.qs_clock_seconds},
-          {R.string.lock_overflow, R.string.lock_capsule_colors},
+          {R.string.lock_overflow, R.string.lock_capsule_colors, R.string.lock_capsule_text},
           {R.string.clipboard_overlay, R.string.clipboard_sync_toast},
           {R.string.screenshot_preview, R.string.screenshot_hide_mind_space, R.string.screenshot_show_delete},
           {R.string.launcher_icons, R.string.launcher_shape}}) {

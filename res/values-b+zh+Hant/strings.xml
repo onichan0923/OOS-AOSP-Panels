@@ -171,6 +171,7 @@
     <string name="clipboard_overlay">AOSP 剪貼簿預覽</string>
     <string name="clipboard_sync_toast">隱藏「應用程式服務」和「連結至 Windows」讀取剪貼簿的提示</string>
     <string name="lock_capsule_colors">使鎖屏底部通知膠囊使用純色取色背景</string>
+    <string name="lock_capsule_text">統一鎖屏膠囊字級</string>
     <string name="aosp_credential_bouncer">AOSP 解鎖介面</string>
     <string name="aosp_credential_bouncer_desc">使用系統內建的 PIN 碼、密碼與圖案解鎖介面</string>
     <string name="lock_overflow">鎖定畫面通知膠囊</string>

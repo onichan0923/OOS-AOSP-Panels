@@ -3,11 +3,15 @@ package dev.oos.nativepanels;
 import android.content.Context;
 import android.graphics.BlendMode;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.PorterDuff;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.os.Build;
+import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -22,7 +26,12 @@ final class LockscreenCapsuleAction {
   // LockScreenStatisticUtil.isMediaSeedlingCard also accepts the local SystemUI template.
   private static final String LOCAL_MEDIA = "default_com.android.systemui_" + MEDIA;
   private final BooleanSupplier torchOn;
-  private final Method entry, row, serviceId, miniCard, clipPath;
+  private final CapsulePlayback playback;
+  private final Method entry, row, serviceId, miniCard, clipPath, extras, packageName;
+  private final Path outline = new Path();
+  private final Paint mask = new Paint();
+  private final Paint fade = new Paint();
+  private int maskColor;
   private final Matrix transform = new Matrix();
   private final Rect bounds = new Rect();
   private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -33,21 +42,25 @@ final class LockscreenCapsuleAction {
     try {
       return new LockscreenCapsuleAction(item, provider,
           runtime.type("com.oplus.systemui.notification.lockscreen.seedling.CapsuleSeedingData"),
-          runtime.flashlight::isTorchOn);
+          runtime.flashlight::isTorchOn, new CapsulePlayback(runtime));
     } catch (ReflectiveOperationException unavailable) { return null; }
   }
 
-  LockscreenCapsuleAction(Class<?> item, Class<?> provider, Class<?> data, BooleanSupplier torchOn)
+  LockscreenCapsuleAction(Class<?> item, Class<?> provider, Class<?> data, BooleanSupplier torchOn, CapsulePlayback playback)
       throws NoSuchMethodException {
     this.torchOn = torchOn;
+    this.playback = playback;
+    fade.setBlendMode(BlendMode.SRC);
     entry = item.getMethod("getEntry");
     row = data.getMethod("getCustomRowEntry");
     serviceId = row.getReturnType().getMethod("getServiceId");
+    extras = row.getReturnType().getMethod("getExtras");
+    packageName = row.getReturnType().getMethod("getPackageName");
     miniCard = data.getMethod("getMiniCardView");
     clipPath = provider.getMethod("getClipPath");
   }
 
-  void draw(Canvas canvas, View item, Object shape, boolean dark) {
+  void draw(Canvas canvas, View item, Object shape, int capsuleHeight, boolean dark) {
     try {
       Object data = entry.invoke(item);
       if (!row.getDeclaringClass().isInstance(data)) return;
@@ -68,7 +81,10 @@ final class LockscreenCapsuleAction {
       }
       if (alpha <= 0 || !(clipPath.invoke(shape) instanceof Path clip)) return;
       Context context = item.getContext();
-      boolean accent = media || torchOn.getAsBoolean();
+      boolean active = media
+          ? playback.playing((Bundle) extras.invoke(customRow), (String) packageName.invoke(customRow))
+          : torchOn.getAsBoolean();
+      boolean accent = media || active;
       int fill = context.getColor(accent
           ? (dark ? android.R.color.system_primary_dark : android.R.color.system_primary_light)
           : (dark ? android.R.color.system_surface_variant_dark : android.R.color.system_surface_variant_light));
@@ -85,9 +101,12 @@ final class LockscreenCapsuleAction {
         button.transformMatrixToGlobal(transform);
         item.transformMatrixToLocal(transform);
         canvas.concat(transform);
-        canvas.translate(button.getWidth() * .5f, button.getHeight() * .5f);
-        drawRound(canvas, Math.min(button.getWidth(), button.getHeight()) * .5f,
-            media, fill, glyph, alpha);
+        // Both controls occupy the 32dp slot of a 48dp capsule. Keep the
+        // original trailing inset and leave the hit target and animation alone.
+        float radius = capsuleHeight / 3f;
+        float x = card.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? radius : button.getWidth() - radius;
+        canvas.translate(x, button.getHeight() * .5f);
+        drawAction(canvas, button, radius, active, media, fill, glyph, alpha);
         if (media) mediaDraws++; else flashlightDraws++;
       } finally { canvas.restoreToCount(save); }
     } catch (ReflectiveOperationException | RuntimeException unavailable) { /* Keep the OOS card. */ }
@@ -118,29 +137,59 @@ final class LockscreenCapsuleAction {
     return null;
   }
 
-  private void drawRound(Canvas canvas, float radius, boolean media, int fill, int glyph, float alpha) {
-    paint.setStyle(Paint.Style.FILL);
-    if (media) {
-      // Preserve the actual play/pause Lottie frame, including its alpha.
-      paint.setBlendMode(BlendMode.SRC_IN);
-      paint.setColor(glyph);
-      canvas.drawCircle(0, 0, radius, paint);
+  private void drawAction(Canvas canvas, View button, float radius, boolean active,
+      boolean media, int fill, int glyph, float alpha) {
+    outline.rewind();
+    if (active) {
+      outline.moveTo(-radius, -radius);
+      outline.arcTo(-radius, -radius, radius, radius, -90, 180, false);
+      outline.lineTo(-radius, radius);
+      outline.close();
+    } else {
+      outline.addCircle(0, 0, radius, Path.Direction.CW);
     }
-    // The torch asset includes its own opaque grey disk and power symbol.
-    paint.setBlendMode(media ? BlendMode.DST_OVER : BlendMode.SRC);
-    paint.setColor(fill);
-    paint.setAlpha(Math.round(255 * alpha));
-    canvas.drawCircle(0, 0, radius, paint);
-    if (media) return;
-    paint.setBlendMode(BlendMode.SRC_OVER);
+    if (!canvas.clipPath(outline)) return;
+    // Apply the host's fade once to the whole button, not independently to
+    // the glyph and the opaque background beneath it.
+    if (alpha < 1f) {
+      fade.setAlpha(Math.round(255 * alpha));
+      canvas.saveLayer(-radius, -radius, radius, radius, fade);
+    }
+    canvas.drawColor(fill, PorterDuff.Mode.SRC);
+    if (media) {
+      drawPlayerGlyph(canvas, button, radius, glyph);
+      return;
+    }
     paint.setStyle(Paint.Style.STROKE);
     paint.setStrokeCap(Paint.Cap.ROUND);
     paint.setStrokeWidth(radius * .11f);
     paint.setColor(glyph);
-    paint.setAlpha(Math.round(255 * alpha));
     float r = radius * .42f;
     canvas.drawArc(-r, -r, r, r, -50, 280, false, paint);
     canvas.drawLine(0, -radius * .52f, 0, -radius * .06f, paint);
+  }
+
+  private void drawPlayerGlyph(Canvas canvas, View button, float radius, int glyph) {
+    // OOS composites a translucent disk and a 90%-opaque Lottie glyph.
+    // Remap just the action's alpha, retaining the intermediate animation
+    // frames and antialiased edges without washing out the theme colors.
+    if (mask.getColorFilter() == null || maskColor != glyph) {
+      float scale = 1f / (.90f - .15f);
+      mask.setColorFilter(new ColorMatrixColorFilter(new float[]{
+          0, 0, 0, 0, Color.red(glyph),
+          0, 0, 0, 0, Color.green(glyph),
+          0, 0, 0, 0, Color.blue(glyph),
+          0, 0, 0, scale, -255f * .15f * scale
+      }));
+      maskColor = glyph;
+    }
+    int layer = canvas.saveLayer(-radius, -radius, radius, radius, mask);
+    try {
+      float scale = 2f * radius / Math.max(button.getWidth(), button.getHeight());
+      canvas.scale(scale, scale);
+      canvas.translate(-button.getWidth() * .5f, -button.getHeight() * .5f);
+      button.draw(canvas);
+    } finally { canvas.restoreToCount(layer); }
   }
 
   String report() { return mediaDraws + "/" + flashlightDraws + " mediaCardFrames=" + mediaCards; }

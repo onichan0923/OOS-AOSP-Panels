@@ -28,6 +28,7 @@ final class PanelRuntime {
   final AospCredentialBouncer credentialBouncer = new AospCredentialBouncer(this);
   final LockscreenOverflow overflow = new LockscreenOverflow();
   final LockscreenCapsuleColors capsuleColors = new LockscreenCapsuleColors();
+  final LockscreenCapsuleText capsuleText = new LockscreenCapsuleText();
   final HomeBatteryHook homeBattery = new HomeBatteryHook(this);
   final RecordingUi recordingUi = new RecordingUi(this);
   final CombinedSettingsLaunch settingsLaunch = new CombinedSettingsLaunch(this);
@@ -180,6 +181,7 @@ final class PanelRuntime {
           prefs.edit().putBoolean(feature, enable).apply();
           if (Protocol.qsOption(feature)) combinedQs.layout.refreshHeaderSettings();
           if (Protocol.LOCK_OVERFLOW.equals(feature)) overflow.refresh();
+          if (Protocol.LOCK_CAPSULE_TEXT.equals(feature)) capsuleText.refresh();
           note(R.string.hook_state, featureName(feature), enable);
         }
       } else if (Protocol.RESTORE.equals(command)) {
@@ -263,6 +265,7 @@ final class PanelRuntime {
     }
     combinedQs.layout.refreshHeaderSettings();
     overflow.refresh();
+    capsuleText.refresh();
     return skipped ? Protocol.PARTIAL : 1;
   }
 
@@ -284,6 +287,7 @@ final class PanelRuntime {
       case Protocol.CLIPBOARD_TOAST -> clipboardToasts.ready;
       case Protocol.LOCK_OVERFLOW -> overflow.ready;
       case Protocol.LOCK_CAPSULE_COLORS -> capsuleColors.ready;
+      case Protocol.LOCK_CAPSULE_TEXT -> capsuleText.ready;
       case Protocol.QS_CLOCK_SECONDS -> combinedQs.status == R.string.combined_selected;
       case "ime" -> imeMenu != null;
       case "internet" -> graph != null && (wifiHook || detailsHook);
@@ -494,6 +498,7 @@ final class PanelRuntime {
       case Protocol.CLIPBOARD_TOAST -> R.string.clipboard_sync_toast;
       case Protocol.LOCK_OVERFLOW -> R.string.lock_overflow;
       case Protocol.LOCK_CAPSULE_COLORS -> R.string.lock_capsule_colors;
+      case Protocol.LOCK_CAPSULE_TEXT -> R.string.lock_capsule_text;
       case Protocol.QS_CLOCK_SECONDS -> R.string.qs_clock_seconds;
       case "flashlight" -> R.string.flashlight;
       case "ime" -> R.string.ime;

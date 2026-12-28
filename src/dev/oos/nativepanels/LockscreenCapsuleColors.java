@@ -112,7 +112,7 @@ final class LockscreenCapsuleColors {
           try {
             Object result = c.proceed();
             tintLabels(canvas, child, lastForeground);
-            if (actions != null) actions.draw(canvas, view, shape, night);
+            if (actions != null) actions.draw(canvas, view, shape, rect.height(), night);
             return result;
           } finally { canvas.restoreToCount(save); }
         });

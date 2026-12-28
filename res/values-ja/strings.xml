@@ -172,6 +172,7 @@
     <string name="clipboard_overlay">AOSP クリップボードのプレビュー</string>
     <string name="clipboard_sync_toast">「アプリサービス」と「Windows にリンク」の貼り付け通知を非表示</string>
     <string name="lock_capsule_colors">ロック画面下部の通知カプセルの背景をテーマに合わせた単色にする</string>
+    <string name="lock_capsule_text">ロック画面のカプセルの文字サイズを統一する</string>
     <string name="aosp_credential_bouncer">AOSP ロック解除画面</string>
     <string name="aosp_credential_bouncer_desc">システム内蔵の PIN、パスワード、パターン入力画面を使用</string>
     <string name="lock_overflow">ロック画面の通知アイコン</string>

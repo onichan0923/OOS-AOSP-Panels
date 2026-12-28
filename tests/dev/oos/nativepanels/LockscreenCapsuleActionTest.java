@@ -8,6 +8,8 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.view.View;
+import android.os.Bundle;
+import java.util.ArrayList;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import org.junit.Before;
@@ -22,16 +24,31 @@ import org.robolectric.annotation.GraphicsMode;
 @Config(sdk = 35)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class LockscreenCapsuleActionTest {
+  // Reproduce the translucent OOS disk and 90%-opaque Lottie frame.
+  private static void drawOosAction(Canvas canvas) {
+    Paint paint = new Paint();
+    paint.setColor(0x26ffffff);
+    canvas.drawCircle(16, 16, 16, paint);
+    paint.setColor(0xe6ffffff);
+    canvas.drawRect(10, 10, 14, 22, paint);
+    canvas.drawRect(18, 10, 22, 22, paint);
+  }
+
   static final class Item extends FrameLayout {
     final FrameLayout card;
     final ImageView cover, action;
     final Path clip = new Path();
     String service;
+    final Bundle extras = new Bundle();
+    public Bundle getExtras() { return extras; }
+    public String getPackageName() { return "local.player"; }
     Item(Context context) {
       super(context);
       addView(card = new FrameLayout(context));
       card.addView(cover = new ImageView(context));
-      card.addView(action = new ImageView(context));
+      card.addView(action = new ImageView(context) {
+        @Override protected void onDraw(Canvas canvas) { drawOosAction(canvas); }
+      });
       layout(0, 0, 144, 48);
       card.layout(0, 0, 144, 48);
       cover.layout(8, 8, 40, 40);
@@ -59,7 +76,7 @@ public class LockscreenCapsuleActionTest {
     item = new Item(RuntimeEnvironment.getApplication());
     runtime = new PanelRuntime(null, getClass().getClassLoader());
     runtime.graph = this;
-    renderer = new LockscreenCapsuleAction(Item.class, Item.class, Item.class, runtime.flashlight::isTorchOn);
+    renderer = new LockscreenCapsuleAction(Item.class, Item.class, Item.class, runtime.flashlight::isTorchOn, new CapsulePlayback(runtime));
   }
 
   private Bitmap render(boolean dark) {
@@ -68,10 +85,11 @@ public class LockscreenCapsuleActionTest {
     Paint paint = new Paint();
     paint.setColor(Color.RED);
     canvas.drawRect(8, 8, 40, 40, paint);
-    paint.setColor(Color.WHITE);
-    canvas.drawRect(114, 18, 118, 30, paint);
-    canvas.drawRect(122, 18, 126, 30, paint);
-    renderer.draw(canvas, item, item, dark);
+    canvas.save();
+    canvas.clipPath(item.clip);
+    item.card.draw(canvas);
+    canvas.restore();
+    renderer.draw(canvas, item, item, 48, dark);
     assertEquals(1, canvas.getSaveCount());
     assertEquals(Color.RED, bitmap.getPixel(24, 24));
     return bitmap;
@@ -95,7 +113,9 @@ public class LockscreenCapsuleActionTest {
   @Test public void localMediaTemplateRecolorsWhiteGlyphsOnCustomActionViews() {
     item.service = "default_com.android.systemui_268452006";
     item.card.removeView(item.action);
-    View button = new View(item.getContext());
+    View button = new View(item.getContext()) {
+      @Override protected void onDraw(Canvas canvas) { drawOosAction(canvas); }
+    };
     button.setClickable(true);
     item.card.addView(button);
     button.layout(104, 8, 136, 40);
@@ -106,7 +126,7 @@ public class LockscreenCapsuleActionTest {
     assertEquals("1/0 mediaCardFrames=1", renderer.report());
     assertEquals(0, lookups);
     item.service = "different_268452006";
-    assertEquals(Color.TRANSPARENT, render(false).getPixel(120, 24));
+    assertEquals(0x26ffffff, render(false).getPixel(120, 24));
   }
 
   @Test public void torchFollowsTheActualStateWhileTheSameCardRemainsVisible() {
@@ -122,7 +142,8 @@ public class LockscreenCapsuleActionTest {
         torchOn = on;
         Bitmap frame = render(dark);
         assertEquals(on ? active : inactive, frame.getPixel(120, 36));
-        assertEquals(Color.TRANSPARENT, frame.getPixel(105, 9));
+        assertEquals(on ? active : Color.TRANSPARENT, frame.getPixel(105, 9));
+        assertEquals(Color.TRANSPARENT, frame.getPixel(134, 9));
       }
     }
     assertEquals(1, lookups);
@@ -142,6 +163,37 @@ public class LockscreenCapsuleActionTest {
     assertNull(item.action.getBackground());
   }
 
+  private static Bundle player(String pkg, boolean active) {
+    Bundle primary = new Bundle(), card = new Bundle(), player = new Bundle();
+    primary.putBoolean("active", active);
+    primary.putString("pkg", pkg);
+    card.putBundle("primaryData", primary);
+    player.putBundle("oplus.livealert.card", card);
+    return player;
+  }
+
+  @Test public void selectedPlayerControlsTheShapeAndBothSizesMatchTheTorch() {
+    item.service = "default_com.android.systemui_268452006";
+    item.action.layout(108, 10, 136, 38);
+    ArrayList<Bundle> players = new ArrayList<>();
+    players.add(player("other.player", false));
+    players.add(player("local.player", true));
+    Bundle media = new Bundle();
+    media.putParcelableArrayList("playerArr", players);
+    item.extras.putBundle("oplus.mediaData", media);
+    Bitmap playing = render(false);
+    int primary = item.getContext().getColor(android.R.color.system_primary_light);
+    assertEquals(primary, playing.getPixel(105, 9));
+    assertEquals(Color.TRANSPARENT, playing.getPixel(134, 9));
+    players.set(1, player("local.player", false));
+    Bitmap paused = render(false);
+    assertEquals(Color.TRANSPARENT, paused.getPixel(105, 9));
+    assertEquals(primary, paused.getPixel(105, 24));
+    assertEquals(primary, paused.getPixel(120, 9));
+    assertEquals(28, item.action.getWidth());
+    assertEquals(108, item.action.getLeft());
+  }
+
   @Test public void pressingMediaDoesNotChangeTheCircularFootprint() {
     item.service = "268452006";
     Bitmap before = render(false);
@@ -150,9 +202,17 @@ public class LockscreenCapsuleActionTest {
     assertTrue(before.sameAs(render(false)));
   }
 
+  @Test public void mediaBackgroundAndGlyphFollowTheHostFadeTogether() {
+    item.service = "268452006";
+    item.action.setAlpha(.5f);
+    Bitmap frame = render(false);
+    assertEquals(128, Color.alpha(frame.getPixel(120, 24)), 1);
+    assertEquals(128, Color.alpha(frame.getPixel(116, 24)), 1);
+  }
+
   @Test public void leavesUnknownCardsAndMissingOrHiddenActionsAlone() {
     item.service = "another-service";
-    assertEquals(Color.TRANSPARENT, render(false).getPixel(120, 24));
+    assertEquals(0x26ffffff, render(false).getPixel(120, 24));
     item.service = "268452006";
     item.action.setVisibility(View.GONE);
     assertEquals(Color.TRANSPARENT, render(false).getPixel(120, 24));

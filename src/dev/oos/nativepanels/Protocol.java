@@ -13,9 +13,10 @@ final class Protocol {
   static final String CLIPBOARD_TOAST = "clipboard_sync_toast";
   static final String LOCK_OVERFLOW = "lock_overflow";
   static final String LOCK_CAPSULE_COLORS = "lock_capsule_colors";
+  static final String LOCK_CAPSULE_TEXT = "lock_capsule_text";
   static final String PILL_TEST_CHANNEL = "lock_overflow_test";
   static final String[] KEYS = {"internet", "modes", "bluetooth", "media", "channels", "flashlight", "ime", "privacy", "users",
-      QS_CLOCK_SECONDS, CLIPBOARD, CLIPBOARD_TOAST, LOCK_OVERFLOW, LOCK_CAPSULE_COLORS};
+      QS_CLOCK_SECONDS, CLIPBOARD, CLIPBOARD_TOAST, LOCK_OVERFLOW, LOCK_CAPSULE_COLORS, LOCK_CAPSULE_TEXT};
 
   static boolean qsOption(String key) {
     return QS_CLOCK_SECONDS.equals(key);

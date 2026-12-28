@@ -70,6 +70,7 @@ public final class ModuleEntry extends XposedModule {
     installPart("clipboard-sync-toast", () -> runtime.clipboardToasts.install(runtime));
     installPart("lockscreen-overflow", () -> runtime.overflow.install(runtime));
     installPart("lockscreen-capsule-colors", () -> runtime.capsuleColors.install(runtime));
+    installPart("lockscreen-capsule-text", () -> runtime.capsuleText.install(runtime));
     installPart("lockscreen-capsule-handles", () -> runtime.capsuleColors.installHandles(runtime));
     installPart("lockscreen-section-header", () -> LockscreenOverflow.installHeader(runtime));
     installPart("pill-test-grouping", () -> PillTestGrouping.install(runtime));

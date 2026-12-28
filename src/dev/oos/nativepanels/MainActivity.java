@@ -373,6 +373,7 @@ public final class MainActivity extends AppCompatActivity {
         R.string.lock_overflow_desc, R.drawable.ic_notification_pill);
     feature(notifications, Protocol.LOCK_CAPSULE_COLORS, R.string.lock_capsule_colors, 0,
         R.drawable.ic_notification_pill);
+    feature(notifications, Protocol.LOCK_CAPSULE_TEXT, R.string.lock_capsule_text, 0, R.drawable.ic_text_size);
 
     LinearLayout previews = section(page, R.string.section_previews);
     feature(previews, Protocol.CLIPBOARD, R.string.clipboard_overlay, 0, R.drawable.ic_copy);
@@ -524,7 +525,8 @@ public final class MainActivity extends AppCompatActivity {
     featureNames.put(preferenceKey(key), titleId);
     boolean preview = Protocol.oosPanel(key) || "ime".equals(key)
         || CombinedQsSettings.SHARE_SHEET.equals(key) || AppInfoOpenSettingsProvider.KEY.equals(key);
-    boolean compact = dependent || Protocol.CLIPBOARD_TOAST.equals(key) || Protocol.LOCK_CAPSULE_COLORS.equals(key);
+    boolean compact = dependent || Protocol.CLIPBOARD_TOAST.equals(key)
+        || Protocol.LOCK_CAPSULE_COLORS.equals(key) || Protocol.LOCK_CAPSULE_TEXT.equals(key);
     LinearLayout line = row();
     line.setPaddingRelative(0, 0, dp(16), 0);
     LinearLayout labelArea = row();

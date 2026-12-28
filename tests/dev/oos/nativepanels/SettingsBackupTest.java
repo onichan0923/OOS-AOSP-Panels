@@ -74,6 +74,15 @@ public class SettingsBackupTest {
         .putExtra(Protocol.RESTORE, copy));
   }
 
+  @Test public void earlierBackupsKeepNativeCapsuleTextAndNewBackupsRestoreTheChoice() throws Exception {
+    String json = document();
+    String entry = "\"" + Protocol.LOCK_CAPSULE_TEXT + "\": false,";
+    assertTrue(json.contains(entry));
+    assertFalse(parse(json.replace(entry, "")).getBoolean(Protocol.LOCK_CAPSULE_TEXT, true));
+    Bundle enabled = parse(json.replace(entry, entry.replace("false", "true")));
+    assertTrue(SettingsBackup.systemUi(enabled).getBoolean(Protocol.LOCK_CAPSULE_TEXT));
+  }
+
   @Test public void oldBackupsLeaveCredentialScreenDisabled() throws Exception {
     String json = document();
     String key = CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER;
