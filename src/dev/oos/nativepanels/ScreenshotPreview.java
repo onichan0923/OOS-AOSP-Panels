@@ -18,7 +18,9 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import io.github.libxposed.api.XposedInterface;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.List;
 import java.util.WeakHashMap;
 
 /** OOS Screenshot 17.11.10. The host draws and animates its own bitmap and handles every gesture. */
@@ -72,7 +74,7 @@ final class ScreenshotPreview {
                     settings.getBoolean(CombinedQsSettings.SHOW_DELETE) && (boolean) provisioned.invoke(root) ? trash : null,
                     !settings.getBoolean(CombinedQsSettings.HIDE_MIND_SPACE) && (boolean) enabledCollection.invoke(root));
                 if (shelf != null) {
-                  border.invoke(image, shelf.colors.surface);
+                  border.invoke(image, shelf.border);
                   width.invoke(image, (float)shelf.colors.dp(4));
                 }
               }
@@ -116,15 +118,18 @@ final class ScreenshotPreview {
         || !(image.getLayoutParams() instanceof LinearLayout.LayoutParams photo)
         || !(rail.getLayoutParams() instanceof LinearLayout.LayoutParams row)
         || photo.width <= 0 || photo.height <= 0 || rail.getVisibility() != View.VISIBLE) return null;
-    int count = 0;
+    View picker = null;
+    int slots = 0, count = 0;
     for (int i = 0; i < rail.getChildCount(); i++) {
       View action = rail.getChildAt(i);
       if (action.getVisibility() == View.GONE || action instanceof ScreenshotTrash
           || (action == buttons.collect && !collectEnabled)) continue;
-      // SwitchPreviewView is a separate multi-window picker, not a shelf action.
-      if (!(action instanceof TextView) || buttons.icon(action) == null
-          || !(action.getLayoutParams() instanceof LinearLayout.LayoutParams)) return null;
-      count++;
+      if (!(action.getLayoutParams() instanceof LinearLayout.LayoutParams)) return null;
+      if (action instanceof TextView && buttons.icon(action) != null) {
+        count++;
+      } else if (action instanceof FrameLayout && (slots = pickerSlots(panel, action)) > 0) {
+        picker = action;
+      } else return null;
     }
     if (count == 0) return null;
     Shelf shelf = panel.getBackground() instanceof Shelf active ? active : null;
@@ -132,6 +137,14 @@ final class ScreenshotPreview {
     int pad = p.dp(8), gap = p.dp(12), size = p.dp(48);
     int space = available - window.getMarginStart() - window.getMarginEnd()
         - photo.width - 2 * pad - gap - (count - 1) * pad;
+    // OOS uses MATCH_PARENT in a vertical column. Give each capture target
+    // its own horizontal space; onSizeChanged recalculates the native hit regions.
+    int pickerWidth = 0;
+    if (picker != null) {
+      pickerWidth = Math.min(slots * size, space - count * size - pad);
+      if (pickerWidth < Math.min(photo.width, slots * p.dp(40))) return null;
+      space -= pickerWidth + pad;
+    }
     if (shelf == null) {
       if (panel.getOrientation() != LinearLayout.VERTICAL || rail.getOrientation() != LinearLayout.VERTICAL
           || photo.width < p.dp(40) || photo.width > p.dp(200) || space < count * size) return null;
@@ -151,7 +164,9 @@ final class ScreenshotPreview {
       rail.setOrientation(LinearLayout.HORIZONTAL);
       rail.setPadding(0, pad, 0, pad);
       ScreenshotMotion.enter(rail, shelf);
+      ScreenshotMotion.followActions(rail, buttons.share, shelf);
     }
+    shelf.border = picker == null ? p.surface : shelf.stylePicker(picker);
     if (buttons.collect != null && !collectEnabled) buttons.collect.setVisibility(View.GONE);
     boolean showTrash = binding != null && space >= (count + 1) * size + pad;
     if (showTrash && shelf.trash == null && panel.getParent() instanceof View layer) {
@@ -163,23 +178,37 @@ final class ScreenshotPreview {
     if (rail.getMinimumHeight() != 0) rail.setMinimumHeight(0);
     int index = 0;
     for (int i = 0; i < rail.getChildCount(); i++) {
-      if (!(rail.getChildAt(i) instanceof TextView action) || action.getVisibility() == View.GONE) continue;
+      View action = rail.getChildAt(i);
+      if (action.getVisibility() == View.GONE) continue;
       LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) action.getLayoutParams();
-      lp.width = lp.height = size;
+      lp.width = action == picker ? pickerWidth : size;
+      lp.height = size;
       lp.gravity = Gravity.CENTER_VERTICAL;
       lp.setMargins(0, 0, 0, 0);
       lp.setMarginStart(index++ == 0 ? 0 : pad);
       lp.setMarginEnd(0);
       lp.resolveLayoutDirection(rail.getLayoutDirection());
-      shelf.style(action, buttons.icon(action));
+      if (action instanceof TextView text) shelf.style(text, buttons.icon(action));
     }
     return shelf;
+  }
+
+  private static int pickerSlots(LinearLayout panel, View action) {
+    try {
+      if (panel.getClass().getMethod("getSwitchView").invoke(panel) == action
+          && action.getClass().getMethod("getIconList").invoke(action) instanceof List<?> icons)
+        return Math.max(2, icons.size());
+    } catch (ReflectiveOperationException | RuntimeException ignored) { /* Unknown host layout. */ }
+    return 0;
   }
 
   /** Only the lower 64dp is painted. No overlay view can intercept a swipe or tap. */
   static final class Shelf extends LayerDrawable {
     final ShelfPalette colors;
     ScreenshotTrash trash;
+    int border;
+    private View styledPicker;
+    private int selection;
     private float translation;
 
     void offset(float y) {
@@ -199,6 +228,31 @@ final class ScreenshotPreview {
       colors = p;
       setLayerHeight(0, p.dp(64));
       setLayerGravity(0, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
+    }
+
+    int stylePicker(View picker) {
+      if (styledPicker == picker) return selection;
+      styledPicker = picker;
+      // SwitchPreviewView draws its own paths and white glyphs. Keep their
+      // contrast in both themes and match the thumbnail to the selected target.
+      selection = colors.context.getColor(android.R.color.system_primary_light);
+      try {
+        Field track = Reflect.field(picker.getClass(), "a");
+        Field thumb = Reflect.field(picker.getClass(), "g");
+        if (track.getType() == int.class && thumb.getType() == int.class
+            && matches(picker, track.getInt(picker), "split_screen_switch_bg")
+            && matches(picker, thumb.getInt(picker), "switch_button")) {
+          track.setInt(picker, colors.context.getColor(android.R.color.system_surface_container_high_dark));
+          thumb.setInt(picker, selection);
+          picker.invalidate();
+        }
+      } catch (ReflectiveOperationException | RuntimeException ignored) { /* Keep the OEM picker colors. */ }
+      return selection;
+    }
+
+    private static boolean matches(View picker, int color, String name) {
+      int id = picker.getResources().getIdentifier(name, "color", PACKAGE);
+      return id != 0 && picker.getContext().getColor(id) == color;
     }
 
     void style(TextView action, ShelfIcon icon) {
@@ -235,6 +289,23 @@ final class ScreenshotPreview {
       this.button = button;
       icon = action.load(p);
       size = p.dp(24);
+    }
+
+    @Override protected boolean onStateChange(int[] state) {
+      // FloatButton.isFocused() always returns true for scrolling its text.
+      // Drop only that synthetic focus highlight from the icon ripple.
+      if (!(button instanceof ScreenshotTrash)) {
+        for (int i = 0; i < state.length; i++) {
+          if (state[i] == android.R.attr.state_focused) {
+            int[] filtered = new int[state.length - 1];
+            System.arraycopy(state, 0, filtered, 0, i);
+            System.arraycopy(state, i + 1, filtered, i, filtered.length - i);
+            state = filtered;
+            break;
+          }
+        }
+      }
+      return super.onStateChange(state);
     }
 
     @Override public void draw(Canvas canvas) {

@@ -41,7 +41,17 @@ import org.robolectric.shadows.ShadowBinder;
 public class ScreenshotPreviewTest {
   private final Context app = RuntimeEnvironment.getApplication();
   private final Layer window = new Layer(app);
-  private final LinearLayout panel = new LinearLayout(app), actions = new LinearLayout(app);
+  private final Panel panel = new Panel(app);
+  private final LinearLayout actions = new LinearLayout(app);
+  public static final class Panel extends LinearLayout {
+    Picker switchView;
+    Panel(Context context) { super(context); }
+    public Picker getSwitchView() { return switchView; }
+  }
+  public static final class Picker extends FrameLayout {
+    Picker(Context context) { super(context); }
+    public java.util.List<Integer> getIconList() { return java.util.List.of(0, 1); }
+  }
   private final FrameLayout image = new FrameLayout(app);
   private final Button share = new Button(app), longer = new Button(app), collect = new Button(app);
   private final ScreenshotPreview.Buttons buttons = new ScreenshotPreview.Buttons(share, longer, collect, null, null);
@@ -210,7 +220,62 @@ public class ScreenshotPreviewTest {
     assertEquals(48, share.getWidth());
   }
 
-  @Test public void narrowWindowsPickersAndUnboundPreviewsKeepOosLayout() {
+  @Test public void multiWindowKeepsTheNativePickerAndFitsTheActionsInTheSameRow() {
+    actions.removeView(picker);
+    Picker split = panel.switchView = new Picker(app);
+    actions.addView(split, 0, new LinearLayout.LayoutParams(-1, 40));
+    collect.setVisibility(View.GONE);
+    longer.setVisibility(View.GONE);
+    int[] taps = {0, 0};
+    split.setOnClickListener(v -> taps[0]++);
+    share.setOnClickListener(v -> taps[1]++);
+    var binding = ScreenshotTrash.Binding.resolve(Layer.class);
+    var shelf = ScreenshotPreview.apply(panel, image, actions, buttons, 411, binding, false);
+    assertNotNull(shelf);
+    measure(411);
+    assertSame(actions, split.getParent());
+    assertEquals(96, split.getWidth());
+    assertEquals(48, split.getHeight());
+    assertEquals(8, share.getLeft() - split.getRight());
+    assertEquals(8, shelf.trash.getLeft() - share.getRight());
+    assertEquals(View.VISIBLE, shelf.trash.getVisibility());
+    assertTrue(split.performClick());
+    assertTrue(share.performClick());
+    assertArrayEquals(new int[]{1, 1}, taps);
+    assertSame(shelf, ScreenshotPreview.apply(panel, image, actions, buttons, 320, binding, false));
+    measure(320);
+    assertEquals(View.GONE, shelf.trash.getVisibility());
+    assertEquals(48, share.getWidth());
+    assertTrue(panel.getRight() <= 304);
+    split.setVisibility(View.GONE);
+    assertSame(shelf, ScreenshotPreview.apply(panel, image, actions, buttons, 320, binding, false));
+    measure(320);
+    assertEquals(0, share.getLeft());
+    assertEquals(View.VISIBLE, shelf.trash.getVisibility());
+  }
+
+  @Test public void editorTransitionFadesAndRestoresTrashAndSurfaceWithHostButtons() {
+    var trash = action(new Media());
+    var shelf = (ScreenshotPreview.Shelf)panel.getBackground();
+    for (float progress : new float[]{1f, .85f, .5f, 0f, .2f, 1f}) {
+      share.setAlpha(progress);
+      actions.getViewTreeObserver().dispatchOnPreDraw();
+      assertEquals(progress, trash.getAlpha(), .001f);
+      assertEquals(Math.round(progress * 255), shelf.getAlpha());
+      assertEquals(progress > 0, trash.isEnabled());
+    }
+    Bitmap frame = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888);
+    for (TextView button : new TextView[]{longer, share, trash}) {
+      if (button != trash) button.getBackground().setState(
+          new int[]{android.R.attr.state_enabled, android.R.attr.state_focused});
+      button.getBackground().jumpToCurrentState();
+      button.draw(new Canvas(frame));
+      assertEquals(shelf.colors.accent, frame.getPixel(8, 24));
+    }
+    frame.recycle();
+  }
+
+  @Test public void narrowWindowsUnknownPickersAndUnboundPreviewsKeepOosLayout() {
     assertNull(ScreenshotPreview.apply(panel, image, actions, buttons, 200));
     picker.setVisibility(View.VISIBLE);
     assertNull(ScreenshotPreview.apply(panel, image, actions, buttons, 411));

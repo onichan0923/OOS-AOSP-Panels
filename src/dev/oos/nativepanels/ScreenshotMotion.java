@@ -5,6 +5,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.view.animation.AnimationUtils;
 import io.github.libxposed.api.XposedInterface;
 import java.lang.reflect.Method;
@@ -43,6 +44,30 @@ final class ScreenshotMotion {
     animator.addListener(new AnimatorListenerAdapter() {
       @Override public void onAnimationCancel(Animator animation) { panel.setAlpha(alpha); }
     });
+  }
+
+  // MenuChangeAnim drives the named OOS actions individually, including Share
+  // even when hidden. Mirror its value before drawing, including interrupted exits.
+  static void followActions(View rail, View share, ScreenshotPreview.Shelf shelf) {
+    ViewTreeObserver.OnPreDrawListener sync = () -> {
+      float alpha = rail.getVisibility() == View.VISIBLE ? share.getAlpha() : 0f;
+      int opacity = Math.round(alpha * 255);
+      if (shelf.getAlpha() != opacity) shelf.setAlpha(opacity);
+      if (shelf.trash != null) {
+        if (shelf.trash.getAlpha() != alpha) shelf.trash.setAlpha(alpha);
+        if (shelf.trash.isEnabled() != (alpha > 0f)) shelf.trash.setEnabled(alpha > 0f);
+      }
+      return true;
+    };
+    rail.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+      @Override public void onViewAttachedToWindow(View v) {
+        v.getViewTreeObserver().addOnPreDrawListener(sync);
+      }
+      @Override public void onViewDetachedFromWindow(View v) {
+        v.getViewTreeObserver().removeOnPreDrawListener(sync);
+      }
+    });
+    if (rail.isAttachedToWindow()) rail.getViewTreeObserver().addOnPreDrawListener(sync);
   }
 
   static void enter(View rail, ScreenshotPreview.Shelf shelf) {
