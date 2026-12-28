@@ -13,10 +13,10 @@
 | Quick Settings and status bar | AOSP tiles and brightness slider, media cards, two columns in landscape, optional clock seconds, estimated battery time in expanded Quick Settings, clock and date shortcuts to alarms and calendar, a separate Android screen recording tile and the AOSP battery icon |
 | OOS Quick Settings | Replace individual panels for Internet, Bluetooth, media output, Do Not Disturb, flashlight brightness, user switching and privacy |
 | Notifications | Long-press to manage notification channels. In Classic mode with AOSP Quick Settings, the History, Clear all and Settings buttons use COE notification colors when available and system colors otherwise |
-| Lock screen | Group extra notification icons in a pill. Give the bottom notification pill a solid background that matches the theme |
+| Lock screen | Optional AOSP PIN, password and pattern screens. Group extra notification icons in a pill. Give the bottom notification pill a solid background that matches the theme |
 | Screenshots | AOSP preview with options to hide Mind Space and add a delete button |
 | Clipboard | AOSP preview and an option to hide clipboard access notices for App Services and Link to Windows |
-| System and home screen | Android permission dialogs, an AOSP-style Sharesheet, Bluetooth device details, keyboard picker and home screen icon shapes. Icon packs follow the system color palette and light or dark mode |
+| System and home screen | Android permission dialogs, an AOSP-style Sharesheet, Bluetooth device details, keyboard picker and home screen icon shapes, including stock OPlus icons. Icon packs follow the system color palette and light or dark mode |
 | Module settings | Check feature status in Diagnostics. Back up or restore switches and the home screen icon shape under About |
 
 Choose a home screen icon shape, then turn on “Also apply to system icons” to use it on splash screens that follow the Android icon mask. Restart your phone after first granting System Framework access in LSPosed. Apps that draw their own splash screen may look unchanged. Turn off the option before removing the module or revoking the scope.
@@ -27,13 +27,14 @@ The project's original code is licensed under the [GNU General Public License, v
 
 ## Project references
 
-| Project | How Shirasagi uses it |
+| Project | Use |
 | --- | --- |
-| Android Open Source Project (AOSP) | Android 17’s [ShadeScene and ShadeHeader](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/) guide the two-column landscape layout for Quick Settings and notifications. [ModesDialogDelegate](https://android.googlesource.com/platform/frameworks/base/+/5db0901c639ecae8d034c2b12b67ae26e749aed1/packages/SystemUI/src/com/android/systemui/statusbar/policy/ui/dialog/ModesDialogDelegate.kt) shows how to open the Do Not Disturb panel. [WifiManager](https://android.googlesource.com/platform/packages/modules/Wifi/+/refs/heads/android17-release/framework/java/android/net/wifi/WifiManager.java) documents Wi-Fi auto-join behavior when switching to mobile data. |
-| [AOSP SystemUI](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/packages/SystemUI/res/drawable/) and [Material Icons](https://github.com/google/material-design-icons) | Screenshot, clipboard and screen recording icons come from AOSP. OOS-specific actions use Material Icons. [Icon sources](resources/META-INF/material-symbols/SOURCES) · [License](resources/META-INF/material-symbols/LICENSE) |
-| [Material Symbols](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7) | Settings icons use Google's filled Material Symbols Rounded glyphs under the [Apache License 2.0](resources/META-INF/material-symbols/LICENSE). |
-| [Material Components for Android](https://github.com/material-components/material-components-android/releases/tag/1.14.0) | The settings UI uses the Material 3 Expressive theme, cards, buttons and switches from version 1.14.0. |
-| [libxposed API](https://github.com/libxposed/api/releases/tag/102.0.0) | Modern Xposed API 102 connects the module to native panels in SystemUI on the global version of ColorOS 17. |
+| Android Open Source Project (AOSP) | [Landscape layout](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/) · [Do Not Disturb](https://android.googlesource.com/platform/frameworks/base/+/5db0901c639ecae8d034c2b12b67ae26e749aed1/packages/SystemUI/src/com/android/systemui/statusbar/policy/ui/dialog/ModesDialogDelegate.kt) · [Wi-Fi auto-join](https://android.googlesource.com/platform/packages/modules/Wifi/+/refs/heads/android17-release/framework/java/android/net/wifi/WifiManager.java) |
+| [AOSP SystemUI](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/packages/SystemUI/res/drawable/) and [Material Icons](https://github.com/google/material-design-icons) | Screenshot, clipboard and recording icons · [Icon sources](resources/META-INF/material-symbols/SOURCES) · [License](resources/META-INF/material-symbols/LICENSE) |
+| [Material Symbols](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7) | Settings icons · [Apache License 2.0](resources/META-INF/material-symbols/LICENSE) |
+| [Material Components for Android](https://github.com/material-components/material-components-android/releases/tag/1.14.0) | Material 3 Expressive settings UI |
+| [libxposed API](https://github.com/libxposed/api/releases/tag/102.0.0) | SystemUI integration |
+| [COUI Expressive (COE)](https://t.me/couiexpressive) | System icon mask reference and notification footer colors |
 
 ## Version history
 

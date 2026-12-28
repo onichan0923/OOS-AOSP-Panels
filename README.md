@@ -13,10 +13,10 @@
 | 快速設定與狀態列 | AOSP 磁貼與亮度滑桿、媒體卡片、橫屏雙欄、時鐘顯秒、展開時顯示預估剩餘使用時間、點時間開鬧鐘、點日期開行事曆、原生錄屏磁貼、AOSP 電池圖示 |
 | OOS 快速設定 | 可單獨替換網路、藍牙、媒體輸出、勿擾、手電筒亮度、使用者切換與隱私面板 |
 | 通知 | 長按管理通知頻道。經典模式下啟用 AOSP 快速設定後，底部的通知記錄、全部清除與通知設定按鈕會沿用 COE 的通知配色，讀不到時保留系統配色 |
-| 鎖屏 | 將多出的通知收進圖示膠囊，底部通知膠囊可改用主題純色背景 |
+| 鎖屏 | 可選用 AOSP 的 PIN 碼、密碼與圖案解鎖介面。將多出的通知收進圖示膠囊，底部通知膠囊可改用主題純色背景 |
 | 截圖 | AOSP 預覽浮窗，可隱藏 Mind Space、加入刪除按鈕 |
 | 剪貼簿 | AOSP 預覽浮窗，可隱藏「應用程式服務」和「連結至 Windows」讀取剪貼簿的提示 |
-| 系統與桌面 | 原生權限視窗、AOSP 風格分享面板、藍牙裝置詳情、輸入法選單、桌面圖示形狀，圖示包配色隨主題與深淺模式更新 |
+| 系統與桌面 | 原生權限視窗、AOSP 風格分享面板、藍牙裝置詳情、輸入法選單、桌面圖示形狀（含歐加預設圖示），圖示包配色隨主題與深淺模式更新 |
 | 模組設定 | 在「診斷記錄」查看功能生效狀態，在「關於」備份與還原開關和桌面圖示形狀 |
 
 選好桌面圖示形狀後，可開啟「也套用到系統圖示」。首次在 LSPosed 授權「系統框架」後請重新啟動手機。此設定會影響使用系統遮罩的啟動畫面，應用自行繪製的開場圖可能不變。移除模組或撤銷作用域前，請先關閉此選項。
@@ -27,13 +27,14 @@
 
 ## 參考專案
 
-| 專案 | 在本模組中的用途 |
+| 專案 | 用途 |
 | --- | --- |
-| Android Open Source Project（AOSP） | 橫屏快速設定與通知雙欄的佈局參考 Android 17 的 [ShadeScene 與 ShadeHeader](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/)。勿擾面板的開啟流程參考 [ModesDialogDelegate](https://android.googlesource.com/platform/frameworks/base/+/5db0901c639ecae8d034c2b12b67ae26e749aed1/packages/SystemUI/src/com/android/systemui/statusbar/policy/ui/dialog/ModesDialogDelegate.kt)，行動網路切換時的 Wi-Fi 自動連線行為則對照 [WifiManager](https://android.googlesource.com/platform/packages/modules/Wifi/+/refs/heads/android17-release/framework/java/android/net/wifi/WifiManager.java)。 |
-| [AOSP SystemUI](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/packages/SystemUI/res/drawable/) 與 [Material Icons](https://github.com/google/material-design-icons) | 截圖、剪貼簿與錄屏使用 AOSP 圖示，OOS 專屬操作使用 Material Icons。[圖示來源](resources/META-INF/material-symbols/SOURCES)與[授權](resources/META-INF/material-symbols/LICENSE)。 |
-| [Material Symbols](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7) | 設定頁圖示取自 Google 的 Material Symbols Rounded 實心字形，採用 [Apache License 2.0](resources/META-INF/material-symbols/LICENSE)。 |
-| [Material Components for Android](https://github.com/material-components/material-components-android/releases/tag/1.14.0) | 模組設定介面使用 1.14.0 的 Material 3 Expressive 主題、卡片、按鈕與開關。 |
-| [libxposed API](https://github.com/libxposed/api/releases/tag/102.0.0) | 模組使用 Modern Xposed API 102 在 ColorOS 17 國際版的 SystemUI 中接入原生面板。 |
+| Android Open Source Project（AOSP） | [橫屏雙欄](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/) · [勿擾面板](https://android.googlesource.com/platform/frameworks/base/+/5db0901c639ecae8d034c2b12b67ae26e749aed1/packages/SystemUI/src/com/android/systemui/statusbar/policy/ui/dialog/ModesDialogDelegate.kt) · [Wi-Fi 自動連線](https://android.googlesource.com/platform/packages/modules/Wifi/+/refs/heads/android17-release/framework/java/android/net/wifi/WifiManager.java) |
+| [AOSP SystemUI](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/packages/SystemUI/res/drawable/) 與 [Material Icons](https://github.com/google/material-design-icons) | 截圖、剪貼簿與錄屏圖示 · [圖示來源](resources/META-INF/material-symbols/SOURCES) · [授權](resources/META-INF/material-symbols/LICENSE) |
+| [Material Symbols](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7) | 設定頁圖示 · [Apache License 2.0](resources/META-INF/material-symbols/LICENSE) |
+| [Material Components for Android](https://github.com/material-components/material-components-android/releases/tag/1.14.0) | Material 3 Expressive 設定介面 |
+| [libxposed API](https://github.com/libxposed/api/releases/tag/102.0.0) | 接入 SystemUI 原生面板 |
+| [COUI Expressive (COE)](https://t.me/couiexpressive) | 系統圖示遮罩實作參考、通知底部按鈕配色 |
 
 ## 歷史版本
 

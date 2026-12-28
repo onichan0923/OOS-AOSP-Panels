@@ -13,10 +13,10 @@
 | クイック設定とステータスバー | AOSP のタイルと明るさスライダー、メディアカード、横画面での 2 列表示、時計の秒表示、展開時のバッテリー推定残り時間、時刻からアラーム、日付からカレンダーを開くショートカット、Android 標準の「スクリーン レコード」タイル、AOSP バッテリーアイコン |
 | OOS クイック設定 | インターネット、Bluetooth、メディア出力、サイレント モード、ライトの明るさ、ユーザー切り替え、プライバシーの各パネルを個別に置き換え |
 | 通知 | 長押しで通知カテゴリを管理。クラシックモードで AOSP クイック設定を有効にすると、下部の通知履歴、すべて消去、通知設定のボタンに COE の通知色を適用。取得できない場合はシステムの配色を維持 |
-| ロック画面 | 収まりきらない通知をアイコンにまとめて表示。画面下部の通知カプセルの背景をテーマに合わせた単色に変更可能 |
+| ロック画面 | AOSP の PIN・パスワード・パターン入力画面を選択可能。収まりきらない通知をアイコンにまとめて表示。画面下部の通知カプセルの背景をテーマに合わせた単色に変更可能 |
 | スクリーンショット | AOSP のプレビュー。Mind Space の非表示と削除ボタンの追加が可能 |
 | クリップボード | AOSP のプレビュー。「アプリサービス」と「Windows にリンク」の貼り付け通知を非表示に設定可能 |
-| システムとホーム画面 | Android 標準の権限ダイアログ、AOSP 風の共有パネル、Bluetooth デバイスの詳細、入力方法の選択、ホーム画面のアイコンの形の変更。テーマカラーとライト／ダークモードに合わせてアイコンパックの配色を更新 |
+| システムとホーム画面 | Android 標準の権限ダイアログ、AOSP 風の共有パネル、Bluetooth デバイスの詳細、入力方法の選択、ホーム画面のアイコンの形の変更（OPlus 標準アイコンにも対応）。テーマカラーとライト／ダークモードに合わせてアイコンパックの配色を更新 |
 | モジュール設定 | 「診断ログ」で機能の適用状況を確認。「このアプリについて」でスイッチとホーム画面のアイコンの形をバックアップ・復元 |
 
 ホーム画面のアイコンの形を選び、「システムアイコンにも適用」をオンにすると、システムのアイコンマスクを使う起動画面にも反映されます。LSPosed で初めて「システムフレームワーク」を許可した後は、端末を再起動してください。アプリ独自の起動画面には反映されない場合があります。モジュールを削除する前やスコープから外す前に、この設定をオフにしてください。
@@ -27,13 +27,14 @@
 
 ## 参考にしたプロジェクト
 
-| プロジェクト | 本モジュールでの用途 |
+| プロジェクト | 用途 |
 | --- | --- |
-| Android Open Source Project（AOSP） | 横画面でのクイック設定と通知の 2 列表示は Android 17 の [ShadeScene と ShadeHeader](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/) を参考にしています。サイレント モードのパネルを開く処理は [ModesDialogDelegate](https://android.googlesource.com/platform/frameworks/base/+/5db0901c639ecae8d034c2b12b67ae26e749aed1/packages/SystemUI/src/com/android/systemui/statusbar/policy/ui/dialog/ModesDialogDelegate.kt)、モバイルデータに切り替えたときの Wi-Fi の自動接続は [WifiManager](https://android.googlesource.com/platform/packages/modules/Wifi/+/refs/heads/android17-release/framework/java/android/net/wifi/WifiManager.java) を参照しています。 |
-| [AOSP SystemUI](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/packages/SystemUI/res/drawable/) と [Material Icons](https://github.com/google/material-design-icons) | スクリーンショット、クリップボード、画面録画には AOSP のアイコンを、OOS 独自の操作には Material Icons を使用しています。[アイコンの出典](resources/META-INF/material-symbols/SOURCES)・[ライセンス](resources/META-INF/material-symbols/LICENSE) |
-| [Material Symbols](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7) | 設定画面のアイコンには Google の Material Symbols Rounded の塗りつぶし字形を使用しています。[Apache License 2.0](resources/META-INF/material-symbols/LICENSE) が適用されます。 |
-| [Material Components for Android](https://github.com/material-components/material-components-android/releases/tag/1.14.0) | 設定画面にはバージョン 1.14.0 の Material 3 Expressive テーマ、カード、ボタン、スイッチを使用しています。 |
-| [libxposed API](https://github.com/libxposed/api/releases/tag/102.0.0) | Modern Xposed API 102 を使い、ColorOS 17 グローバル版の SystemUI に組み込まれた標準パネルを呼び出します。 |
+| Android Open Source Project（AOSP） | [横画面の 2 列表示](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/) · [サイレント モード](https://android.googlesource.com/platform/frameworks/base/+/5db0901c639ecae8d034c2b12b67ae26e749aed1/packages/SystemUI/src/com/android/systemui/statusbar/policy/ui/dialog/ModesDialogDelegate.kt) · [Wi-Fi の自動接続](https://android.googlesource.com/platform/packages/modules/Wifi/+/refs/heads/android17-release/framework/java/android/net/wifi/WifiManager.java) |
+| [AOSP SystemUI](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/packages/SystemUI/res/drawable/) と [Material Icons](https://github.com/google/material-design-icons) | スクリーンショット、クリップボード、画面録画のアイコン · [アイコンの出典](resources/META-INF/material-symbols/SOURCES) · [ライセンス](resources/META-INF/material-symbols/LICENSE) |
+| [Material Symbols](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7) | 設定画面のアイコン · [Apache License 2.0](resources/META-INF/material-symbols/LICENSE) |
+| [Material Components for Android](https://github.com/material-components/material-components-android/releases/tag/1.14.0) | 設定画面の Material 3 Expressive テーマ |
+| [libxposed API](https://github.com/libxposed/api/releases/tag/102.0.0) | SystemUI との連携 |
+| [COUI Expressive (COE)](https://t.me/couiexpressive) | システムアイコンのマスク処理の参考、通知下部のボタンの配色 |
 
 ## 更新履歴
 
