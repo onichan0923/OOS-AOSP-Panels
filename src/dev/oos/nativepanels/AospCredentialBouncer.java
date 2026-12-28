@@ -33,8 +33,7 @@ final class AospCredentialBouncer {
   private final AospCredentialLayout layout = new AospCredentialLayout();
   private final Set<Object> selectedModes = new HashSet<>();
   private final Map<Resources, Configuration> profiles = new WeakHashMap<>();
-  private final Map<Object, Object> retractMonitors = java.util.Collections.synchronizedMap(new WeakHashMap<>());
-  private int retractions;
+  private final AospBouncerBack back = new AospBouncerBack();
   private final Set<Object> themedInflaters = java.util.Collections.synchronizedSet(
       java.util.Collections.newSetFromMap(new WeakHashMap<>()));
   private final Class<?>[] nativeViewTypes = new Class<?>[3];
@@ -128,7 +127,7 @@ final class AospCredentialBouncer {
     if (create.getReturnType() != controller || coreCreate.getReturnType() != controller
         || coreSelect.getReturnType() != void.class) throw new NoSuchMethodException("Credential factory changed");
     AospBouncerSurface surface = new AospBouncerSurface(runtime);
-    Field retractMonitor = installRetraction(controller, factory, parameters[1]);
+    back.install(runtime);
     // Install the factory guard first. Until a verified native selection, it is inert.
     runtime.module.hook(create).setId("native-panels:credential-native-controller")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
@@ -152,8 +151,7 @@ final class AospCredentialBouncer {
           int index = modeIndex(securityMode);
           if (result != null && index >= 0 && input instanceof android.view.View screen
               && screen.getClass() == nativeViewTypes[index] && ownsNativeView(securityMode, screen.getClass().getName())) {
-            if (retractMonitor != null && result.getClass().getName().equals(KEYGUARD + CONTROLLERS[index]))
-              retractMonitors.put(result, retractMonitor.get(chain.getThisObject()));
+            back.track(screen, securityMode);
             Resources resources = screen.getResources();
             int split = resources.getIdentifier("update_bouncer_constraints", "bool", Protocol.TARGET);
             boolean landscape = resources.getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
@@ -416,45 +414,10 @@ final class AospCredentialBouncer {
     } catch (Exception unavailable) { return false; }
   }
 
-  // On OOS the back gesture and key both wait for the retract callback. The
-  // retained AOSP base method is empty. Only complete it for our own screens,
-  // even if the setting has changed since this controller was created.
-  private Field installRetraction(Class<?> controller, Class<?> factory, Class<?> monitor) {
-    try {
-      Field field = Reflect.field(factory, "mKeyguardUpdateMonitor");
-      Method retract = controller.getDeclaredMethod("startBouncerRetractAnimation", Runnable.class);
-      Method setShown = monitor.getDeclaredMethod("setBouncerRetractShown", boolean.class);
-      if (field.getType() != monitor || retract.getReturnType() != void.class
-          || setShown.getReturnType() != void.class) return null;
-      runtime.module.hook(retract).setId("native-panels:credential-retract")
-          .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
-            Object owner = retractMonitors.get(chain.getThisObject());
-            if (owner == null) return chain.proceed();
-            finishRetraction(owner, setShown, (Runnable) chain.getArg(0));
-            retractions++;
-            return null;
-          });
-      try {
-        // The empty base implementation may have been inlined in the flipper callback.
-        runtime.module.deoptimize(runtime.type(KEYGUARD + "KeyguardSecurityContainerController$$ExternalSyntheticLambda13")
-            .getDeclaredMethod("onViewInflated", controller));
-      } catch (ReflectiveOperationException | RuntimeException otherBuild) { /* R8 numbering varies. */ }
-      return field;
-    } catch (ReflectiveOperationException | RuntimeException unavailable) { return null; }
-  }
-
-  static void finishRetraction(Object monitor, Method setShown, Runnable finish) {
-    // Same order as OplusKsBaseSwitchable's animation end listener. SystemUI
-    // supplies the callback that hides the input screen and keeps the device locked.
-    try { setShown.invoke(monitor, false); }
-    catch (ReflectiveOperationException | RuntimeException ignored) { }
-    if (finish != null) finish.run();
-  }
-
   synchronized String report() {
     return "ready=" + ready + " enabled=" + enabled + " selections=" + selections
         + " controllers=" + controllers + " fixedInflations=" + fixedInflations
-        + " layouts=" + layoutUpdates + " density=" + windowDensity + " retractions=" + retractions
+        + " layouts=" + layoutUpdates + " density=" + windowDensity + back.report()
         + " mode=" + lastMode + " error=" + (problem.isEmpty() ? "none" : problem) + "\n" + layout.report();
   }
 }

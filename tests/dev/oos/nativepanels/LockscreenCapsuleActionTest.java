@@ -47,10 +47,19 @@ public class LockscreenCapsuleActionTest {
 
   private Item item;
   private LockscreenCapsuleAction renderer;
+  private PanelRuntime runtime;
+  final LockscreenCapsuleActionTest flashlightControllerImplProvider = this;
+  private boolean torchOn = true;
+  private int lookups;
+
+  public LockscreenCapsuleActionTest get() { lookups++; return this; }
+  public boolean isEnabled() { return torchOn; }
 
   @Before public void setup() throws Exception {
     item = new Item(RuntimeEnvironment.getApplication());
-    renderer = new LockscreenCapsuleAction(Item.class, Item.class, Item.class);
+    runtime = new PanelRuntime(null, getClass().getClassLoader());
+    runtime.graph = this;
+    renderer = new LockscreenCapsuleAction(Item.class, Item.class, Item.class, runtime.flashlight::isTorchOn);
   }
 
   private Bitmap render(boolean dark) {
@@ -83,6 +92,42 @@ public class LockscreenCapsuleActionTest {
     }
   }
 
+  @Test public void localMediaTemplateRecolorsWhiteGlyphsOnCustomActionViews() {
+    item.service = "default_com.android.systemui_268452006";
+    item.card.removeView(item.action);
+    View button = new View(item.getContext());
+    button.setClickable(true);
+    item.card.addView(button);
+    button.layout(104, 8, 136, 40);
+    torchOn = false;
+    Bitmap frame = render(false);
+    assertEquals(item.getContext().getColor(android.R.color.system_primary_light), frame.getPixel(120, 24));
+    assertEquals(item.getContext().getColor(android.R.color.system_on_primary_light), frame.getPixel(116, 24));
+    assertEquals("1/0 mediaCardFrames=1", renderer.report());
+    assertEquals(0, lookups);
+    item.service = "different_268452006";
+    assertEquals(Color.TRANSPARENT, render(false).getPixel(120, 24));
+  }
+
+  @Test public void torchFollowsTheActualStateWhileTheSameCardRemainsVisible() {
+    item.service = "268451919";
+    runtime.graph = null;
+    assertEquals(item.getContext().getColor(android.R.color.system_surface_variant_light), render(false).getPixel(120, 36));
+    runtime.graph = this;
+    for (boolean dark : new boolean[]{false, true}) {
+      int active = item.getContext().getColor(dark ? android.R.color.system_primary_dark : android.R.color.system_primary_light);
+      int inactive = item.getContext().getColor(dark ? android.R.color.system_surface_variant_dark : android.R.color.system_surface_variant_light);
+      assertNotEquals(active, inactive);
+      for (boolean on : new boolean[]{true, false, true}) {
+        torchOn = on;
+        Bitmap frame = render(dark);
+        assertEquals(on ? active : inactive, frame.getPixel(120, 36));
+        assertEquals(Color.TRANSPARENT, frame.getPixel(105, 9));
+      }
+    }
+    assertEquals(1, lookups);
+  }
+
   @Test public void powerButtonFollowsTheNativeClipAndNeverChangesItsView() {
     item.service = "268451919";
     item.action.setTranslationX(-4);
@@ -113,6 +158,6 @@ public class LockscreenCapsuleActionTest {
     assertEquals(Color.TRANSPARENT, render(false).getPixel(120, 24));
     item.card.removeView(item.action);
     assertEquals(Color.RED, render(false).getPixel(24, 24));
-    assertEquals("0/0", renderer.report());
+    assertEquals("0/0 mediaCardFrames=2", renderer.report());
   }
 }

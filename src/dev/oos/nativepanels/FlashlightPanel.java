@@ -11,11 +11,27 @@ import java.lang.ref.WeakReference;
 final class FlashlightPanel {
   private final PanelRuntime r;
   private volatile int cachedLevels = -1;
+  private Object torchController;
+  private Method torchEnabled;
   private Object startedRepo, startedByModule;
   private WeakReference<Dialog> active = new WeakReference<>(null);
 
   FlashlightPanel(PanelRuntime r) {
     this.r = r;
+  }
+
+  // The lock screen card can remain visible after the light is turned off.
+  // Cache the SystemUI singleton, never its state. No camera access or listener.
+  boolean isTorchOn() {
+    if (r.graph == null) return false;
+    try {
+      if (torchController == null) {
+        Object controller = r.provider("flashlightControllerImplProvider");
+        torchEnabled = Reflect.method(controller.getClass(), "isEnabled");
+        torchController = controller;
+      }
+      return Boolean.TRUE.equals(torchEnabled.invoke(torchController));
+    } catch (Throwable unavailable) { return false; }
   }
 
   void install() throws Throwable {
