@@ -1,5 +1,6 @@
 package dev.oos.nativepanels;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.BlendMode;
 import android.graphics.Canvas;
@@ -16,7 +17,12 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
+import androidx.dynamicanimation.animation.FloatValueHolder;
+import androidx.dynamicanimation.animation.SpringAnimation;
+import androidx.dynamicanimation.animation.SpringForce;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
+import java.util.WeakHashMap;
 import java.util.function.BooleanSupplier;
 
 /** Recolors the end action on the isolated OOS mini-card layer. Never changes a live view. */
@@ -29,6 +35,8 @@ final class LockscreenCapsuleAction {
   private final CapsulePlayback playback;
   private final Method entry, row, serviceId, miniCard, clipPath, extras, packageName;
   private final Path outline = new Path();
+  private final float[] corners = new float[8];
+  private final WeakHashMap<View, CornerMotion> motions = new WeakHashMap<>();
   private final Paint mask = new Paint();
   private final Paint fade = new Paint();
   private int maskColor;
@@ -106,7 +114,7 @@ final class LockscreenCapsuleAction {
         float radius = capsuleHeight / 3f;
         float x = card.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? radius : button.getWidth() - radius;
         canvas.translate(x, button.getHeight() * .5f);
-        drawAction(canvas, button, radius, active, media, fill, glyph, alpha);
+        drawAction(canvas, button, radius, selection(item, media, active), media, fill, glyph, alpha);
         if (media) mediaDraws++; else flashlightDraws++;
       } finally { canvas.restoreToCount(save); }
     } catch (ReflectiveOperationException | RuntimeException unavailable) { /* Keep the OOS card. */ }
@@ -137,14 +145,72 @@ final class LockscreenCapsuleAction {
     return null;
   }
 
-  private void drawAction(Canvas canvas, View button, float radius, boolean active,
+  // Animate only a state change on the same card. An incoming card starts
+  // at its actual shape even if OOS recycled the previous capsule's view.
+  float selection(View item, boolean media, boolean active) {
+    if (!item.isAttachedToWindow() || !ValueAnimator.areAnimatorsEnabled()) {
+      reset(item);
+      return active ? 1f : 0f;
+    }
+    CornerMotion motion = motions.get(item);
+    if (motion == null || motion.media != media) {
+      if (motion != null) reset(item);
+      motion = new CornerMotion(item, media, active);
+      motions.put(item, motion);
+      item.addOnAttachStateChangeListener(motion);
+    }
+    return motion.select(active);
+  }
+
+  void reset(View item) {
+    CornerMotion motion = motions.remove(item);
+    if (motion == null) return;
+    item.removeOnAttachStateChangeListener(motion);
+    motion.spring.cancel();
+  }
+
+  private final class CornerMotion implements View.OnAttachStateChangeListener {
+    final boolean media;
+    final FloatValueHolder value;
+    final SpringAnimation spring;
+    boolean selected;
+
+    CornerMotion(View item, boolean media, boolean active) {
+      this.media = media;
+      selected = active;
+      value = new FloatValueHolder(active ? 1f : 0f);
+      spring = new SpringAnimation(value);
+      // Material 3 Expressive Fast.Spatial, in normalized selection units.
+      spring.setSpring(new SpringForce(value.getValue()).setStiffness(800f).setDampingRatio(.6f));
+      spring.setMinimumVisibleChange(.005f);
+      WeakReference<View> host = new WeakReference<>(item);
+      spring.addUpdateListener((animation, position, velocity) -> {
+        View view = host.get();
+        if (view != null) view.invalidate();
+      });
+    }
+
+    float select(boolean active) {
+      if (selected != active) {
+        selected = active;
+        spring.animateToFinalPosition(active ? 1f : 0f);
+      }
+      return Math.max(0f, value.getValue());
+    }
+
+    @Override public void onViewAttachedToWindow(View view) {}
+    @Override public void onViewDetachedFromWindow(View view) { reset(view); }
+  }
+
+  private void drawAction(Canvas canvas, View button, float radius, float selection,
       boolean media, int fill, int glyph, float alpha) {
     outline.rewind();
-    if (active) {
-      outline.moveTo(-radius, -radius);
-      outline.arcTo(-radius, -radius, radius, radius, -90, 180, false);
-      outline.lineTo(-radius, radius);
-      outline.close();
+    if (selection > 0f) {
+      // The selected 32dp M3 Expressive icon button has 12dp corners.
+      // Round only its right half all the way to match the capsule end.
+      corners[0] = corners[1] = corners[6] = corners[7] = radius * (1f - selection * 4f / 16f);
+      corners[2] = corners[3] = corners[4] = corners[5] = radius;
+      outline.addRoundRect(-radius, -radius, radius, radius, corners, Path.Direction.CW);
     } else {
       outline.addCircle(0, 0, radius, Path.Direction.CW);
     }

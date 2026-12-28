@@ -91,6 +91,35 @@ public class PanelRegressionTest {
     assertFalse(LockscreenCapsuleColors.compact(-1, 191, 3.5f, on));
   }
 
+  @Test public void capsuleYieldsOnSleepAndWaitsForTheNativeAodTransitionToReverse() {
+    Context context = RuntimeEnvironment.getApplication();
+    FrameLayout container = new FrameLayout(context), item = new FrameLayout(context);
+    ImageView backdrop = new ImageView(context), ear = new ImageView(context);
+    container.addView(item);
+    container.addView(ear);
+    item.addView(backdrop);
+    LockscreenCapsuleColors colors = new LockscreenCapsuleColors();
+    assertTrue(colors.awake(item, backdrop));
+    assertTrue(colors.awake(item, item));
+    assertTrue(colors.awake(ear, ear));
+    colors.wakefulness(3);
+    assertFalse(colors.awake(item, backdrop));
+    assertFalse(colors.awake(item, item));
+    assertFalse(colors.awake(ear, ear));
+    colors.aodProgress(container, .3f);
+    colors.wakefulness(1);
+    assertFalse(colors.awake(item, item));
+    colors.aodProgress(container, 0f);
+    assertTrue(colors.awake(ear, ear));
+    colors.aodProgress(container, .01f);
+    assertFalse(colors.awake(item, backdrop));
+    colors.wakefulness(0);
+    colors.aodProgress(container, 0f);
+    assertFalse(colors.awake(item, item));
+    colors.wakefulness(2);
+    assertTrue(colors.awake(item, item));
+  }
+
   @Test public void capsuleTintKeepsArtworkAndFollowsATranslatedLabel() {
     Context context = RuntimeEnvironment.getApplication();
     FrameLayout row = new FrameLayout(context);

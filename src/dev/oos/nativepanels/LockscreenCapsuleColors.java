@@ -17,6 +17,7 @@ import io.github.libxposed.api.XposedInterface;
 import io.github.libxposed.api.XposedInterface.ExceptionMode;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.WeakHashMap;
 
 /** The small OOS notification between the two lock screen shortcuts. */
 final class LockscreenCapsuleColors {
@@ -25,6 +26,9 @@ final class LockscreenCapsuleColors {
   private int lastBackground, lastForeground;
   private Paint backgroundTint;
   private LockscreenCapsuleAction actions;
+  private final WeakHashMap<View, Boolean> layers = new WeakHashMap<>();
+  private final WeakHashMap<View, Boolean> aodContainers = new WeakHashMap<>();
+  private boolean sleeping;
   private boolean night;
   private volatile int draws, ears;
 
@@ -93,7 +97,7 @@ final class LockscreenCapsuleColors {
             return c.proceed();
           Object shape = provider.get(parent);
           Rect rect = shape == null ? null : (Rect)bounds.invoke(shape);
-          if (!active(parent, rect)) return c.proceed();
+          if (!active(parent, backdrop, rect)) return c.proceed();
           Object result = drawTinted(c, backgroundTint);
           draws++;
           return result;
@@ -105,7 +109,7 @@ final class LockscreenCapsuleColors {
           Object shape = provider.get(view);
           Rect rect = shape == null ? null : (Rect)bounds.invoke(shape);
           View backdrop = (View)bg.get(view);
-          if (backdrop == null || backdrop.getVisibility() != View.VISIBLE || !active(view, rect))
+          if (backdrop == null || backdrop.getVisibility() != View.VISIBLE || !active(view, view, rect))
             return c.proceed();
           Canvas canvas = (Canvas)c.getArg(0);
           int save = canvas.saveLayer(null, null);
@@ -119,11 +123,64 @@ final class LockscreenCapsuleColors {
     ready = true;
   }
 
-  private boolean active(View view, Rect rect) {
+  private boolean active(View view, View layer, Rect rect) {
     Display display = view.getDisplay();
-    return display != null && rect != null && compact(rect.width(), rect.height(),
+    return awake(view, layer) && display != null && rect != null && compact(rect.width(), rect.height(),
         view.getResources().getDisplayMetrics().density, display.getState())
         && palette(view.getContext().getApplicationContext());
+  }
+
+  // STATE_ON lasts into the AOD animation. Follow both the start of sleep
+  // and OOS's own scrim progress, which may still be reversing after wake.
+  void installSleep(PanelRuntime runtime) throws ReflectiveOperationException {
+    Method wake = runtime.type("com.android.systemui.keyguard.WakefulnessLifecycle")
+        .getDeclaredMethod("setWakefulness", int.class);
+    runtime.module.hook(wake).setId("native-panels:lock-capsule-wakefulness")
+        .setExceptionMode(ExceptionMode.PROTECTIVE).intercept(c -> {
+          Object result = c.proceed();
+          wakefulness((int)c.getArg(0));
+          return result;
+        });
+  }
+
+  void installAod(PanelRuntime runtime) throws ReflectiveOperationException {
+    Method scrim = runtime.type(CAPSULE + "NotificationCapsuleContainer")
+        .getDeclaredMethod("setScrimAlpha", float.class);
+    runtime.module.hook(scrim).setId("native-panels:lock-capsule-aod")
+        .setExceptionMode(ExceptionMode.PROTECTIVE).intercept(c -> {
+          Object result = c.proceed();
+          aodProgress((View)c.getThisObject(), (float)c.getArg(0));
+          return result;
+        });
+  }
+
+  boolean awake(View item, View layer) {
+    layers.put(layer, true);
+    return !sleeping && !aodContainers.containsKey(item.getParent());
+  }
+
+  void wakefulness(int state) {
+    boolean asleep = state == 3 || state == 0; // GOING_TO_SLEEP or ASLEEP
+    if (sleeping == asleep) return;
+    sleeping = asleep;
+    refresh();
+  }
+
+  void aodProgress(View container, float progress) {
+    boolean inAod = progress > 0f;
+    if (inAod == aodContainers.containsKey(container)) return;
+    if (inAod) aodContainers.put(container, true);
+    else aodContainers.remove(container);
+    refresh();
+  }
+
+  // RenderNodes cache the backdrop, item and ears independently. Invalidating
+  // just the container can leave the previous tint visible on a static card.
+  void refresh() {
+    for (View layer : layers.keySet()) {
+      if (actions != null) actions.reset(layer);
+      layer.invalidate();
+    }
   }
 
   // Keep the original pixels of album art, avatars and badges. Only the
@@ -154,7 +211,7 @@ final class LockscreenCapsuleColors {
           View handle = (View)c.getThisObject();
           if (!ready || !runtime.enabled(Protocol.LOCK_CAPSULE_COLORS)) return c.proceed();
           Display display = handle.getDisplay();
-          if (display == null || display.getState() != Display.STATE_ON) return c.proceed();
+          if (!awake(handle, handle) || display == null || display.getState() != Display.STATE_ON) return c.proceed();
           if (!palette(handle.getContext().getApplicationContext())) return c.proceed();
           Object result = drawTinted(c, backgroundTint);
           ears++;

@@ -1,6 +1,7 @@
 package dev.oos.nativepanels;
 
 import static org.junit.Assert.*;
+import android.app.Activity;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -9,16 +10,22 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.view.View;
 import android.os.Bundle;
+import android.os.Looper;
+import java.time.Duration;
 import java.util.ArrayList;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowChoreographer;
+import org.robolectric.util.ReflectionHelpers;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
@@ -142,11 +149,54 @@ public class LockscreenCapsuleActionTest {
         torchOn = on;
         Bitmap frame = render(dark);
         assertEquals(on ? active : inactive, frame.getPixel(120, 36));
-        assertEquals(on ? active : Color.TRANSPARENT, frame.getPixel(105, 9));
-        assertEquals(Color.TRANSPARENT, frame.getPixel(134, 9));
+        assertLeftCorners(frame, on ? active : Color.TRANSPARENT);
+        assertEquals(Color.TRANSPARENT, frame.getPixel(133, 13));
+        assertEquals(Color.TRANSPARENT, frame.getPixel(133, 34));
       }
     }
     assertEquals(1, lookups);
+  }
+
+  private static void assertLeftCorners(Bitmap frame, int shoulder) {
+    // The tips stay clear. These two samples lie inside a 12px corner
+    // and outside the 16px circle in the 32px test button.
+    assertEquals(Color.TRANSPARENT, frame.getPixel(105, 9));
+    assertEquals(Color.TRANSPARENT, frame.getPixel(105, 38));
+    for (int y : new int[]{13, 34}) {
+      // The clip is antialiased over part of the sampled pixel.
+      assertEquals(Color.alpha(shoulder), Color.alpha(frame.getPixel(106, y)), 16);
+    }
+  }
+
+  @Test public void leftCornersAnimateOnlyOnStateChangeAndCanReverseInPlace() {
+    // AndroidX caches a Choreographer that Robolectric replaces between tests.
+    ThreadLocal<?> handlers = ReflectionHelpers.getStaticField(
+        androidx.dynamicanimation.animation.AnimationHandler.class, "sAnimatorHandler");
+    handlers.remove();
+    boolean paused = ShadowChoreographer.isPaused();
+    Duration delay = ShadowChoreographer.getFrameDelay();
+    try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
+      activity.get().setContentView(item);
+      ShadowChoreographer.setPaused(true);
+      ShadowChoreographer.setFrameDelay(Duration.ofMillis(12));
+      assertEquals(0f, renderer.selection(item, true, false), 0f);
+      assertEquals(0f, renderer.selection(item, true, true), 0f);
+      var clock = Shadows.shadowOf(Looper.getMainLooper());
+      for (int i = 0; i < 4; i++) clock.idleFor(Duration.ofMillis(12));
+      float midway = renderer.selection(item, true, true);
+      assertTrue("selection progress " + midway, midway > 0f && midway < 1f);
+      assertEquals(midway, renderer.selection(item, true, false), 0f);
+      for (int i = 0; i < 60; i++) clock.idleFor(Duration.ofMillis(12));
+      assertEquals(0f, renderer.selection(item, true, false), 0f);
+      assertEquals(1f, renderer.selection(item, false, true), 0f);
+      assertEquals(1f, renderer.selection(item, false, false), 0f);
+      renderer.reset(item);
+      assertEquals(0f, renderer.selection(item, false, false), 0f);
+    } finally {
+      handlers.remove();
+      ShadowChoreographer.setFrameDelay(delay);
+      ShadowChoreographer.setPaused(paused);
+    }
   }
 
   @Test public void powerButtonFollowsTheNativeClipAndNeverChangesItsView() {
@@ -183,11 +233,11 @@ public class LockscreenCapsuleActionTest {
     item.extras.putBundle("oplus.mediaData", media);
     Bitmap playing = render(false);
     int primary = item.getContext().getColor(android.R.color.system_primary_light);
-    assertEquals(primary, playing.getPixel(105, 9));
+    assertLeftCorners(playing, primary);
     assertEquals(Color.TRANSPARENT, playing.getPixel(134, 9));
     players.set(1, player("local.player", false));
     Bitmap paused = render(false);
-    assertEquals(Color.TRANSPARENT, paused.getPixel(105, 9));
+    assertLeftCorners(paused, Color.TRANSPARENT);
     assertEquals(primary, paused.getPixel(105, 24));
     assertEquals(primary, paused.getPixel(120, 9));
     assertEquals(28, item.action.getWidth());

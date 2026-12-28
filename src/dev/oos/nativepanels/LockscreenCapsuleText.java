@@ -6,19 +6,21 @@ import android.view.Display;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.Chronometer;
 import android.widget.EditText;
 import android.widget.TextView;
 import io.github.libxposed.api.XposedInterface.ExceptionMode;
 import java.lang.reflect.Method;
 import java.util.WeakHashMap;
 
-/** Match live mini cards to the ROM's ordinary notification capsule. */
+/** Use a slightly smaller version of the ROM's scaled capsule type on both card families. */
 final class LockscreenCapsuleText implements View.OnAttachStateChangeListener {
   private record Size(float original, float applied, int[] autoSizes) {}
   private final WeakHashMap<TextView, Size> sizes = new WeakHashMap<>();
   private final WeakHashMap<View, Boolean> hosts = new WeakHashMap<>();
   private Configuration configuration;
   private float target;
+  private int titleId, contentId;
   volatile boolean ready;
 
   void install(PanelRuntime runtime) throws ReflectiveOperationException {
@@ -36,8 +38,7 @@ final class LockscreenCapsuleText implements View.OnAttachStateChangeListener {
           if (hosts.put(host, true) == null) host.addOnAttachStateChangeListener(this);
           if (!runtime.enabled(Protocol.LOCK_CAPSULE_TEXT)) return result;
           Object data = entry.invoke(host);
-          if (!mini.getDeclaringClass().isInstance(data) || !(mini.invoke(data) instanceof View card))
-            return result;
+          if (data == null) return result;
           Display display = host.getDisplay();
           if (display == null || display.getState() != Display.STATE_ON) return result;
           // The plugin's own Resources can have different IDs. Ask the same
@@ -46,19 +47,42 @@ final class LockscreenCapsuleText implements View.OnAttachStateChangeListener {
           if (configuration == null || !current.equals(configuration)) {
             TextView sample = new TextView(host.getContext());
             size.invoke(null, sample);
-            target = sample.getTextSize();
+            target = compactSize(sample.getTextSize());
+            titleId = host.getResources().getIdentifier("tv_capsule_title", "id", Protocol.TARGET);
+            contentId = host.getResources().getIdentifier("tv_capsule_content", "id", Protocol.TARGET);
             configuration = new Configuration(current);
           }
-          if (target > 0) apply(card, target);
+          if (target <= 0) return result;
+          if (mini.getDeclaringClass().isInstance(data)) {
+            if (mini.invoke(data) instanceof View card) apply(card, target);
+          } else {
+            applyNotification(host, titleId, contentId, target);
+          }
           return result;
         });
     ready = true;
   }
 
+  static float compactSize(float scaledSize) {
+    // The G3 helper has already applied the user's font scale to the 12dp base.
+    return scaledSize * (11f / 12f);
+  }
+
+  // Incoming and outgoing notification cards can coexist. Leave the count badge alone.
+  void applyNotification(View child, int title, int content, float px) {
+    if (child instanceof ViewGroup group) {
+      for (int i = 0; i < group.getChildCount(); i++)
+        applyNotification(group.getChildAt(i), title, content, px);
+    } else if (child.getId() > 0 && (child.getId() == title || child.getId() == content)) {
+      apply(child, px);
+    }
+  }
+
   void apply(View child, float px) {
     if (child instanceof ViewGroup group) {
       for (int i = 0; i < group.getChildCount(); i++) apply(group.getChildAt(i), px);
-    } else if (child instanceof TextView label && !(label instanceof Button) && !(label instanceof EditText)) {
+    } else if (child instanceof TextView label && !(label instanceof Button) && !(label instanceof EditText)
+        && !(label instanceof Chronometer) && !label.isClickable()) {
       float current = label.getTextSize();
       boolean automatic = label.getAutoSizeTextType() != TextView.AUTO_SIZE_TEXT_TYPE_NONE;
       if (!automatic && Math.abs(current - px) < .5f) return;
