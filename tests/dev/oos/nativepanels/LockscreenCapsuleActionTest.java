@@ -98,7 +98,8 @@ public class LockscreenCapsuleActionTest {
     canvas.restore();
     renderer.draw(canvas, item, item, 48, dark);
     assertEquals(1, canvas.getSaveCount());
-    assertEquals(Color.RED, bitmap.getPixel(24, 24));
+    if (!LockscreenCapsuleAction.FLASHLIGHT.equals(item.service))
+      assertEquals(Color.RED, bitmap.getPixel(24, 24));
     return bitmap;
   }
 
@@ -155,6 +156,73 @@ public class LockscreenCapsuleActionTest {
       }
     }
     assertEquals(1, lookups);
+  }
+
+  @Test public void torchIgnoresOutgoingCopyAlphaButStillFadesWithTheCard() {
+    item.service = LockscreenCapsuleAction.FLASHLIGHT;
+    // Stack two copies as OOS does while rebinding the torch status.
+    FrameLayout outgoing = new FrameLayout(item.getContext());
+    item.card.addView(outgoing);
+    outgoing.layout(0, 0, 144, 48);
+    for (int x : new int[]{8, 104}) {
+      ImageView copy = new ImageView(item.getContext());
+      outgoing.addView(copy);
+      copy.layout(x, 8, x + 32, 40);
+      copy.setBackgroundColor(Color.WHITE);
+    }
+    for (boolean on : new boolean[]{true, false, true}) {
+      torchOn = on;
+      int fill = item.getContext().getColor(on
+          ? android.R.color.system_primary_dark : android.R.color.system_surface_variant_dark);
+      for (float alpha : new float[]{1f, .75f, .5f, .02f, 0f}) {
+        outgoing.setAlpha(alpha);
+        item.action.setAlpha(1f - alpha);
+        Bitmap frame = render(true);
+        assertEquals(fill, frame.getPixel(120, 36));
+        assertEquals(Color.TRANSPARENT, frame.getPixel(135, 8));
+        assertEquals(item.getContext().getColor(LockscreenCapsuleColors.foreground(true)),
+            frame.getPixel(24, 30));
+      }
+    }
+    item.card.setAlpha(.5f);
+    Bitmap fading = render(true);
+    assertEquals(128, Color.alpha(fading.getPixel(120, 36)), 1);
+    assertEquals(128, Color.alpha(fading.getPixel(24, 30)), 1);
+  }
+
+  @Test public void torchReplacesOnlyTheLeadingArtworkAndLeavesTheNativeViewsIntact() {
+    item.service = LockscreenCapsuleAction.FLASHLIGHT;
+    item.cover.setAlpha(.05f);
+    item.action.setAlpha(0f);
+    item.action.setClickable(true);
+    for (boolean dark : new boolean[]{false, true}) {
+      Bitmap frame = render(dark);
+      assertEquals(Color.TRANSPARENT, frame.getPixel(10, 24));
+      assertEquals(item.getContext().getColor(LockscreenCapsuleColors.foreground(dark)),
+          frame.getPixel(24, 30));
+      assertEquals(255, Color.alpha(frame.getPixel(120, 36)));
+    }
+    assertTrue(item.action.isClickable());
+    assertEquals(0f, item.action.getAlpha(), 0f);
+    assertEquals(.05f, item.cover.getAlpha(), 0f);
+    assertNull(item.cover.getDrawable());
+    item.action.setVisibility(View.GONE);
+    assertEquals(Color.RED, render(false).getPixel(24, 24));
+  }
+
+  @Test public void torchArtRespectsTheHandleClipAndKeepsAdjacentText() {
+    item.service = LockscreenCapsuleAction.FLASHLIGHT;
+    item.clip.reset();
+    item.clip.addRect(24, 0, 144, 48, Path.Direction.CW);
+    View label = new View(item.getContext());
+    label.setBackgroundColor(Color.GREEN);
+    item.card.addView(label);
+    label.layout(44, 10, 100, 38);
+    Bitmap frame = render(false);
+    assertEquals(Color.RED, frame.getPixel(22, 30));
+    assertEquals(item.getContext().getColor(LockscreenCapsuleColors.foreground(false)),
+        frame.getPixel(26, 30));
+    assertEquals(Color.GREEN, frame.getPixel(44, 24));
   }
 
   private static void assertLeftCorners(Bitmap frame, int shoulder) {

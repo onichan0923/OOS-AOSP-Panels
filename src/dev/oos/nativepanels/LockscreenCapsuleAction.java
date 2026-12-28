@@ -11,6 +11,7 @@ import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -25,13 +26,15 @@ import java.lang.reflect.Method;
 import java.util.WeakHashMap;
 import java.util.function.BooleanSupplier;
 
-/** Recolors the end action on the isolated OOS mini-card layer. Never changes a live view. */
+/** Styles controls on the isolated OOS mini-card layer. Never changes a live view. */
 final class LockscreenCapsuleAction {
   // MediaLiveAlertController / FlashlightTip service IDs, independent of locale and player.
   static final String MEDIA = "268452006", FLASHLIGHT = "268451919";
   // LockScreenStatisticUtil.isMediaSeedlingCard also accepts the local SystemUI template.
   private static final String LOCAL_MEDIA = "default_com.android.systemui_" + MEDIA;
+  private enum Slot { MEDIA_ACTION, TORCH_ACTION, TORCH_ICON }
   private final BooleanSupplier torchOn;
+  private final CapsuleTorchIcon torchIcon = new CapsuleTorchIcon();
   private final CapsulePlayback playback;
   private final Method entry, row, serviceId, miniCard, clipPath, extras, packageName;
   private final Path outline = new Path();
@@ -79,10 +82,13 @@ final class LockscreenCapsuleAction {
       if (!media && !FLASHLIGHT.equals(service)) return;
       if (media) mediaCards++;
       if (!(miniCard.invoke(data) instanceof ViewGroup card) || card.getWidth() <= card.getHeight()) return;
-      View button = findAction(card, card);
+      View button = findSlot(card, card, media ? Slot.MEDIA_ACTION : Slot.TORCH_ACTION);
       if (button == null) return;
+      // OOS crossfades two copies of the torch content. The outgoing
+      // control can reach zero alpha while the card stays fully visible.
+      // Follow only the card's own entrance/exit for both torch slots.
       float alpha = 1f;
-      for (View v = button; v != item; ) {
+      for (View v = media ? button : card; v != item; ) {
         if (v.getVisibility() != View.VISIBLE || !(v.getParent() instanceof View parent)) return;
         alpha *= v.getAlpha();
         v = parent;
@@ -105,40 +111,77 @@ final class LockscreenCapsuleAction {
       int save = canvas.save();
       try {
         if (!canvas.clipPath(clip)) return;
-        transform.reset();
-        button.transformMatrixToGlobal(transform);
-        item.transformMatrixToLocal(transform);
-        canvas.concat(transform);
+        if (!media) {
+          View cover = findSlot(card, card, Slot.TORCH_ICON);
+          if (cover != null) drawTorchIcon(canvas, item, cover, capsuleHeight, active, dark, alpha);
+        }
+        follow(canvas, item, button);
         // Both controls occupy the 32dp slot of a 48dp capsule. Keep the
         // original trailing inset and leave the hit target and animation alone.
         float radius = capsuleHeight / 3f;
         float x = card.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? radius : button.getWidth() - radius;
         canvas.translate(x, button.getHeight() * .5f);
+        if (!media) clearSlot(canvas, radius);
         drawAction(canvas, button, radius, selection(item, media, active), media, fill, glyph, alpha);
         if (media) mediaDraws++; else flashlightDraws++;
       } finally { canvas.restoreToCount(save); }
     } catch (ReflectiveOperationException | RuntimeException unavailable) { /* Keep the OOS card. */ }
   }
 
+  private void follow(Canvas canvas, View item, View child) {
+    transform.reset();
+    child.transformMatrixToGlobal(transform);
+    item.transformMatrixToLocal(transform);
+    canvas.concat(transform);
+  }
+
+  // Remove both crossfading copies, including the antialiased rim. The
+  // capsule's tinted background lives underneath this foreground layer.
+  private static void clearSlot(Canvas canvas, float radius) {
+    int save = canvas.save();
+    float edge = (float) Math.ceil(radius) + 1;
+    canvas.clipRect(-edge, -edge, edge, edge);
+    canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
+    canvas.restoreToCount(save);
+  }
+
+  private void drawTorchIcon(Canvas canvas, View item, View cover, int height,
+      boolean active, boolean dark, float alpha) {
+    Drawable icon = torchIcon.get(item.getContext(), active, dark);
+    if (icon == null) return;
+    int save = canvas.save();
+    try {
+      follow(canvas, item, cover);
+      canvas.translate(cover.getWidth() * .5f, cover.getHeight() * .5f);
+      clearSlot(canvas, height / 3f);
+      int half = Math.round(height * .25f); // 24dp QS vector in the 48dp capsule
+      icon.setBounds(-half, -half, half, half);
+      icon.setAlpha(Math.round(255 * alpha));
+      icon.draw(canvas);
+    } finally { canvas.restoreToCount(save); }
+  }
+
   // The plugin can put the click listener on the image or a square wrapper.
-  // Exclude the leading cover, inline badges, text and the whole-card click.
-  private View findAction(ViewGroup card, ViewGroup group) {
+  // Exclude inline badges, text and the whole-card click.
+  private View findSlot(ViewGroup card, ViewGroup group, Slot slot) {
     int height = card.getHeight(), width = card.getWidth();
+    boolean leading = slot == Slot.TORCH_ICON;
+    boolean left = leading != (card.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL);
     for (int i = group.getChildCount() - 1; i >= 0; i--) {
       View child = group.getChildAt(i);
-      if (child.getVisibility() != View.VISIBLE || child.getAlpha() <= 0) continue;
+      if (child.getVisibility() != View.VISIBLE || (slot == Slot.MEDIA_ACTION && child.getAlpha() <= 0)) continue;
       int w = child.getWidth(), h = child.getHeight();
-      if ((child instanceof ImageView || (child.isClickable() && !(child instanceof TextView)))
-          && h * 3 >= height && h <= height && Math.abs(w - h) <= h / 5) {
+      boolean candidate = child instanceof ImageView || (leading
+          ? child instanceof ViewGroup : child.isClickable() && !(child instanceof TextView));
+      if (candidate && h * (leading ? 2 : 3) >= height && h <= height && Math.abs(w - h) <= h / 5) {
         bounds.set(0, 0, w, h);
         card.offsetDescendantRectToMyCoords(child, bounds);
-        int end = card.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
-            ? bounds.centerX() : width - bounds.centerX();
-        if (end > 0 && end <= height && end < width / 3
+        int inset = left ? bounds.centerX() : width - bounds.centerX();
+        if (inset > 0 && inset <= height && inset < width / 3
             && Math.abs(bounds.centerY() - height / 2) <= height / 5) return child;
       }
       if (child instanceof ViewGroup nested) {
-        View action = findAction(card, nested);
+        View action = findSlot(card, nested, slot);
         if (action != null) return action;
       }
     }
