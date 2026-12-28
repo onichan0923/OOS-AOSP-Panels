@@ -123,12 +123,16 @@ final class ScreenshotMotion {
 
   float alpha() { return rail.getAlpha(); }
 
+  boolean isEditing() { return fade != null; }
+
   // AOSP ScreenshotAnimationController.fadeForSharedTransition: cancel entry
-  // and fade the single actions container in place with ValueAnimator defaults.
+  // and fade the single actions container in place. Ease out from the first
+  // frame because ColorOS can hand the preview to the editor almost immediately.
   ValueAnimator edit(IntConsumer border) {
     if (fade != null) return fade;
     if (rise != null) rise.cancel();
     fade = ValueAnimator.ofFloat(share.getAlpha(), 0f);
+    fade.setInterpolator(AnimationUtils.loadInterpolator(rail.getContext(), android.R.interpolator.linear_out_slow_in));
     fade.addUpdateListener(a -> {
       rail.setAlpha((float)a.getAnimatedValue());
       border.accept(shelf.borderColor());

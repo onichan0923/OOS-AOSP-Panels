@@ -25,6 +25,7 @@ import android.widget.Button;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Path;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -363,8 +364,8 @@ public class ScreenshotPreviewTest {
     share.setAlpha(.24f);
     longer.setAlpha(.5f);
     actions.getViewTreeObserver().dispatchOnPreDraw();
-    assertEquals(.5f, actions.getAlpha(), .01f);
-    assertEquals(128, android.graphics.Color.alpha(border[0]));
+    assertTrue(actions.getAlpha() > 0f && actions.getAlpha() < .25f);
+    assertEquals(Math.round(actions.getAlpha() * 255), android.graphics.Color.alpha(border[0]));
     assertEquals(255, shelf.getAlpha());
     for (View v : new View[]{longer, share, trash, image}) assertEquals(1f, v.getAlpha(), 0f);
     assertFalse(trash.isEnabled());
@@ -375,6 +376,62 @@ public class ScreenshotPreviewTest {
     assertEquals(0, android.graphics.Color.alpha(border[0]));
     assertEquals(1f, image.getAlpha(), 0f);
     assertEquals(1f, panel.getAlpha(), 0f);
+  }
+
+  @Test public void editorTakingThePreviewKeepsAllThreeActionsInPlace() {
+    checkEditorHandoff(411);
+  }
+
+  @Test public void editorTakingThePreviewKeepsTheRightAnchoredPickerInPlace() {
+    ((FrameLayout.LayoutParams) panel.getLayoutParams()).gravity = android.view.Gravity.BOTTOM | android.view.Gravity.END;
+    image.setLayoutParams(new LinearLayout.LayoutParams(164, 76));
+    actions.removeView(picker);
+    panel.switchView = new Picker(app);
+    actions.addView(panel.switchView, 0, new LinearLayout.LayoutParams(-1, 40));
+    longer.setVisibility(View.GONE);
+    checkEditorHandoff(891);
+  }
+
+  private Rect boundsInWindow(View view) {
+    Rect bounds = new Rect();
+    view.getDrawingRect(bounds);
+    window.offsetDescendantRectToMyCoords(view, bounds);
+    return bounds;
+  }
+
+  private void checkEditorHandoff(int width) {
+    var binding = ScreenshotTrash.Binding.resolve(Layer.class);
+    var shelf = ScreenshotPreview.apply(panel, image, actions, buttons, width, binding, false);
+    measure(width);
+    View first = panel.switchView == null ? longer : panel.switchView;
+    Rect panelBounds = boundsInWindow(panel), rowBounds = boundsInWindow(actions);
+    Rect firstBounds = boundsInWindow(first), shareBounds = boundsInWindow(share), trashBounds = boundsInWindow(shelf.trash);
+    var fade = shelf.motion.edit(color -> {});
+    fade.setCurrentPlayTime(80);
+    float alpha = actions.getAlpha();
+    assertTrue(alpha > 0f && alpha < .5f);
+    // OOS 17.11.10 hides the preview at the start of its editor animation.
+    image.setVisibility(View.GONE);
+    assertSame(shelf, ScreenshotPreview.apply(panel, image, actions, buttons, width, binding, false));
+    measure(width);
+    assertEquals(panelBounds, boundsInWindow(panel));
+    assertEquals(rowBounds, boundsInWindow(actions));
+    assertEquals(firstBounds, boundsInWindow(first));
+    assertEquals(shareBounds, boundsInWindow(share));
+    assertEquals(trashBounds, boundsInWindow(shelf.trash));
+    assertEquals(View.INVISIBLE, image.getVisibility());
+    assertEquals(alpha, actions.getAlpha(), .001f);
+    fade.end();
+    assertEquals(0f, actions.getAlpha(), 0f);
+  }
+
+  @Test public void hidingPreviewOutsideEditorDoesNotReserveSpace() {
+    var shelf = ScreenshotPreview.apply(panel, image, actions, buttons, 411);
+    measure(411);
+    image.setVisibility(View.GONE);
+    assertSame(shelf, ScreenshotPreview.apply(panel, image, actions, buttons, 411));
+    measure(411);
+    assertEquals(View.GONE, image.getVisibility());
   }
 
   @Test public void otherHostFadesStillRestoreTrashAndSurfaceWithHostButtons() {

@@ -119,6 +119,12 @@ final class ScreenshotPreview {
         || !(image.getLayoutParams() instanceof LinearLayout.LayoutParams photo)
         || !(rail.getLayoutParams() instanceof LinearLayout.LayoutParams row)
         || photo.width <= 0 || photo.height <= 0 || rail.getVisibility() != View.VISIBLE) return null;
+    Shelf shelf = rail.getBackground() instanceof Shelf active ? active : null;
+    // ColorOS sets the preview GONE as soon as the editor takes the bitmap.
+    // Keep its space until detach, or the negative row margin pulls the actions
+    // into the preview's old position during the fade.
+    if (shelf != null && shelf.motion.isEditing() && image.getVisibility() == View.GONE)
+      image.setVisibility(View.INVISIBLE);
     View picker = null;
     int slots = 0, count = 0;
     for (int i = 0; i < rail.getChildCount(); i++) {
@@ -133,7 +139,6 @@ final class ScreenshotPreview {
       } else return null;
     }
     if (count == 0) return null;
-    Shelf shelf = rail.getBackground() instanceof Shelf active ? active : null;
     ShelfPalette p = shelf == null ? new ShelfPalette(panel.getContext()) : shelf.colors;
     int pad = p.dp(8), gap = p.dp(12), size = p.dp(48);
     int space = available - window.getMarginStart() - window.getMarginEnd()
