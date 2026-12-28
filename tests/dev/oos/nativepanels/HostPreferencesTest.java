@@ -61,7 +61,7 @@ public class HostPreferencesTest {
     XposedInterface framework = framework(XposedInterface.PROP_CAP_REMOTE, () -> remote);
     AospCredentialBouncer bouncer = new AospCredentialBouncer(null);
     assertFalse(bouncer.readRemoteChoice(framework));
-    assertNull(bouncer.startupEnabled());
+    assertNull(bouncer.choice());
     remote.edit().putBoolean(AOSP_CREDENTIAL_BOUNCER, false).commit();
     assertTrue(bouncer.readRemoteChoice(framework));
     bouncer.install(); // No reflection or hooks when disabled.

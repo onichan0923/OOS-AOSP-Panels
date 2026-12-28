@@ -92,6 +92,21 @@ public class AospCredentialBouncerTest {
     assertEquals(1, provider.calls);
   }
 
+  @Test public void liveChoiceOnlyAffectsSubsequentScreensAndPreservesPendingControllers() {
+    AospCredentialBouncer bouncer = new AospCredentialBouncer(null);
+    bouncer.updateChoice(true);
+    assertTrue(bouncer.selectNative(context, Mode.Pattern));
+    bouncer.updateChoice(false);
+    assertFalse(bouncer.selectNative(context, Mode.Pattern));
+    assertTrue(bouncer.ownsNativeView(Mode.Pattern, "com.android.keyguard.KeyguardPatternView"));
+    assertFalse(bouncer.ownsNativeView(Mode.Pattern, "com.oplus.keyguard.OplusKeyguardPatternView"));
+    assertFalse(bouncer.selectNative(context, Mode.Password));
+    bouncer.updateChoice(true);
+    assertTrue(bouncer.selectNative(context, Mode.Password));
+    assertFalse(bouncer.selectNative(context, Mode.SimPin));
+    assertEquals(0, provider.calls);
+  }
+
   @Test public void missingProviderIsRetriedAndAnExplicitChoiceSurvivesAsyncInflation() {
     provider.empty = true;
     AospCredentialBouncer bouncer = new AospCredentialBouncer(null);

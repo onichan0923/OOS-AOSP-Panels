@@ -54,6 +54,8 @@ final class SystemUiStartupSettings {
   static void include(Context app, Intent status) {
     status.putExtra(QS, CombinedQsSettings.enabled(app, QS));
     status.putExtra(BATTERY, CombinedQsSettings.enabled(app, BATTERY));
+    String credentials = CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER;
+    status.putExtra(credentials, CombinedQsSettings.enabled(app, credentials));
   }
 
   // Called only from the module-signature-protected SystemUI command receiver.

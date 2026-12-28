@@ -30,7 +30,7 @@ final class AospCredentialBouncer {
       {"kgd_security_pin_lockview_layout", "kgd_security_pin_view_layout"},
       {"kgd_security_pin_six_lockview_layout", "kgd_security_pin_six_view_layout"}};
   private final PanelRuntime runtime;
-  private final AospPinLayout pinLayout = new AospPinLayout();
+  private final AospCredentialLayout layout = new AospCredentialLayout();
   private final Set<Object> selectedModes = new HashSet<>();
   private final Map<Resources, Configuration> profiles = new WeakHashMap<>();
   private final Set<Object> themedInflaters = java.util.Collections.synchronizedSet(
@@ -44,7 +44,15 @@ final class AospCredentialBouncer {
 
   AospCredentialBouncer(PanelRuntime runtime) { this.runtime = runtime; }
 
-  Boolean startupEnabled() { return enabled; }
+  Boolean choice() { return enabled; }
+
+  void updateChoice(boolean next) {
+    enabled = next;
+    // SystemUI calls reinflateViewFlipper on each show. Do not remove a visible
+    // screen or change which controller belongs to an already queued inflation.
+    if (next && !ready && runtime != null && runtime.module != null)
+      runtime.module.installPart("aosp-credential-bouncer", this::install);
+  }
 
   boolean available() { return ready && problem.isEmpty(); }
 
@@ -117,6 +125,7 @@ final class AospCredentialBouncer {
     Method updateConstraints = view.getDeclaredMethod("updateConstraints", boolean.class);
     if (create.getReturnType() != controller || coreCreate.getReturnType() != controller
         || coreSelect.getReturnType() != void.class) throw new NoSuchMethodException("Credential factory changed");
+    AospBouncerSurface surface = new AospBouncerSurface(runtime);
     // Install the factory guard first. Until a verified native selection, it is inert.
     runtime.module.hook(create).setId("native-panels:credential-native-controller")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
@@ -137,15 +146,17 @@ final class AospCredentialBouncer {
           // Fixed PINs retain the OEM callback, which omits the core callback's
           // final native layout update. Restore it after the factory initializes
           // the PIN view's MotionLayout fields, keeping square keys and native bounds.
-          if (result != null && input != null && input.getClass() == nativeViewTypes[2]
-              && ownsNativeView(securityMode, input.getClass().getName())) {
-            Resources resources = ((android.view.View) input).getResources();
+          int index = modeIndex(securityMode);
+          if (result != null && index >= 0 && input instanceof android.view.View screen
+              && screen.getClass() == nativeViewTypes[index] && ownsNativeView(securityMode, screen.getClass().getName())) {
+            Resources resources = screen.getResources();
             int split = resources.getIdentifier("update_bouncer_constraints", "bool", Protocol.TARGET);
             boolean landscape = resources.getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
             try {
               if (fixedPinIndex(securityMode) >= 0)
                 updateConstraints.invoke(input, landscape && split != 0 && resources.getBoolean(split));
-              pinLayout.attach((android.view.View) input);
+              if (index != 1) layout.attach(screen, index == 0);
+              surface.attach(screen);
               layoutUpdates++;
             } catch (ReflectiveOperationException | RuntimeException unavailable) { problem = "native constraints unavailable"; }
           }
@@ -199,7 +210,7 @@ final class AospCredentialBouncer {
         });
     runtime.module.hook(select).setId("native-panels:credential-native-inflate")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
-          if (!ready) return chain.proceed();
+          if (!ready || !Boolean.TRUE.equals(enabled)) return chain.proceed();
           if (fixedPinIndex(chain.getArg(0)) >= 0) {
             Context host;
             Object parent;
@@ -369,8 +380,7 @@ final class AospCredentialBouncer {
     try {
       String key = CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER;
       Bundle result = context.getContentResolver().call(CombinedQsSettings.URI, key, null, null);
-      // A missing provider is retried. An explicit choice is stable until SystemUI
-      // restarts, including while a native view is being inflated asynchronously.
+      // Retry a missing provider. Subsequent changes arrive over the module command channel.
       if (result != null && result.containsKey(key)) enabled = result.getBoolean(key, false);
     } catch (RuntimeException unavailable) { problem = "settings unavailable"; }
     return Boolean.TRUE.equals(enabled);
@@ -405,6 +415,6 @@ final class AospCredentialBouncer {
     return "ready=" + ready + " enabled=" + enabled + " selections=" + selections
         + " controllers=" + controllers + " fixedInflations=" + fixedInflations
         + " layouts=" + layoutUpdates + " density=" + windowDensity
-        + " mode=" + lastMode + " error=" + (problem.isEmpty() ? "none" : problem) + "\n" + pinLayout.report();
+        + " mode=" + lastMode + " error=" + (problem.isEmpty() ? "none" : problem) + "\n" + layout.report();
   }
 }

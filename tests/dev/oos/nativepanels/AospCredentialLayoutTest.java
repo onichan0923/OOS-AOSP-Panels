@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35, qualifiers = "port-mdpi")
-public class AospPinLayoutTest {
+public class AospCredentialLayoutTest {
   @Test public void nativeMaxWidthContainerAndItsHeadingAreCenteredInTheFullWidthParent() {
     try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).setup().visible()) {
       RelativeLayout pin = new RelativeLayout(activity.get());
@@ -26,15 +26,50 @@ public class AospPinLayoutTest {
       container.addView(heading, new FrameLayout.LayoutParams(-1, 50));
       layout(pin);
       assertEquals(0, container.getLeft());
-      assertTrue(AospPinLayout.centerContainer(pin, container));
+      assertTrue(AospCredentialLayout.centerContainer(pin, container));
       layout(pin);
       assertEquals(40, container.getLeft()); assertEquals(420, container.getWidth());
       assertEquals(250, container.getLeft() + heading.getLeft() + heading.getWidth() / 2);
       assertEquals(1000, container.getHeight());
       assertEquals(1, container.getScaleX(), 0); assertEquals(1, container.getScaleY(), 0);
-      assertFalse(AospPinLayout.centerContainer(pin, container));
+      assertFalse(AospCredentialLayout.centerContainer(pin, container));
       pin.setLayoutDirection(View.LAYOUT_DIRECTION_RTL); layout(pin);
       assertEquals(40, container.getLeft());
+    }
+  }
+
+  @Test public void nativeScrimCoversContainerAndRestoresItForOtherScreens() {
+    try (var activity = Robolectric.buildActivity(Activity.class).setup().visible()) {
+      FrameLayout host = new FrameLayout(activity.get());
+      host.setId(View.generateViewId());
+      host.setBackgroundColor(0xff123456);
+      var original = host.getBackground();
+      View screen = new View(activity.get());
+      activity.get().setContentView(host);
+      var binding = new AospBouncerSurface.Binding(screen, host.getId(), 0xccffeeee);
+      binding.listen();
+      host.addView(screen, new FrameLayout.LayoutParams(420, 1000));
+      assertEquals(0xccffeeee, ((android.graphics.drawable.ColorDrawable)host.getBackground()).getColor());
+      assertNull(screen.getBackground());
+      screen.setVisibility(View.GONE);
+      binding.onGlobalLayout();
+      assertSame(original, host.getBackground());
+      screen.setVisibility(View.VISIBLE);
+      binding.onGlobalLayout();
+      host.removeView(screen);
+      assertSame(original, host.getBackground());
+      host.addView(screen);
+      View incoming = new View(activity.get());
+      new AospBouncerSurface.Binding(incoming, host.getId(), 0xcc334455).listen();
+      host.addView(incoming);
+      host.removeView(screen);
+      host.removeView(incoming);
+      assertSame(original, host.getBackground());
+      host.addView(screen);
+      var other = new android.graphics.drawable.ColorDrawable(0xff998877);
+      host.setBackground(other);
+      host.removeView(screen);
+      assertSame(other, host.getBackground());
     }
   }
 
@@ -85,6 +120,20 @@ public class AospPinLayoutTest {
     }
   }
 
+  @Test public void patternHeadingClearsTheWholeGridEvenWithAShortWindow() {
+    try (Fixture f = new Fixture()) {
+      f.row.layout(0, 200, 500, 700);
+      var placement = new AospCredentialLayout.Placement(f.pin, f.keyboard, f.messages, f.row, true);
+      placement.refresh();
+      float headingBottom = f.messages.getBottom() + f.keyboard.getTranslationY() + f.messages.getTranslationY();
+      assertEquals(f.row.getTop() + f.keyboard.getTranslationY() - 8, headingBottom, 0);
+      assertEquals(500, f.row.getHeight());
+      assertEquals(0, f.row.getTranslationX(), 0);
+      assertEquals(0, f.row.getTranslationY(), 0);
+      placement.onViewDetachedFromWindow(f.pin);
+    }
+  }
+
   @Test public void veryShortWindowsAlsoLimitThePromptMovement() {
     try (Fixture f = new Fixture()) {
       f.row.layout(0, 140, 500, 180);
@@ -113,13 +162,13 @@ public class AospPinLayoutTest {
     final ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).setup().visible();
     final FrameLayout pin = new FrameLayout(activity.get()), keyboard = new FrameLayout(activity.get());
     final View messages = new View(activity.get()), row = new View(activity.get()), key = new View(activity.get());
-    final AospPinLayout.Placement placement;
+    final AospCredentialLayout.Placement placement;
     Fixture() {
       activity.get().setContentView(pin); pin.addView(keyboard);
       keyboard.addView(messages); keyboard.addView(row); keyboard.addView(key);
       pin.layout(0, 0, 500, 1000); keyboard.layout(0, 0, 500, 1000);
       messages.layout(0, 0, 500, 100); row.layout(0, 350, 500, 400); key.layout(100, 500, 350, 750);
-      placement = new AospPinLayout.Placement(pin, keyboard, messages, row);
+      placement = new AospCredentialLayout.Placement(pin, keyboard, messages, row, false);
       assertTrue(pin.isShown());
     }
     @Override public void close() { placement.onViewDetachedFromWindow(pin); activity.pause().stop().destroy(); }

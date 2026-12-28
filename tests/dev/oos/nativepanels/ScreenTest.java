@@ -578,24 +578,25 @@ public class ScreenTest {
     }
   }
 
-  @Test public void credentialScreenIsIndependentAndRequiresAHostRestart() {
-    try (var c = Robolectric.buildActivity(MainActivity.class).setup()) {
+  @Test public void credentialSwitchUpdatesTheRunningHostWithoutRestartingQs() throws Exception {
+    try (var host = new TestSystemUiReceiver();
+         var c = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       String key = CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER;
-      View decor = c.get().getWindow().getDecorView();
-      MaterialSwitch sw = decor.findViewWithTag(key);
-      assertFalse(sw.isChecked());
-      sw.performClick();
-      assertStatus(decor, R.string.restart_required);
-      assertFalse(readCombinedSetting(c.get()));
-      assertTrue(c.get().getContentResolver().call(CombinedQsSettings.URI, key, null, null).getBoolean(key));
-      c.recreate();
-      decor = c.get().getWindow().getDecorView();
-      sw = decor.findViewWithTag(key);
-      assertTrue(sw.isChecked());
-      assertStatus(decor, R.string.restart_required);
-      sw.performClick();
-      assertStatus(decor, R.string.offline);
-      assertFalse(CombinedQsSettings.enabled(c.get(), key));
+      ShadowLooper.idleMainLooper();
+      for (boolean choice : new boolean[]{true, false, true}) {
+        View decor = c.get().getWindow().getDecorView();
+        MaterialSwitch sw = decor.findViewWithTag(key);
+        assertNotEquals(choice, sw.isChecked());
+        sw.performClick();
+        ShadowLooper.idleMainLooper();
+        assertStatus(decor, R.string.connected);
+        assertEquals(choice, host.runtime.credentialBouncer.choice().booleanValue());
+        assertEquals(choice, CombinedQsSettings.enabled(c.get(), key));
+        assertFalse(readCombinedSetting(c.get()));
+        c.recreate();
+        ShadowLooper.idleMainLooper();
+        assertStatus(c.get().getWindow().getDecorView(), R.string.connected);
+      }
     }
   }
 

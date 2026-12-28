@@ -7,26 +7,28 @@ import java.lang.ref.WeakReference;
 import java.util.WeakHashMap;
 
 /** Changes only presentation coordinates; native input, size and animations are retained. */
-final class AospPinLayout {
+final class AospCredentialLayout {
   private static final WeakHashMap<View, Shift> shiftOwners = new WeakHashMap<>();
   private final WeakHashMap<View, Placement> placements = new WeakHashMap<>();
 
-  void attach(View pin) {
-    if (placements.containsKey(pin)) return;
-    View container = find(pin, "pin_container");
-    View messages = find(pin, "keyguard_bouncer_message_container");
-    if (container == null || messages == null) return;
-    centerContainer(pin, container);
-    Placement placement = new Placement(pin, container, messages, find(pin, "row0"));
-    placements.put(pin, placement);
-    pin.addOnAttachStateChangeListener(placement);
-    if (pin.isAttachedToWindow()) placement.onViewAttachedToWindow(pin);
+  void attach(View screen, boolean pattern) {
+    if (placements.containsKey(screen)) return;
+    View container = find(screen, pattern ? "pattern_container" : "pin_container");
+    View messages = find(screen, "keyguard_bouncer_message_container");
+    if (container == null) return;
+    centerContainer(screen, container);
+    if (messages == null) return;
+    View entry = find(screen, pattern ? "lockPatternView" : "row0");
+    Placement placement = new Placement(screen, container, messages, entry, pattern);
+    placements.put(screen, placement);
+    screen.addOnAttachStateChangeListener(placement);
+    if (screen.isAttachedToWindow()) placement.onViewAttachedToWindow(screen);
   }
 
-  static boolean centerContainer(View pin, View container) {
+  static boolean centerContainer(View screen, View container) {
     // Retained XML uses layout_gravity, which RelativeLayout ignores. Its native
-    // maxWidth can make this direct child narrower than the full-screen PIN view.
-    if (container.getParent() != pin || !(container.getLayoutParams() instanceof RelativeLayout.LayoutParams params)
+    // maxWidth can make this direct child narrower than the full-screen input view.
+    if (container.getParent() != screen || !(container.getLayoutParams() instanceof RelativeLayout.LayoutParams params)
         || params.getRule(RelativeLayout.CENTER_HORIZONTAL) != 0) return false;
     params.addRule(RelativeLayout.CENTER_HORIZONTAL);
     container.setLayoutParams(params);
@@ -35,12 +37,12 @@ final class AospPinLayout {
 
   String report() {
     for (Placement placement : placements.values()) {
-      View root = placement.pin.get(), keyboard = placement.keyboard.view.get(), messages = placement.messages.view.get();
+      View root = placement.screen.get(), keyboard = placement.keyboard.view.get(), messages = placement.messages.view.get();
       if (root != null && root.isShown() && keyboard != null && messages != null)
-        return "PIN position: keyboardY=" + keyboard.getTranslationY()
+        return (placement.pattern ? "Pattern" : "PIN") + " position: keyboardY=" + keyboard.getTranslationY()
             + " promptDeltaY=" + (keyboard.getTranslationY() + messages.getTranslationY());
     }
-    return "PIN position: hidden";
+    return "Input position: hidden";
   }
 
   private static View find(View root, String name) {
@@ -49,13 +51,15 @@ final class AospPinLayout {
   }
 
   static final class Placement implements View.OnAttachStateChangeListener, ViewTreeObserver.OnGlobalLayoutListener {
-    private final WeakReference<View> pin, topRow;
+    private final WeakReference<View> screen, topRow;
     private final Shift keyboard, messages;
+    private final boolean pattern;
     private Shift external;
     private ViewTreeObserver observer;
 
-    Placement(View pin, View container, View messages, View topRow) {
-      this.pin = new WeakReference<>(pin); this.topRow = new WeakReference<>(topRow);
+    Placement(View screen, View container, View messages, View topRow, boolean pattern) {
+      this.pattern = pattern;
+      this.screen = new WeakReference<>(screen); this.topRow = new WeakReference<>(topRow);
       keyboard = new Shift(container); this.messages = new Shift(messages);
     }
 
@@ -73,13 +77,15 @@ final class AospPinLayout {
     @Override public void onGlobalLayout() { refresh(); }
 
     void refresh() {
-      View root = pin.get(), row = topRow.get(), message = messages.view.get();
+      View root = screen.get(), row = topRow.get(), message = messages.view.get();
       if (root == null || !root.isShown()) { restore(); return; }
       float density = root.getResources().getDisplayMetrics().density;
       float down = Math.round(95 * density), up = Math.round(64 * density);
       // Keep the entry row clear of the heading on short or landscape windows.
-      if (row != null && message != null && row.getTop() > 0) {
-        int entryTop = row.getTop() + Math.max(0, (row.getHeight() - Math.round(42 * density)) / 2);
+      if (row != null && message != null && row.getHeight() > 0 && (pattern || row.getTop() > 0)) {
+        // The whole pattern area is interactive, unlike the centered PIN entry in row0.
+        int entryTop = row.getTop();
+        if (!pattern) entryTop += Math.max(0, (row.getHeight() - Math.round(42 * density)) / 2);
         int space = Math.max(0, entryTop - message.getBottom() - Math.round(8 * density));
         down = Math.min(down, space);
         up = Math.min(up, space - down);

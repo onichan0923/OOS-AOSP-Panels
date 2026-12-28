@@ -159,7 +159,13 @@ final class PanelRuntime {
     refreshCommandResources(app, intent.getStringExtra("locales"));
     String command = intent.getStringExtra("command");
     String feature = intent.getStringExtra("feature");
-    if ("status".equals(command)) SystemUiStartupSettings.remember(app, intent);
+    if ("status".equals(command)) {
+      SystemUiStartupSettings.remember(app, intent);
+      // Only the signature-protected module receiver supplies live settings.
+      Bundle extras = intent.getExtras();
+      if (extras != null && extras.get(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER) instanceof Boolean choice)
+        credentialBouncer.updateChoice(choice);
+    }
     try {
       if ("set".equals(command)) {
         if (!Protocol.isFeature(feature)) throw new IllegalArgumentException(text(R.string.unknown_panel));
@@ -214,7 +220,7 @@ final class PanelRuntime {
     int panel = combinedQs.status;
     if (panel == R.string.combined_selected || panel == R.string.combined_oos)
       values.putBoolean(CombinedQsSettings.QUERY, panel == R.string.combined_selected);
-    Boolean credentials = credentialBouncer.startupEnabled();
+    Boolean credentials = credentialBouncer.choice();
     if (credentials != null) values.putBoolean(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, credentials);
     Boolean battery = homeBattery.startupEnabled();
     if (battery != null) values.putBoolean(CombinedQsSettings.HOME_BATTERY, battery);
