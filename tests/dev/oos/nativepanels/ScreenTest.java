@@ -206,7 +206,7 @@ public class ScreenTest {
       MainActivity activity = screen.get();
       View root = activity.getWindow().getDecorView();
       Method update = Reflect.method(MainActivity.class, "updateHostScope", OptionalSettingsScope.State.class, OptionalSettingsScope.class);
-      for (String tag : new String[]{"screenshot", "launcher", "share"}) {
+      for (String tag : new String[]{"screenshot", "launcher", "share", "appInfo"}) {
         OptionalSettingsScope scope = (OptionalSettingsScope)Reflect.get(activity, tag + "Scope");
         View status = root.findViewWithTag(tag + "_scope_status");
         TextView button = root.findViewWithTag(tag + "_scope_retry");
@@ -218,6 +218,7 @@ public class ScreenTest {
         assertTrue(button.isEnabled());
         assertEquals(activity.getString(switch (tag) {
           case "share" -> R.string.restart_share;
+          case "appInfo" -> R.string.restart_settings;
           case "screenshot" -> R.string.restart_screenshot;
           default -> R.string.restart_launcher;
         }), button.getText());
@@ -904,7 +905,8 @@ public class ScreenTest {
           {"internet", "modes", "bluetooth", "media", "users", "privacy", "flashlight"},
           {"channels", CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, Protocol.LOCK_OVERFLOW, Protocol.LOCK_CAPSULE_COLORS},
           {Protocol.CLIPBOARD, CombinedQsSettings.SCREENSHOT, Protocol.CLIPBOARD_TOAST},
-          {CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, CombinedQsSettings.BLUETOOTH_DETAILS, "ime",
+          {CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, AppInfoOpenSettingsProvider.KEY,
+              CombinedQsSettings.BLUETOOTH_DETAILS, "ime",
               CombinedQsSettings.LAUNCHER_ICONS}
       };
       int[] position = new int[2];
@@ -988,7 +990,8 @@ public class ScreenTest {
 
   private void assertHomeSwitches(View decor) {
     String[] settings = {"combined_qs", CombinedQsSettings.HOME_BATTERY, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER,
-        CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, CombinedQsSettings.BLUETOOTH_DETAILS,
+        CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, AppInfoOpenSettingsProvider.KEY,
+        CombinedQsSettings.BLUETOOTH_DETAILS,
         CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.SYSTEM_ICON_MASK, CombinedQsSettings.SCREENSHOT,
         CombinedQsSettings.HIDE_MIND_SPACE, CombinedQsSettings.SHOW_DELETE};
     for (String key : Protocol.KEYS) assertTrue(key, decor.findViewWithTag(key) instanceof MaterialSwitch);

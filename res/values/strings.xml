@@ -26,6 +26,13 @@
     <string name="channels_desc">Long-press a notification to manage its channels</string>
     <string name="flashlight">Flashlight brightness</string>
     <string name="ime">AOSP keyboard picker</string>
+    <string name="app_info_open">“Open” button in App info</string>
+    <string name="open_app_info">Open app info</string>
+    <string name="app_info_scope_requesting">Approve the LSPosed request for Settings.</string>
+    <string name="app_info_scope_setup">Tap Continue setup to add Settings to the module scope.</string>
+    <string name="restart_settings">Restart Settings</string>
+    <string name="settings_restarted">The change will apply next time you open App info.</string>
+    <string name="settings_restart_failed">Could not restart Settings. Check root access and try again.</string>
     <string name="share_sheet">AOSP-style Sharesheet</string>
     <string name="share_scope_requesting">Approve the LSPosed request for IntentResolver.</string>
     <string name="share_scope_setup">Tap Continue setup to add IntentResolver to the module scope.</string>

@@ -16,7 +16,7 @@
 | Lock screen | Optional AOSP PIN, password and pattern screens. Group extra notification icons in a pill. Give the bottom notification pill a solid background that matches the theme |
 | Screenshots | AOSP preview with options to hide Mind Space and add a delete button |
 | Clipboard | AOSP preview and an option to hide clipboard access notices for App Services and Link to Windows |
-| System and home screen | Android permission dialogs, an AOSP-style Sharesheet, Bluetooth device details, keyboard picker and home screen icon shapes, including stock OPlus icons. Icon packs follow the system color palette and light or dark mode |
+| System and home screen | Android permission dialogs, an AOSP-style Sharesheet, an “Open” button in App info, Bluetooth device details, keyboard picker and home screen icon shapes, including stock OPlus icons. Icon packs follow the system color palette and light or dark mode |
 | Module settings | Check feature status in Diagnostics. Back up or restore switches and the home screen icon shape under About |
 
 Choose a home screen icon shape, then turn on “Also apply to system icons” to use it on splash screens that follow the Android icon mask. Restart your phone after first granting System Framework access in LSPosed. Apps that draw their own splash screen may look unchanged. Turn off the option before removing the module or revoking the scope.

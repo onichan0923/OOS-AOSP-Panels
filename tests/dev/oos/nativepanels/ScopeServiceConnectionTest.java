@@ -78,6 +78,7 @@ public class ScopeServiceConnectionTest {
         Map.entry(CombinedQsSettings.HOME_BATTERY, false), Map.entry(CombinedQsSettings.BLUETOOTH_DETAILS, false),
         Map.entry(CombinedQsSettings.PERMISSION_DIALOG, false), Map.entry(CombinedQsSettings.LAUNCHER_ICONS, false),
         Map.entry(CombinedQsSettings.LAUNCHER_SHAPE, "SYSTEM"), Map.entry(CombinedQsSettings.SYSTEM_ICON_MASK, false),
+        Map.entry(AppInfoOpenSettingsProvider.KEY, false),
         Map.entry(CombinedQsSettings.SHARE_SHEET, false)), first.values);
     assertTrue(CombinedQsSettings.setEnabled(app, CombinedQsSettings.SCREENSHOT, false));
     assertEquals(false, first.values.get(CombinedQsSettings.SCREENSHOT));

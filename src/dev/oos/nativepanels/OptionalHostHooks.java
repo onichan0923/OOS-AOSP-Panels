@@ -28,6 +28,7 @@ final class OptionalHostHooks {
       return;
     }
     if (BluetoothDetailsSettings.SETTINGS_PACKAGE.equals(packageName)) {
+      module.installPart("app-info-open", () -> AppInfoOpenHook.install(module, loader));
       module.installPart("bluetooth-details-theme", () -> new BluetoothDetailsHook(module, loader).install());
       return;
     }

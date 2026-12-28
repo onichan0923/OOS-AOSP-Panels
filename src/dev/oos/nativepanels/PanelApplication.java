@@ -8,7 +8,7 @@ public final class PanelApplication extends Application {
   private SettingsPublisher publisher;
   private PermissionDialogScope permissionScope;
   private BluetoothDetailsScope bluetoothDetailsScope;
-  private OptionalSettingsScope launcherScope, screenshotScope, frameworkScope, shareScope;
+  private OptionalSettingsScope launcherScope, screenshotScope, frameworkScope, shareScope, appInfoScope;
 
   @Override public void onCreate() {
     super.onCreate();
@@ -17,6 +17,16 @@ public final class PanelApplication extends Application {
   }
 
   SettingsPublisher publisher() { return publisher; }
+
+  OptionalSettingsScope appInfoScope() {
+    if (appInfoScope == null) {
+      appInfoScope = new OptionalSettingsScope(this, AppInfoOpenSettingsProvider.KEY,
+          java.util.List.of(BluetoothDetailsSettings.SETTINGS_PACKAGE),
+          OptionalSettingsScope.background("AppInfoSettingsRestart", RootRestart::restartSettings), false);
+      appInfoScope.connect();
+    }
+    return appInfoScope;
+  }
 
   OptionalSettingsScope shareScope() {
     if (shareScope == null) {

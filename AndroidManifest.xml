@@ -24,6 +24,8 @@
             android:directBootAware="true" android:exported="true" />
         <provider android:name=".ScreenshotSettingsProvider" android:authorities="dev.oos.nativepanels.screenshot"
             android:directBootAware="true" android:exported="true" />
+        <provider android:name=".AppInfoOpenSettingsProvider" android:authorities="dev.oos.nativepanels.appinfo"
+            android:directBootAware="true" android:exported="true" />
         <provider android:name=".ShareSheetSettingsProvider" android:authorities="dev.oos.nativepanels.sharesheet"
             android:directBootAware="true" android:exported="true" />
         <service android:name=".NativeRecordingTile" android:icon="@drawable/ic_screenrecord"

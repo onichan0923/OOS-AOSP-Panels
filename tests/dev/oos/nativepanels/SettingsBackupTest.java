@@ -83,9 +83,13 @@ public class SettingsBackupTest {
     assertTrue(parse(json.replace(entry, entry.replace("false", "true"))).getBoolean(key));
   }
 
-  @Test public void shareSheetIsOptInAndNotASystemUiPreference() throws Exception {
+  @Test public void optionalAppActionsAreOptInAndNotSystemUiPreferences() throws Exception {
+    checkOptionalKey(CombinedQsSettings.SHARE_SHEET);
+    checkOptionalKey(AppInfoOpenSettingsProvider.KEY);
+  }
+
+  private void checkOptionalKey(String key) throws Exception {
     String json = document();
-    String key = CombinedQsSettings.SHARE_SHEET;
     String entry = "\"" + key + "\": false,";
     assertTrue(json.contains(entry));
     Bundle old = parse(json.replace(entry, ""));
