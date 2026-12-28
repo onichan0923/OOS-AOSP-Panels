@@ -1,5 +1,7 @@
 package dev.oos.nativepanels;
 
+import static androidx.constraintlayout.widget.ConstraintSet.VISIBILITY_MODE_IGNORE;
+import android.view.View;
 import io.github.libxposed.api.XposedInterface;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -35,8 +37,35 @@ final class AospPinAutoConfirm {
     } catch (ReflectiveOperationException | RuntimeException unavailable) { /* Leave the system setting intact. */ }
   }
 
-  void track(Object controller) {
-    if (ready && length.getDeclaringClass().isInstance(controller)) controllers.add(controller);
+  void track(Object controller, boolean enabled) {
+    if (!ready || !length.getDeclaringClass().isInstance(controller)) return;
+    controllers.add(controller);
+    if (!enabled) return;
+    try {
+      if (!eligible(controller)) return;
+      Class<?> type = length.getDeclaringClass();
+      if (!(Reflect.field(type, "mBackspaceKey").get(controller) instanceof View delete)
+          || !(Reflect.field(type, "mOkButton").get(controller) instanceof View enter)
+          || delete.getId() <= 0 || enter.getId() <= 0 || delete.getId() == enter.getId()
+          || !(delete.getParent() instanceof View keypad) || enter.getParent() != keypad) return;
+
+      // MotionLayout snapshots both keys as visible before the controller attaches.
+      // Its first draw can replay that snapshot even after onViewAttached hid them.
+      // Leave visibility to SystemUI in every posture, including during lockout.
+      Object scene = Reflect.method(keypad.getClass(), "getScene").invoke(keypad);
+      if (scene == null) return;
+      Method getSet = Reflect.method(scene.getClass(), "getConstraintSet", int.class);
+      Method mode = Reflect.method(getSet.getReturnType(), "setVisibilityMode", int.class, int.class);
+      int[] states = (int[]) Reflect.method(scene.getClass(), "getConstraintSetIds").invoke(scene);
+      for (int state : states) {
+        Object constraints = getSet.invoke(scene, state);
+        if (constraints == null) continue;
+        mode.invoke(constraints, delete.getId(), VISIBILITY_MODE_IGNORE);
+        mode.invoke(constraints, enter.getId(), VISIBILITY_MODE_IGNORE);
+      }
+    } catch (ReflectiveOperationException | RuntimeException unavailable) {
+      // An unfamiliar keyboard layout keeps its own visibility handling.
+    }
   }
 
   // The OS may withhold the length until the first successful unlock after boot.

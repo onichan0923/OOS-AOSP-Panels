@@ -161,7 +161,7 @@ final class AospCredentialBouncer {
             boolean landscape = resources.getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
             try {
               if (index == 2) {
-                autoConfirm.track(result);
+                autoConfirm.track(result, runtime.enabled(Protocol.PIN_AUTO_CONFIRM));
                 pinShapes.attach(screen);
               }
               if (fixedPinIndex(securityMode) >= 0)
