@@ -18,6 +18,7 @@ final class AospBouncerBack {
   private static final String DELEGATE = "com.android.systemui.bouncer.ui.binder.KeyguardBouncerViewBinder$bind$delegate$1";
   private static final String KEYS = "com.android.systemui.keyevent.domain.interactor.SysUIKeyEventHandler";
   private final WeakHashMap<View, Object> screens = new WeakHashMap<>();
+  final AospBouncerEdge edge = new AospBouncerEdge();
   private PanelRuntime runtime;
   private boolean backHook, retractHook, keyHook;
   private int backs, retractions, resets, bindings, gestures, keys;
@@ -31,6 +32,7 @@ final class AospBouncerBack {
 
   void install(PanelRuntime runtime) {
     this.runtime = runtime;
+    edge.install(runtime);
     try {
       // OOS sets its animation flag and requests another controller lookup in
       // this delegate. The AOSP views have no OOS animation to finish.
@@ -108,6 +110,7 @@ final class AospBouncerBack {
       manager = host;
       bindings++;
       route = "bound";
+      edge.bind(screen);
     }
 
     // Keep the security container's predictive scale and cancel animation.
@@ -154,6 +157,7 @@ final class AospBouncerBack {
 
     private void release() {
       if (dispatcher == null) return;
+      edge.release(screen);
       onBackCancelled();
       try { dispatcher.unregisterOnBackInvokedCallback(this); }
       catch (RuntimeException gone) { route = "window-detached"; }
@@ -246,6 +250,6 @@ final class AospBouncerBack {
     return " retractions=" + retractions + " backHooks=" + backHook + "/" + retractHook
         + " backPresses=" + backs + " backResets=" + resets + " backLast=" + last
         + " backWindow=" + bindings + "/" + gestures + " backKey=" + keyHook + "/" + keys
-        + " backRoute=" + route;
+        + " backRoute=" + route + edge.report();
   }
 }

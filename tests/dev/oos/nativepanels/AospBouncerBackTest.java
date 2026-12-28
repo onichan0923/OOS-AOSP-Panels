@@ -76,13 +76,98 @@ public class AospBouncerBackTest {
   }
 
   private XposedInterface.Chain event(Object callback, Dispatch original) {
+    return event(host, callback, original);
+  }
+
+  private XposedInterface.Chain event(Object target, Object callback, Dispatch original) {
     return (XposedInterface.Chain) Proxy.newProxyInstance(getClass().getClassLoader(),
         new Class<?>[]{XposedInterface.Chain.class}, (proxy, method, args) -> switch (method.getName()) {
-          case "getThisObject" -> host;
+          case "getThisObject" -> target;
           case "getArg" -> callback;
           case "proceed" -> { original.run(); yield null; }
           default -> throw new AssertionError(method);
         });
+  }
+
+  private static final long INPUT = 0x40L | 0x8L, IMMERSIVE = 0x40000000000L;
+
+  private final class Detector {
+    int mDisplayId;
+    long mSysUiFlags;
+    void publish(long state) throws Throwable {
+      back.edge.update(event(this, state, () -> mSysUiFlags = state));
+    }
+    // The OOS lock-screen check runs before dispatching anything to the window.
+    boolean acceptsEdge() {
+      return (mSysUiFlags & 0x40L) == 0 || (mSysUiFlags & IMMERSIVE) != 0;
+    }
+  }
+
+  @Test public void edgeCanReachTheRegisteredWindowEvenWhenShadeStateArrivesFirst() throws Throwable {
+    back.edge.resolve(Detector.class);
+    Detector detector = new Detector();
+    detector.publish(INPUT);
+    assertFalse(detector.acceptsEdge());
+    View screen = host.views.getCurrentView();
+    var binding = back.new WindowBack(screen);
+    binding.bind(host, host.window);
+    assertTrue(detector.acceptsEdge());
+    assertEquals(INPUT | IMMERSIVE, detector.mSysUiFlags);
+    binding.onBackCancelled();
+    assertEquals(0, host.requests);
+    assertTrue(detector.acceptsEdge());
+    detector.publish(INPUT | 0x2L);
+    assertTrue(detector.acceptsEdge());
+    host.window.callback.onBackInvoked();
+    assertEquals(1, host.requests);
+    assertNull(host.window.callback);
+    assertEquals(INPUT | 0x2L, detector.mSysUiFlags);
+  }
+
+  @Test public void edgeRequiresActiveInputAndPreservesTheLatestSystemState() throws Throwable {
+    back.edge.resolve(Detector.class);
+    Detector detector = new Detector(), secondary = new Detector();
+    secondary.mDisplayId = 1;
+    View screen = host.views.getCurrentView();
+    var binding = back.new WindowBack(screen);
+    host.fullscreen = true;
+    binding.bind(host, host.window);
+    detector.publish(INPUT);
+    assertFalse(detector.acceptsEdge());
+    host.fullscreen = false;
+    binding.bind(host, host.window);
+    assertTrue(detector.acceptsEdge());
+    secondary.publish(INPUT);
+    assertFalse(secondary.acceptsEdge());
+    for (long flags : new long[]{0x40L, 0x8L, INPUT | 0x200L, INPUT | 0x200000L,
+        INPUT | 0x8000000L, INPUT | 0x80000000L}) {
+      detector.publish(flags);
+      assertEquals(flags, detector.mSysUiFlags);
+    }
+    detector.publish(INPUT);
+    assertTrue(detector.acceptsEdge());
+    detector.publish(INPUT | IMMERSIVE);
+    binding.onViewDetachedFromWindow(screen);
+    assertEquals(INPUT | IMMERSIVE, detector.mSysUiFlags);
+    detector.publish(INPUT);
+    assertFalse(detector.acceptsEdge());
+  }
+
+  @Test public void replacingTheDetectorOrInputReleasesOnlyTheOldOwner() throws Throwable {
+    back.edge.resolve(Detector.class);
+    Detector first = new Detector(), second = new Detector();
+    View old = host.views.getCurrentView(), next = host.views.getChildAt(1);
+    back.edge.bind(old);
+    first.publish(INPUT);
+    second.publish(INPUT);
+    assertFalse(first.acceptsEdge());
+    assertTrue(second.acceptsEdge());
+    host.views.setDisplayedChild(1);
+    back.edge.bind(next);
+    back.edge.release(old);
+    assertTrue(second.acceptsEdge());
+    back.edge.release(next);
+    assertFalse(second.acceptsEdge());
   }
 
   private static final class Window implements OnBackInvokedDispatcher {
