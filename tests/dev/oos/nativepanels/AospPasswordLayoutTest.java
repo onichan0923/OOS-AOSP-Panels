@@ -5,8 +5,10 @@ import android.app.Activity;
 import android.graphics.Insets;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowInsetsAnimation;
 import android.widget.FrameLayout;
 import android.widget.ViewFlipper;
+import java.util.List;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -98,5 +100,65 @@ public class AospPasswordLayoutTest {
     assertEquals(90, row.getY() + row.getHeight() / 2f, 0);
     assertTrue(message.getY() + message.getHeight() <= actions.getY());
     assertEquals(156, actions.getY() + actions.getHeight(), 0);
+  }
+
+  private static WindowInsets frameInsets(int bottom) {
+    return new WindowInsets.Builder()
+        .setInsets(WindowInsets.Type.ime(), Insets.of(0, 0, 0, bottom))
+        .setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, 24)).build();
+  }
+
+  @Test public void systemAnimationDrivesBothDirectionsEvenWhenRootAlreadyReportsTheEnd() {
+    layout.onViewAttachedToWindow(screen);
+    layout.onPreDraw();
+    float initial = actions.getY();
+    WindowInsetsAnimation show = new WindowInsetsAnimation(WindowInsets.Type.ime(), null, 300);
+    screen.dispatchWindowInsetsAnimationPrepare(show);
+    ime = 405;
+    layout.onPreDraw();
+    assertEquals(initial, actions.getY(), 0);
+    for (int height : new int[]{24, 90, 201, 377, 405}) {
+      WindowInsets insets = frameInsets(height);
+      assertSame(insets, screen.dispatchWindowInsetsAnimationProgress(insets, List.of(show)));
+      layout.onPreDraw();
+      assertEquals(905 - height - 48 - 48, actions.getY(), 0);
+    }
+    screen.dispatchWindowInsetsAnimationEnd(show);
+    float open = row.getY();
+    WindowInsetsAnimation hide = new WindowInsetsAnimation(WindowInsets.Type.ime(), null, 200);
+    screen.dispatchWindowInsetsAnimationPrepare(hide);
+    ime = 0;
+    layout.onPreDraw();
+    assertEquals(open, row.getY(), 0);
+    screen.dispatchWindowInsetsAnimationProgress(frameInsets(380), List.of(hide));
+    assertTrue(row.getY() > open && row.getY() < 244);
+    screen.dispatchWindowInsetsAnimationProgress(frameInsets(180), List.of(hide));
+    assertEquals(905 - 180 - 48 - 48, actions.getY(), 0);
+    screen.dispatchWindowInsetsAnimationEnd(hide);
+    layout.onPreDraw();
+    assertEquals(initial, actions.getY(), 0);
+    assertEquals(244, row.getY(), 0);
+    layout.onViewDetachedFromWindow(screen);
+  }
+
+  @Test public void interruptedAnimationIgnoresStaleEndAndUnrelatedBars() {
+    layout.onPreDraw();
+    WindowInsetsAnimation show = new WindowInsetsAnimation(WindowInsets.Type.ime(), null, 300);
+    WindowInsetsAnimation hide = new WindowInsetsAnimation(WindowInsets.Type.ime(), null, 200);
+    WindowInsetsAnimation bars = new WindowInsetsAnimation(WindowInsets.Type.statusBars(), null, 200);
+    layout.onPrepare(show);
+    layout.onProgress(frameInsets(220), List.of(show));
+    layout.onPrepare(hide);
+    layout.onEnd(show);
+    layout.onPrepare(bars);
+    layout.onProgress(frameInsets(0), List.of(bars));
+    layout.onEnd(bars);
+    layout.onPreDraw();
+    assertEquals(905 - 220 - 48 - 48, actions.getY(), 0);
+    layout.onProgress(frameInsets(115), List.of(hide));
+    assertEquals(905 - 115 - 48 - 48, actions.getY(), 0);
+    layout.onEnd(hide);
+    layout.onPreDraw();
+    assertEquals(905 - 24 - 48 - 48, actions.getY(), 0);
   }
 }

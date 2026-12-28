@@ -7,6 +7,8 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.widget.FrameLayout;
 import android.widget.ViewFlipper;
 import android.window.BackEvent;
@@ -37,7 +39,7 @@ public class AospBouncerBackTest {
     final ViewFlipper views;
     Mode mCurrentSecurityMode = Mode.Pattern;
     boolean fullyShowing = true, fullscreen;
-    int hidden, updated, requests;
+    int hidden, updated, requests, keyboardHides;
     Dispatch committed;
     float progress;
     Host(Activity activity) {
@@ -46,7 +48,16 @@ public class AospBouncerBackTest {
           return window;
         }
       };
-      views.addView(new View(activity));
+      WindowInsetsController insets = (WindowInsetsController) Proxy.newProxyInstance(getClass().getClassLoader(),
+          new Class<?>[]{WindowInsetsController.class}, (proxy, method, args) -> {
+            assertEquals("hide", method.getName());
+            assertEquals(WindowInsets.Type.ime(), args[0]);
+            keyboardHides++;
+            return null;
+          });
+      views.addView(new View(activity) {
+        @Override public WindowInsetsController getWindowInsetsController() { return insets; }
+      });
       views.addView(new View(activity));
       activity.setContentView(views);
     }
@@ -239,10 +250,65 @@ public class AospBouncerBackTest {
     host.mCurrentSecurityMode = Mode.Password;
     back.track(screen, Mode.Password);
     binding.bind(host, window);
-    assertEquals(OnBackInvokedDispatcher.PRIORITY_DEFAULT, window.priority);
+    assertEquals(OnBackInvokedDispatcher.PRIORITY_OVERLAY, window.priority);
     binding.onViewDetachedFromWindow(screen);
     assertNull(window.callback);
     assertEquals(1, host.requests);
+  }
+
+  @Test public void singlePasswordBackFadesThePageAndClosesTheImeOnlyAfterCommit() throws Throwable {
+    View screen = host.views.getCurrentView();
+    host.mCurrentSecurityMode = Mode.Password;
+    back.track(screen, Mode.Password);
+    attachScrim();
+    View content = (View) host.views.getParent();
+    View outer = (View) content.getParent();
+    host.committed = () -> back.back(event(null, () -> {
+      host.hideBouncer(false);
+      outer.setVisibility(View.INVISIBLE);
+    }));
+    var binding = back.new WindowBack(screen);
+    binding.bind(host, host.window);
+    var callback = (OnBackAnimationCallback) host.window.callback;
+    assertEquals(OnBackInvokedDispatcher.PRIORITY_OVERLAY, host.window.priority);
+    callback.onBackStarted(new BackEvent(0, 10, 0f, BackEvent.EDGE_LEFT));
+    callback.onBackProgressed(new BackEvent(20, 10, .4f, BackEvent.EDGE_LEFT));
+    callback.onBackCancelled();
+    assertEquals(0, host.requests);
+    assertEquals(0, host.keyboardHides);
+    assertFalse(back.exiting(screen));
+    callback.onBackInvoked();
+    assertTrue(back.exiting(screen));
+    var exit = runningExit();
+    exit.frame(.6f);
+    assertEquals(0f, content.getAlpha(), 0f);
+    assertEquals(204, outer.getBackground().getAlpha(), 1);
+    assertEquals(0, host.hidden);
+    assertEquals(0, host.keyboardHides);
+    back.back(event(null, () -> fail("second Back must not redispatch")));
+    exit.frame(.75f);
+    assertEquals(1, host.keyboardHides);
+    assertEquals(1, host.hidden);
+    assertFalse(host.fullyShowing);
+    exit.cancel();
+    assertEquals(255, outer.getBackground().getAlpha());
+  }
+
+  @Test public void passwordKeyClosesTheKeyboardOnlyForTheActiveCancelablePassword() throws Throwable {
+    View screen = host.views.getCurrentView();
+    host.mCurrentSecurityMode = Mode.Password;
+    back.track(screen, Mode.Password);
+    host.committed = () -> back.back(event(null, () -> host.hideBouncer(false)));
+    KeyEvent up = new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK);
+    back.key(event(KeyEvent.changeFlags(up, KeyEvent.FLAG_CANCELED), () -> {}));
+    host.fullscreen = true;
+    back.key(event(up, () -> {}));
+    assertEquals(0, host.keyboardHides);
+    host.fullscreen = false;
+    assertEquals(true, back.key(event(up, () -> {})));
+    assertEquals(1, host.hidden);
+    assertEquals(1, host.keyboardHides);
+    assertFalse(host.fullyShowing);
   }
 
   @Test public void queuedBackCannotCloseAReplacementOrFullscreenInput() throws Throwable {
@@ -298,6 +364,7 @@ public class AospBouncerBackTest {
       assertEquals(presses, host.hidden);
       assertEquals(presses, host.updated);
     }
+    assertEquals(1, host.keyboardHides);
   }
 
   @Test public void realRetractCallbackCompletesOnceWithoutInvokingTheEmptyAnimation() throws Throwable {
@@ -388,7 +455,7 @@ public class AospBouncerBackTest {
     View screen = host.views.getCurrentView();
     View content = (View) host.views.getParent();
     View outer = (View) content.getParent();
-    AospBouncerExit exit = AospBouncerExit.create(screen, () -> true);
+    AospBouncerExit exit = AospBouncerExit.create(screen, false, () -> true);
     assertNotNull(exit);
     exit.start();
     exit.frame(.6f);

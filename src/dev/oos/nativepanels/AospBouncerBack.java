@@ -4,6 +4,8 @@ import android.os.Build;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewTreeObserver;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.widget.ViewFlipper;
 import android.window.BackEvent;
 import android.window.OnBackAnimationCallback;
@@ -105,10 +107,9 @@ final class AospBouncerBack {
       // The first layout can precede the end of the entrance animation.
       // Check isFullyShowing on commit, when it is meaningful.
       if (input(host) != screen) { route = "inactive"; return; }
-      // Keep the password keyboard's own Back handling ahead of the input.
-      int priority = AospCredentialBouncer.modeIndex(screens.get(screen)) == 1
-          ? OnBackInvokedDispatcher.PRIORITY_DEFAULT : OnBackInvokedDispatcher.PRIORITY_OVERLAY;
-      window.registerOnBackInvokedCallback(priority, this);
+      // Like PasswordBouncer's pre-IME Back, dismiss the overlay in one gesture.
+      // A default-priority listener can lose the first Back to the keyboard.
+      window.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, this);
       dispatcher = window;
       manager = host;
       bindings++;
@@ -228,7 +229,7 @@ final class AospBouncerBack {
     return Boolean.TRUE.equals(Reflect.call(primary, "isFullyShowing")) ? input(manager) : null;
   }
 
-  private boolean exiting(View screen) {
+  boolean exiting(View screen) {
     AospBouncerExit running = exit.get();
     return running != null && running.pending(screen);
   }
@@ -240,7 +241,7 @@ final class AospBouncerBack {
     if (exiting(screen)) return true;
     AospBouncerExit previous = exit.get();
     if (previous != null) previous.cancel();
-    AospBouncerExit next = AospBouncerExit.create(screen, () -> {
+    AospBouncerExit next = AospBouncerExit.create(screen, isPassword(screen), () -> {
       completing = screen;
       try { return request(manager, screen); }
       finally { completing = null; }
@@ -249,6 +250,10 @@ final class AospBouncerBack {
     exit = new WeakReference<>(next);
     next.start();
     return true;
+  }
+
+  private boolean isPassword(View screen) {
+    return AospCredentialBouncer.modeIndex(screens.get(screen)) == 1;
   }
 
   Object back(XposedInterface.Chain chain) throws Throwable {
@@ -260,6 +265,14 @@ final class AospBouncerBack {
     }
     last = "system";
     if (screen == null) return chain.proceed();
+    if (isPassword(screen)) {
+      // Only a committed Back hides both. IME switches and gesture cancellation
+      // can also change the keyboard height, but must leave the bouncer open.
+      try {
+        WindowInsetsController controller = screen.getWindowInsetsController();
+        if (controller != null) controller.hide(WindowInsets.Type.ime());
+      } catch (RuntimeException unavailable) { /* SystemUI also hides the IME on pause. */ }
+    }
     // The non-scrimmed path can call reset(false) without retracting.
     int before = retractions;
     Object result = chain.proceed();

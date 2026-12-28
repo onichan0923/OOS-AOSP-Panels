@@ -34,7 +34,7 @@ final class AospCredentialBouncer {
   private final Set<Object> selectedModes = new HashSet<>();
   private final Map<Resources, Configuration> profiles = new WeakHashMap<>();
   private final AospBouncerBack back = new AospBouncerBack();
-  private final AospPasswordIme passwordIme = new AospPasswordIme();
+  private final AospPasswordIme passwordIme = new AospPasswordIme(back::exiting);
   final AospPinAutoConfirm autoConfirm = new AospPinAutoConfirm();
   private final Set<Object> themedInflaters = java.util.Collections.synchronizedSet(
       java.util.Collections.newSetFromMap(new WeakHashMap<>()));

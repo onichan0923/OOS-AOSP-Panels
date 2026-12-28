@@ -3,12 +3,17 @@ package dev.oos.nativepanels;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
+import android.view.WindowInsetsAnimation;
 import android.widget.ViewFlipper;
+import java.util.List;
 
 /** Android 17 BouncerContent spacing for the retained password MotionLayout. */
-final class AospPasswordLayout implements View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
+final class AospPasswordLayout extends WindowInsetsAnimation.Callback
+    implements View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
   private final View screen, panel, message, row, actions;
   private ViewTreeObserver observer;
+  private WindowInsetsAnimation keyboard;
+  private int bottom = -1;
 
   static void attach(View screen) {
     View panel = AospCredentialLayout.find(screen, "password_container");
@@ -24,6 +29,7 @@ final class AospPasswordLayout implements View.OnAttachStateChangeListener, View
   }
 
   AospPasswordLayout(View screen, View panel, View message, View row, View actions) {
+    super(DISPATCH_MODE_CONTINUE_ON_SUBTREE);
     this.screen = screen;
     this.panel = panel;
     this.message = message;
@@ -32,30 +38,66 @@ final class AospPasswordLayout implements View.OnAttachStateChangeListener, View
   }
 
   @Override public void onViewAttachedToWindow(View view) {
+    // OPlus skips the flipper's AOSP animation callback on its biometric path.
+    // Listen on this password view only, without replacing the flipper's listener.
+    screen.setWindowInsetsAnimationCallback(this);
     observer = view.getViewTreeObserver();
     observer.addOnPreDrawListener(this);
   }
 
   @Override public void onViewDetachedFromWindow(View view) {
+    screen.setWindowInsetsAnimationCallback(null);
+    keyboard = null;
+    bottom = -1;
     if (observer != null && observer.isAlive()) observer.removeOnPreDrawListener(this);
     observer = null;
   }
 
+  private static int bottomInset(WindowInsets insets) {
+    return insets == null ? 0
+        : insets.getInsets(WindowInsets.Type.ime() | WindowInsets.Type.navigationBars()).bottom;
+  }
+
+  @Override public void onPrepare(WindowInsetsAnimation animation) {
+    if ((animation.getTypeMask() & WindowInsets.Type.ime()) == 0) return;
+    // WindowManager publishes the final layout before the first animation frame.
+    // Keep the last rendered position until the real keyboard starts moving.
+    if (bottom < 0) bottom = bottomInset(screen.getRootWindowInsets());
+    keyboard = animation;
+  }
+
+  @Override public WindowInsets onProgress(WindowInsets insets, List<WindowInsetsAnimation> running) {
+    if (keyboard != null && running.contains(keyboard)) {
+      bottom = bottomInset(insets);
+      // The first progress callback can come after this view's pre-draw listener.
+      position();
+    }
+    return insets;
+  }
+
+  @Override public void onEnd(WindowInsetsAnimation animation) {
+    if (keyboard != animation) return;
+    keyboard = null;
+    screen.postInvalidateOnAnimation();
+  }
+
   @Override public boolean onPreDraw() {
+    position();
+    return true;
+  }
+
+  private void position() {
     if (!screen.isShown() || !(screen.getParent() instanceof ViewFlipper flipper)
-        || flipper.getCurrentView() != screen || row.getHeight() == 0) return true;
+        || flipper.getCurrentView() != screen || row.getHeight() == 0) return;
     // OPlus consumes the keyboard inset without padding the security container. Use
     // the window boundary, allowing for a parent that has already resized or scrolled.
-    WindowInsets insets = screen.getRootWindowInsets();
-    int bottom = insets == null ? 0
-        : insets.getInsets(WindowInsets.Type.ime() | WindowInsets.Type.navigationBars()).bottom;
+    if (keyboard == null) bottom = bottomInset(screen.getRootWindowInsets());
     View root = screen.getRootView();
     int available = root.getHeight() - bottom;
     for (View view = panel; view != root && view.getParent() instanceof View parent; view = parent)
       available -= view.getTop() - parent.getScrollY();
     // Ignore ancestor translations and scales so predictive Back still moves the whole page.
     place(Math.min(panel.getHeight(), available), root.getHeight());
-    return true;
   }
 
   void place(int height, int windowHeight) {

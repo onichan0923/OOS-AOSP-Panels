@@ -9,11 +9,15 @@ import android.widget.EditText;
 import android.widget.ViewFlipper;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.function.Predicate;
 
 /** Restore the shade's normal IME policy only for the displayed AOSP password view. */
 final class AospPasswordIme {
+  private final Predicate<View> exiting;
   private String last = "idle";
   private int applied, requests, shown;
+
+  AospPasswordIme(Predicate<View> exiting) { this.exiting = exiting; }
 
   String report() { return " passwordIme=" + last + "/" + applied + "/" + requests + "/" + shown; }
 
@@ -86,6 +90,10 @@ final class AospPasswordIme {
         // The flipper can become visible before the entrance animation finishes.
         if (!showing.getBoolean(state)) {
           restore();
+        } else if (exiting.test(screen)) {
+          // A quick Back can commit before the initial show request or its retry.
+          if (posted) entry.removeCallbacks(show);
+          posted = false;
         } else if (!needsInput.getBoolean(state)) {
           owned = true;
           needsInput.setBoolean(state, true);
@@ -125,7 +133,7 @@ final class AospPasswordIme {
     private void showKeyboard() {
       posted = false;
       try {
-        if (!watching || !owned || seen || !current() || !showing.getBoolean(state)
+        if (!watching || !owned || seen || !current() || exiting.test(screen) || !showing.getBoolean(state)
             || !needsInput.getBoolean(state) || keyboardVisible() || !ready() || !entry.isFocused()) return;
         attempts++;
         // Use the focused editor's input connection. A show() on the shade alone can

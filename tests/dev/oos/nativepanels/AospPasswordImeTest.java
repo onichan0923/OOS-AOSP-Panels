@@ -37,7 +37,8 @@ public class AospPasswordImeTest {
   }
 
   final Host host = new Host();
-  final AospPasswordIme ime = new AospPasswordIme();
+  boolean exiting;
+  final AospPasswordIme ime = new AospPasswordIme(view -> exiting);
   ViewFlipper flipper;
   FrameLayout screen;
   boolean focused = true, visible;
@@ -126,6 +127,31 @@ public class AospPasswordImeTest {
     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
     assertTrue(ime.report(), ime.report().endsWith("/1/1/0"));
     assertFalse(host.keyguardNeedsInput);
+  }
+
+  @Test public void committedBackBlocksThePostedRequestAndRetryBeforeTheHostIsHidden() {
+    host.bouncerShowing = true;
+    ime.attach(screen, host);
+    frame();
+    frame();
+    exiting = true;
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+    assertFalse(shadowOf(manager).isSoftInputVisible());
+    frame();
+    assertTrue(ime.report(), ime.report().endsWith("/1/0/0"));
+    host.bouncerShowing = false;
+    frame();
+    assertFalse(host.keyguardNeedsInput);
+    exiting = false;
+    host.bouncerShowing = true;
+    frame();
+    frame();
+    shadowOf(Looper.getMainLooper()).idle();
+    assertTrue(ime.report(), ime.report().endsWith("/2/1/0"));
+    exiting = true;
+    frame();
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+    assertTrue(ime.report(), ime.report().endsWith("/2/1/0"));
   }
 
   @Test public void switchingToAnotherModeAndDetachingRestoreWindowPolicy() {

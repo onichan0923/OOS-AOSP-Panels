@@ -13,24 +13,26 @@ final class AospBouncerExit extends AnimatorListenerAdapter {
   private final View screen, content, host, parent;
   private final ColorDrawable background, tail;
   private final float alpha, y, distance;
+  private final boolean password;
   private final ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
   private BooleanSupplier dismiss;
   private boolean overlay, restored;
 
-  static AospBouncerExit create(View screen, BooleanSupplier dismiss) {
+  static AospBouncerExit create(View screen, boolean password, BooleanSupplier dismiss) {
     View content = AospBouncerSurface.animatedContent(screen);
     if (content == null || !content.isLaidOut() || !screen.isShown()
         || !ValueAnimator.areAnimatorsEnabled()) return null;
     View host = (View) content.getParent();
     if (!(host.getParent() instanceof View parent)) return null;
-    return new AospBouncerExit(screen, content, host, parent, dismiss);
+    return new AospBouncerExit(screen, content, host, parent, password, dismiss);
   }
 
-  private AospBouncerExit(View screen, View content, View host, View parent, BooleanSupplier dismiss) {
+  private AospBouncerExit(View screen, View content, View host, View parent, boolean password, BooleanSupplier dismiss) {
     this.screen = screen;
     this.content = content;
     this.host = host;
     this.parent = parent;
+    this.password = password;
     this.dismiss = dismiss;
     background = (ColorDrawable) host.getBackground();
     tail = new ColorDrawable(background.getColor());
@@ -57,6 +59,12 @@ final class AospBouncerExit extends AnimatorListenerAdapter {
       content.setTranslationY(y + distance * progress);
       content.setAlpha(alpha * Math.max(0f, 1f - 2f * progress));
       if (progress < .5f) return;
+      // PasswordBouncer.shouldImeBeVisible keeps the IME until 75% of the
+      // transition. Pausing its controller sooner would start hiding it early.
+      if (password && progress < .75f) {
+        background.setAlpha(Math.round(255f * (2f - 2f * progress)));
+        return;
+      }
       // Let SystemUI remove the now invisible keypad. Only the flat scrim
       // continues on the shade, never a snapshot of the credential view.
       BooleanSupplier finish = dismiss;
