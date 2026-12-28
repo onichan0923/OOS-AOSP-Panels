@@ -70,6 +70,8 @@ final class SettingsBackup {
       json.endObject();
       if (!copy.containsKey(Protocol.LOCK_CAPSULE_TEXT))
         copy.putBoolean(Protocol.LOCK_CAPSULE_TEXT, false);
+      if (!copy.containsKey(Protocol.PIN_AUTO_CONFIRM))
+        copy.putBoolean(Protocol.PIN_AUTO_CONFIRM, false);
       if (!copy.containsKey(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER))
         copy.putBoolean(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, false);
       if (!copy.containsKey(AppInfoOpenSettingsProvider.KEY))

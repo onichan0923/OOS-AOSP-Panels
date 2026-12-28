@@ -92,6 +92,16 @@ public class SettingsBackupTest {
     assertTrue(parse(json.replace(entry, entry.replace("false", "true"))).getBoolean(key));
   }
 
+  @Test public void autoConfirmIsOptInForOldBackupsAndRoundTripsWithoutThePinLength() throws Exception {
+    String json = document();
+    String entry = "\"" + Protocol.PIN_AUTO_CONFIRM + "\": false,";
+    assertTrue(json.contains(entry));
+    assertFalse(parse(json.replace(entry, "")).getBoolean(Protocol.PIN_AUTO_CONFIRM, true));
+    Bundle enabled = parse(json.replace(entry, entry.replace("false", "true")));
+    assertTrue(SettingsBackup.systemUi(enabled).getBoolean(Protocol.PIN_AUTO_CONFIRM));
+    assertFalse(json.contains("pin_length"));
+  }
+
   @Test public void optionalAppActionsAreOptInAndNotSystemUiPreferences() throws Exception {
     checkOptionalKey(CombinedQsSettings.SHARE_SHEET);
     checkOptionalKey(AppInfoOpenSettingsProvider.KEY);

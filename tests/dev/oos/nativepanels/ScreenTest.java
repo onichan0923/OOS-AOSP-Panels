@@ -603,6 +603,40 @@ public class ScreenTest {
     }
   }
 
+  @Test public void autoConfirmFollowsTheCredentialSwitchAndKeepsItsChoice() throws Exception {
+    try (var host = new TestSystemUiReceiver()) {
+      host.runtime.credentialBouncer.autoConfirm.ready = true;
+      try (var c = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+        ShadowLooper.idleMainLooper();
+        View root = c.get().getWindow().getDecorView();
+        MaterialSwitch parent = root.findViewWithTag(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER);
+        MaterialSwitch option = root.findViewWithTag(Protocol.PIN_AUTO_CONFIRM);
+        assertSame(itemFor(parent), itemFor(option));
+        assertFalse(option.isShown());
+        parent.performClick();
+        ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
+        assertTrue(option.isShown());
+        assertTrue(option.isEnabled());
+        assertFalse(option.isChecked());
+        option.performClick();
+        ShadowLooper.idleMainLooper();
+        assertTrue(host.runtime.enabled(Protocol.PIN_AUTO_CONFIRM));
+        parent.performClick();
+        ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
+        assertFalse(option.isShown());
+        assertFalse(host.runtime.enabled(Protocol.PIN_AUTO_CONFIRM));
+        assertTrue(host.preferences.getBoolean(Protocol.PIN_AUTO_CONFIRM, false));
+        parent.performClick();
+        ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
+        assertTrue(option.isChecked());
+        assertTrue(host.runtime.enabled(Protocol.PIN_AUTO_CONFIRM));
+        option.performClick();
+        ShadowLooper.idleMainLooper();
+        assertFalse(host.runtime.enabled(Protocol.PIN_AUTO_CONFIRM));
+      }
+    }
+  }
+
   @Test public void homeBatterySwitchWorksWithoutCombinedQs() {
     try (ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup()) {
       MainActivity app = c.get();

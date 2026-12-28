@@ -2,8 +2,12 @@ package dev.oos.nativepanels;
 
 import static org.junit.Assert.*;
 import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
 import android.view.KeyEvent;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.ViewFlipper;
 import android.window.BackEvent;
 import android.window.OnBackAnimationCallback;
@@ -17,6 +21,7 @@ import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
@@ -33,6 +38,7 @@ public class AospBouncerBackTest {
     Mode mCurrentSecurityMode = Mode.Pattern;
     boolean fullyShowing = true, fullscreen;
     int hidden, updated, requests;
+    Dispatch committed;
     float progress;
     Host(Activity activity) {
       views = new ViewFlipper(activity) {
@@ -47,7 +53,10 @@ public class AospBouncerBackTest {
     Host get() { return this; }
     boolean isFullyShowing() { return fullyShowing; }
     boolean needsFullscreenBouncer() { return fullscreen; }
-    void onBackPressed() { requests++; }
+    void onBackPressed() throws Throwable {
+      requests++;
+      if (committed != null) committed.run();
+    }
     Host getDelegate() { return this; }
     OnBackAnimationCallback getBackCallback() {
       return new OnBackAnimationCallback() {
@@ -300,6 +309,106 @@ public class AospBouncerBackTest {
     assertEquals(1, host.updated);
     assertTrue(back.report().contains("retractions=1"));
     assertTrue(back.report().contains("backResets=0"));
+  }
+
+  private FrameLayout attachScrim() {
+    Activity activity = (Activity) host.views.getContext();
+    FrameLayout shade = new FrameLayout(activity), outer = new FrameLayout(activity);
+    FrameLayout content = new FrameLayout(activity);
+    content.setId(View.generateViewId());
+    outer.setId(View.generateViewId());
+    activity.setContentView(shade);
+    shade.addView(outer);
+    outer.addView(content);
+    content.addView(host.views);
+    new AospBouncerSurface.Binding(host.views.getCurrentView(), outer.getId(), content.getId(), Color.RED).listen();
+    shade.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY));
+    shade.layout(0, 0, 320, 640);
+    return shade;
+  }
+
+  private AospBouncerExit runningExit() throws Exception {
+    return (AospBouncerExit) ((java.lang.ref.WeakReference<?>) Reflect.get(back, "exit")).get();
+  }
+
+  @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  public void committedBackFadesContentThenTheBackgroundAndOnlyDismissesOnce() throws Throwable {
+    FrameLayout shade = attachScrim();
+    View content = (View) host.views.getParent();
+    View outer = (View) content.getParent();
+    content.setTranslationY(7f);
+    host.committed = () -> back.back(event(null, () -> back.retract(event((Runnable) () -> {
+      host.hideBouncer(false);
+      outer.setVisibility(View.INVISIBLE);
+    }, () -> fail("unexpected OOS animation")))));
+    back.back(event(null, () -> fail("should wait for the content fade")));
+    AospBouncerExit exit = runningExit();
+    assertNotNull(exit);
+    exit.frame(.25f);
+    assertEquals(.5f, content.getAlpha(), .01f);
+    assertTrue(content.getTranslationY() > 7f);
+    assertEquals(255, outer.getBackground().getAlpha());
+    back.back(event(null, () -> fail("duplicate Back")));
+    assertEquals(0, host.hidden);
+    exit.frame(.5f);
+    assertEquals(1, host.hidden);
+    assertEquals(1f, content.getAlpha(), 0f);
+    assertEquals(7f, content.getTranslationY(), 0f);
+    exit.frame(.75f);
+    Bitmap pixels = Bitmap.createBitmap(320, 640, Bitmap.Config.ARGB_8888);
+    shade.draw(new Canvas(pixels));
+    assertEquals(128, Color.alpha(pixels.getPixel(20, 20)), 1);
+    exit.cancel();
+    pixels.eraseColor(0);
+    shade.draw(new Canvas(pixels));
+    assertEquals(0, pixels.getPixel(20, 20));
+    assertEquals(1, host.requests);
+    assertEquals(1, host.hidden);
+  }
+
+  @Test public void switchingToSimDuringTheFadeRestoresContentAndCancelsThePendingBack() throws Throwable {
+    attachScrim();
+    View content = (View) host.views.getParent();
+    back.back(event(null, () -> fail("should wait for the content fade")));
+    AospBouncerExit exit = runningExit();
+    exit.frame(.25f);
+    host.mCurrentSecurityMode = Mode.SimPin;
+    host.views.setDisplayedChild(1);
+    exit.frame(.6f);
+    assertEquals(1f, content.getAlpha(), 0f);
+    assertEquals(0f, content.getTranslationY(), 0f);
+    assertEquals(0, host.requests);
+    assertEquals(0, host.hidden);
+  }
+
+  @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  public void asynchronousHideHasNoBlankFrameAndReopeningRemovesTheTail() throws Throwable {
+    FrameLayout shade = attachScrim();
+    View screen = host.views.getCurrentView();
+    View content = (View) host.views.getParent();
+    View outer = (View) content.getParent();
+    AospBouncerExit exit = AospBouncerExit.create(screen, () -> true);
+    assertNotNull(exit);
+    exit.start();
+    exit.frame(.6f);
+    Bitmap pixels = Bitmap.createBitmap(320, 640, Bitmap.Config.ARGB_8888);
+    shade.draw(new Canvas(pixels));
+    int beforeHide = pixels.getPixel(20, 20);
+    assertEquals(204, Color.alpha(beforeHide), 1);
+    outer.setVisibility(View.INVISIBLE);
+    pixels.eraseColor(0);
+    shade.draw(new Canvas(pixels));
+    assertEquals(beforeHide, pixels.getPixel(20, 20));
+    exit.frame(.7f);
+    outer.setVisibility(View.VISIBLE);
+    exit.frame(.8f);
+    outer.setVisibility(View.INVISIBLE);
+    pixels.eraseColor(0);
+    shade.draw(new Canvas(pixels));
+    assertEquals(0, pixels.getPixel(20, 20));
+    assertEquals(1f, content.getAlpha(), 0f);
+    assertEquals(255, outer.getBackground().getAlpha());
   }
 
   @Test public void avoidsDuplicateCleanupOrClosingAnInputThatReplacedTheOldOne() throws Throwable {

@@ -9,6 +9,7 @@ import android.window.BackEvent;
 import android.window.OnBackAnimationCallback;
 import android.window.OnBackInvokedDispatcher;
 import io.github.libxposed.api.XposedInterface;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.util.WeakHashMap;
 
@@ -19,6 +20,8 @@ final class AospBouncerBack {
   private static final String KEYS = "com.android.systemui.keyevent.domain.interactor.SysUIKeyEventHandler";
   private final WeakHashMap<View, Object> screens = new WeakHashMap<>();
   final AospBouncerEdge edge = new AospBouncerEdge();
+  private WeakReference<AospBouncerExit> exit = new WeakReference<>(null);
+  private View completing;
   private PanelRuntime runtime;
   private boolean backHook, retractHook, keyHook;
   private int backs, retractions, resets, bindings, gestures, keys;
@@ -91,7 +94,7 @@ final class AospBouncerBack {
         release();
         return;
       }
-      if (dispatcher != null) return;
+      if (dispatcher != null || exiting(screen)) return;
       try {
         bind(runtime.provider("statusBarKeyguardViewManagerProvider"), screen.findOnBackInvokedDispatcher());
       } catch (Throwable unavailable) { route = "window-" + unavailable.getClass().getSimpleName(); }
@@ -225,13 +228,39 @@ final class AospBouncerBack {
     return Boolean.TRUE.equals(Reflect.call(primary, "isFullyShowing")) ? input(manager) : null;
   }
 
-  // The non-scrimmed path can call reset(false) without retracting.
+  private boolean exiting(View screen) {
+    AospBouncerExit running = exit.get();
+    return running != null && running.pending(screen);
+  }
+
+  // A committed Back can arrive from the dispatcher, navigation keys or SystemUI.
+  // Resume the same manager's native Back only while the same screen is still
+  // cancelable. Never retain an Xposed chain past its synchronous invocation.
+  private boolean animate(Object manager, View screen) {
+    if (exiting(screen)) return true;
+    AospBouncerExit previous = exit.get();
+    if (previous != null) previous.cancel();
+    AospBouncerExit next = AospBouncerExit.create(screen, () -> {
+      completing = screen;
+      try { return request(manager, screen); }
+      finally { completing = null; }
+    });
+    if (next == null) return false;
+    exit = new WeakReference<>(next);
+    next.start();
+    return true;
+  }
+
   Object back(XposedInterface.Chain chain) throws Throwable {
     Object manager = chain.getThisObject();
-    backs++;
-    last = "system";
     View screen = cancelable(manager);
+    if (completing == null) {
+      backs++;
+      if (screen != null && animate(manager, screen)) return null;
+    }
+    last = "system";
     if (screen == null) return chain.proceed();
+    // The non-scrimmed path can call reset(false) without retracting.
     int before = retractions;
     Object result = chain.proceed();
     if (before != retractions || cancelable(manager) != screen) return result;

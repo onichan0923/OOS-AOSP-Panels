@@ -75,6 +75,8 @@ final class PanelRuntime {
   }
 
   boolean enabled(String key) {
+    if (Protocol.PIN_AUTO_CONFIRM.equals(key))
+      return Boolean.TRUE.equals(credentialBouncer.choice()) && saved(key);
     if (combinedQs.layout.hasCombinedGrid() && Protocol.oosPanel(key)) return !failedInGrid.contains(key);
     return saved(key);
   }
@@ -250,10 +252,10 @@ final class PanelRuntime {
     SharedPreferences.Editor editor = prefs.edit();
     for (String key : Protocol.KEYS) {
       if ("ime".equals(key)) continue;
-      // Header options may become active after restoring the QS startup switch.
-      boolean needsGrid = Protocol.qsOption(key);
+      // Dependent options may become available only after restoring their parent.
+      boolean dependent = Protocol.qsOption(key) || Protocol.PIN_AUTO_CONFIRM.equals(key);
       boolean on = input.getBoolean(key);
-      if (on && !needsGrid && !available(key) && !saved(key)) skipped = true;
+      if (on && !dependent && !available(key) && !saved(key)) skipped = true;
       else editor.putBoolean(key, on);
     }
     if (!editor.commit()) throw new IllegalStateException("Cannot save SystemUI preferences");
@@ -290,6 +292,7 @@ final class PanelRuntime {
       case Protocol.LOCK_OVERFLOW -> overflow.ready;
       case Protocol.LOCK_CAPSULE_COLORS -> capsuleColors.ready;
       case Protocol.LOCK_CAPSULE_TEXT -> capsuleText.ready;
+      case Protocol.PIN_AUTO_CONFIRM -> credentialBouncer.autoConfirm.ready;
       case Protocol.QS_CLOCK_SECONDS -> combinedQs.status == R.string.combined_selected;
       case "ime" -> imeMenu != null;
       case "internet" -> graph != null && (wifiHook || detailsHook);
@@ -501,6 +504,7 @@ final class PanelRuntime {
       case Protocol.LOCK_OVERFLOW -> R.string.lock_overflow;
       case Protocol.LOCK_CAPSULE_COLORS -> R.string.lock_capsule_colors;
       case Protocol.LOCK_CAPSULE_TEXT -> R.string.lock_capsule_text;
+      case Protocol.PIN_AUTO_CONFIRM -> R.string.pin_auto_confirm;
       case Protocol.QS_CLOCK_SECONDS -> R.string.qs_clock_seconds;
       case "flashlight" -> R.string.flashlight;
       case "ime" -> R.string.ime;

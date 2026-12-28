@@ -34,6 +34,7 @@ final class AospCredentialBouncer {
   private final Set<Object> selectedModes = new HashSet<>();
   private final Map<Resources, Configuration> profiles = new WeakHashMap<>();
   private final AospBouncerBack back = new AospBouncerBack();
+  final AospPinAutoConfirm autoConfirm = new AospPinAutoConfirm();
   private final Set<Object> themedInflaters = java.util.Collections.synchronizedSet(
       java.util.Collections.newSetFromMap(new WeakHashMap<>()));
   private final Class<?>[] nativeViewTypes = new Class<?>[3];
@@ -127,6 +128,9 @@ final class AospCredentialBouncer {
     if (create.getReturnType() != controller || coreCreate.getReturnType() != controller
         || coreSelect.getReturnType() != void.class) throw new NoSuchMethodException("Credential factory changed");
     AospBouncerSurface surface = new AospBouncerSurface(runtime);
+    AospPinShapes pinShapes = new AospPinShapes();
+    pinShapes.install(runtime);
+    autoConfirm.install(runtime);
     back.install(runtime);
     // Install the factory guard first. Until a verified native selection, it is inert.
     runtime.module.hook(create).setId("native-panels:credential-native-controller")
@@ -156,6 +160,10 @@ final class AospCredentialBouncer {
             int split = resources.getIdentifier("update_bouncer_constraints", "bool", Protocol.TARGET);
             boolean landscape = resources.getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
             try {
+              if (index == 2) {
+                autoConfirm.track(result);
+                pinShapes.attach(screen);
+              }
               if (fixedPinIndex(securityMode) >= 0)
                 updateConstraints.invoke(input, landscape && split != 0 && resources.getBoolean(split));
               if (index != 1) layout.attach(screen, index == 0);

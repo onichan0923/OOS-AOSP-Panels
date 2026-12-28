@@ -368,7 +368,8 @@ public final class MainActivity extends AppCompatActivity {
     LinearLayout notifications = section(page, R.string.section_notifications);
     feature(notifications, "channels", R.string.channels, R.string.channels_desc, R.drawable.ic_channels);
     feature(notifications, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, R.string.aosp_credential_bouncer,
-        R.string.aosp_credential_bouncer_desc, R.drawable.ic_privacy);
+        R.string.aosp_credential_bouncer_desc, R.drawable.ic_privacy,
+        new Option(Protocol.PIN_AUTO_CONFIRM, R.string.pin_auto_confirm, R.drawable.ic_pin, R.string.pin_auto_confirm_desc));
     feature(notifications, Protocol.LOCK_OVERFLOW, R.string.lock_overflow,
         R.string.lock_overflow_desc, R.drawable.ic_notification_pill);
     feature(notifications, Protocol.LOCK_CAPSULE_COLORS, R.string.lock_capsule_colors, 0,
@@ -487,7 +488,9 @@ public final class MainActivity extends AppCompatActivity {
     addItem(list, button);
   }
 
-  private record Option(String key, int title, int icon) {}
+  private record Option(String key, int title, int icon, int description) {
+    Option(String key, int title, int icon) { this(key, title, icon, 0); }
+  }
 
   private static String preferenceKey(String key) {
     return "combined_qs".equals(key) ? CombinedQsSettings.QUERY : key;
@@ -504,7 +507,7 @@ public final class MainActivity extends AppCompatActivity {
       LinearLayout children = column();
       body.addView(children, new LinearLayout.LayoutParams(-1, -2));
       for (Option option : options)
-        addFeatureRow(children, option.key(), option.title(), 0, option.icon(), true);
+        addFeatureRow(children, option.key(), option.title(), option.description(), option.icon(), true);
       groups.add(new ExpandableSettings(children, preferenceKey(key), true));
     }
     String scope = switch (key) {
@@ -753,7 +756,7 @@ public final class MainActivity extends AppCompatActivity {
       updateState();
       Snackbar.make(scroll, R.string.combined_save_failed, Snackbar.LENGTH_LONG).show();
     } else if (hostPreference(preferenceKey(key))) {
-      updateState(combined);
+      updateState(combined || CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER.equals(key));
       request("status", null, false);
     } else if (CombinedQsSettings.PERMISSION_DIALOG.equals(key)) permissionScope.request();
     else if (CombinedQsSettings.BLUETOOTH_DETAILS.equals(key)) bluetoothDetailsScope.request();
@@ -944,6 +947,8 @@ public final class MainActivity extends AppCompatActivity {
       };
       boolean saved = liveState.getBoolean(key);
       boolean active = effective.getBoolean(key);
+      if (Protocol.PIN_AUTO_CONFIRM.equals(key) && !liveState.getBoolean(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER))
+        return R.string.disabled_label;
       if (!active && !saved && !"ime".equals(key)) return R.string.disabled_label;
       if (!availableFeatures.getBoolean(key) || (saved && !active)) return R.string.unreadable;
       if (active && !saved) return R.string.state_via_qs;

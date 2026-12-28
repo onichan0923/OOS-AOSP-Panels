@@ -64,6 +64,16 @@ final class AospBouncerSurface {
     }
   }
 
+  // Only animate a layout with a separate, module-owned full-screen background.
+  static View animatedContent(View screen) {
+    if (!(screen.getParent() instanceof ViewFlipper flipper)
+        || flipper.getCurrentView() != screen
+        || !(flipper.getParent() instanceof View content)
+        || !(content.getParent() instanceof View host)
+        || !(host.getBackground() instanceof Surface scrim) || scrim.getAlpha() == 0) return null;
+    return content;
+  }
+
   static final class Binding implements View.OnAttachStateChangeListener, ViewTreeObserver.OnGlobalLayoutListener {
     private final View screen;
     private final int outerId, contentId;

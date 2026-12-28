@@ -173,6 +173,8 @@
     <string name="lock_capsule_colors">使锁屏底部通知胶囊使用纯色取色背景</string>
     <string name="lock_capsule_text">统一锁屏胶囊字号</string>
     <string name="aosp_credential_bouncer">原生解锁界面</string>
+    <string name="pin_auto_confirm">自动确认 PIN 码</string>
+    <string name="pin_auto_confirm_desc">适用于 6 位及以上的 PIN 码。恰好 6 位时会显示六个空心圆。</string>
     <string name="aosp_credential_bouncer_desc">使用系统内置的 PIN 码、密码和图案解锁界面</string>
     <string name="lock_overflow">锁屏通知胶囊</string>
     <string name="lock_overflow_desc">将多出的通知以图标形式收在卡片下方</string>
