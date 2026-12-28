@@ -45,7 +45,7 @@ final class AospCredentialLayout {
     return "Input position: hidden";
   }
 
-  private static View find(View root, String name) {
+  static View find(View root, String name) {
     int id = root.getResources().getIdentifier(name, "id", Protocol.TARGET);
     return id == 0 ? null : root.findViewById(id);
   }

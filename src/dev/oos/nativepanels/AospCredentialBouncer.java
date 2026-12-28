@@ -167,8 +167,11 @@ final class AospCredentialBouncer {
               }
               if (fixedPinIndex(securityMode) >= 0)
                 updateConstraints.invoke(input, landscape && split != 0 && resources.getBoolean(split));
-              if (index == 1) passwordIme.attach(screen, result);
-              else layout.attach(screen, index == 0);
+              if (index == 1) {
+                passwordIme.attach(screen, result);
+                AospPasswordField.attach(screen, result);
+                AospPasswordLayout.attach(screen);
+              } else layout.attach(screen, index == 0);
               surface.attach(screen);
               layoutUpdates++;
             } catch (ReflectiveOperationException | RuntimeException unavailable) { problem = "native constraints unavailable"; }

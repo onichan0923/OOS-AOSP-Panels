@@ -4,6 +4,7 @@ import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ViewFlipper;
 import java.lang.reflect.Field;
@@ -12,9 +13,9 @@ import java.lang.reflect.Method;
 /** Restore the shade's normal IME policy only for the displayed AOSP password view. */
 final class AospPasswordIme {
   private String last = "idle";
-  private int applied, requests;
+  private int applied, requests, shown;
 
-  String report() { return " passwordIme=" + last + "/" + applied + "/" + requests; }
+  String report() { return " passwordIme=" + last + "/" + applied + "/" + requests + "/" + shown; }
 
   void attach(View screen, Object controller) {
     try {
@@ -40,7 +41,9 @@ final class AospPasswordIme {
     final Field needsInput, showing;
     final Method apply;
     ViewTreeObserver observer;
-    boolean watching, owned, requested;
+    boolean watching, owned, posted, seen;
+    int attempts;
+    final Runnable show = this::showKeyboard;
 
     Binding(View screen, EditText entry, View root, Object window, Object state) throws ReflectiveOperationException {
       this.screen = screen;
@@ -91,20 +94,10 @@ final class AospPasswordIme {
           last = "enabled";
           // Let WindowManager accept the new flags before requesting the IME.
           screen.postInvalidateOnAnimation();
-        } else if (owned && !requested && entry.isEnabled() && entry.isShown() && entry.hasWindowFocus()) {
-          WindowInsets insets = entry.getRootWindowInsets();
-          WindowInsetsController ime = entry.getWindowInsetsController();
-          if (insets != null && ime != null) {
-            if (insets.isVisible(WindowInsets.Type.ime())) {
-              requested = true;
-              last = "visible";
-            } else if (entry.requestFocus()) {
-              requested = true;
-              ime.show(WindowInsets.Type.ime());
-              requests++;
-              last = "requested";
-            }
-          }
+        } else if (owned && !seen && !keyboardVisible() && !posted && attempts == 0
+            && ready() && entry.requestFocus()) {
+          // Wait until ViewRoot has processed both the focus and the new window flags.
+          posted = entry.post(show);
         }
       } catch (ReflectiveOperationException | RuntimeException unavailable) {
         if (observer != null && observer.isAlive()) observer.removeOnGlobalLayoutListener(this);
@@ -114,9 +107,51 @@ final class AospPasswordIme {
       return true;
     }
 
+    private boolean ready() {
+      return entry.isEnabled() && entry.isShown() && entry.hasWindowFocus();
+    }
+
+    private boolean keyboardVisible() {
+      WindowInsets insets = entry.getRootWindowInsets();
+      if (insets == null || !insets.isVisible(WindowInsets.Type.ime())) return false;
+      entry.removeCallbacks(show);
+      posted = false;
+      seen = true;
+      shown++;
+      last = "visible";
+      return true;
+    }
+
+    private void showKeyboard() {
+      posted = false;
+      try {
+        if (!watching || !owned || seen || !current() || !showing.getBoolean(state)
+            || !needsInput.getBoolean(state) || keyboardVisible() || !ready() || !entry.isFocused()) return;
+        attempts++;
+        // Use the focused editor's input connection. A show() on the shade alone can
+        // be ignored while SystemUI is still switching the window's IME target.
+        InputMethodManager imm = entry.getContext().getSystemService(InputMethodManager.class);
+        boolean accepted = imm != null && imm.showSoftInput(entry, 0);
+        if (!accepted) {
+          WindowInsetsController ime = entry.getWindowInsetsController();
+          if (ime != null) ime.show(WindowInsets.Type.ime());
+        }
+        requests++;
+        last = accepted ? "requested" : "insets";
+        // Allow one retry after the 300ms KeyguardPasswordView entrance. Once the
+        // keyboard has appeared, closing it must leave it closed until the next visit.
+        if (attempts == 1) posted = entry.postDelayed(show, 350);
+      } catch (ReflectiveOperationException | RuntimeException unavailable) {
+        attempts = 2;
+        last = "show-failed";
+      }
+    }
+
     private void restore() {
       if (!owned) return;
-      owned = requested = false;
+      entry.removeCallbacks(show);
+      owned = posted = seen = false;
+      attempts = 0;
       try {
         if (!needsInput.getBoolean(state)) return;
         needsInput.setBoolean(state, false);

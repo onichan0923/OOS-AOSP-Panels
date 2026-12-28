@@ -1,14 +1,16 @@
 package dev.oos.nativepanels;
 
 import static org.junit.Assert.*;
+import static org.robolectric.Shadows.shadowOf;
 import android.app.Activity;
+import android.os.Looper;
 import android.view.View;
 import android.view.WindowInsets;
-import android.view.WindowInsetsController;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ViewFlipper;
-import java.lang.reflect.Proxy;
+import java.time.Duration;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -39,24 +41,15 @@ public class AospPasswordImeTest {
   ViewFlipper flipper;
   FrameLayout screen;
   boolean focused = true, visible;
-  int requests;
+  InputMethodManager manager;
 
   @Before public void prepare() {
     Activity activity = Robolectric.buildActivity(Activity.class).setup().visible().get();
     host.mWindowRootView = flipper = new ViewFlipper(activity);
     screen = new FrameLayout(activity);
-    WindowInsetsController insets = (WindowInsetsController) Proxy.newProxyInstance(getClass().getClassLoader(),
-        new Class<?>[]{WindowInsetsController.class}, (proxy, method, args) -> {
-          assertEquals("show", method.getName());
-          assertEquals(WindowInsets.Type.ime(), args[0]);
-          assertTrue(host.keyguardNeedsInput);
-          assertTrue(host.mPasswordEntry.isFocused());
-          requests++;
-          return null;
-        });
+    manager = activity.getSystemService(InputMethodManager.class);
     host.mPasswordEntry = new EditText(activity) {
       @Override public boolean hasWindowFocus() { return focused; }
-      @Override public WindowInsetsController getWindowInsetsController() { return insets; }
       @Override public WindowInsets getRootWindowInsets() {
         return new WindowInsets.Builder().setVisible(WindowInsets.Type.ime(), visible).build();
       }
@@ -81,15 +74,23 @@ public class AospPasswordImeTest {
     frame();
     assertTrue(host.keyguardNeedsInput);
     frame();
-    assertEquals(0, requests);
+    assertFalse(shadowOf(manager).isSoftInputVisible());
     focused = true;
     frame();
-    assertEquals(1, requests);
+    assertFalse(shadowOf(manager).isSoftInputVisible());
+    shadowOf(Looper.getMainLooper()).idle();
+    assertTrue(host.mPasswordEntry.isFocused());
+    assertTrue(shadowOf(manager).isSoftInputVisible());
+    assertTrue(ime.report(), ime.report().contains("requested/1/1/0"));
     visible = true;
     frame();
+    assertTrue(ime.report(), ime.report().contains("visible/1/1/1"));
+    manager.hideSoftInputFromWindow(host.mPasswordEntry.getWindowToken(), 0);
     visible = false;
     frame();
-    assertEquals(1, requests);
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+    assertFalse(shadowOf(manager).isSoftInputVisible());
+    assertTrue(ime.report(), ime.report().contains("visible/1/1/1"));
     host.bouncerShowing = false;
     frame();
     assertFalse(host.keyguardNeedsInput);
@@ -97,7 +98,34 @@ public class AospPasswordImeTest {
     host.bouncerShowing = true;
     frame();
     frame();
-    assertEquals(2, requests);
+    shadowOf(Looper.getMainLooper()).idle();
+    assertTrue(shadowOf(manager).isSoftInputVisible());
+    assertTrue(ime.report(), ime.report().contains("requested/2/2/1"));
+  }
+
+  @Test public void retriesOnlyOnceWhenTheWindowNeverReportsAVisibleKeyboard() {
+    host.bouncerShowing = true;
+    ime.attach(screen, host);
+    frame();
+    frame();
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+    frame();
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+    assertTrue(ime.report(), ime.report().contains("requested/1/2/0"));
+  }
+
+  @Test public void cancelsDelayedRequestOnBouncerExit() {
+    host.bouncerShowing = true;
+    ime.attach(screen, host);
+    frame();
+    frame();
+    shadowOf(Looper.getMainLooper()).idle();
+    assertTrue(ime.report(), ime.report().contains("requested/1/1/0"));
+    host.bouncerShowing = false;
+    frame();
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+    assertTrue(ime.report(), ime.report().endsWith("/1/1/0"));
+    assertFalse(host.keyguardNeedsInput);
   }
 
   @Test public void switchingToAnotherModeAndDetachingRestoreWindowPolicy() {
@@ -105,18 +133,21 @@ public class AospPasswordImeTest {
     ime.attach(screen, host);
     frame();
     assertTrue(host.keyguardNeedsInput);
+    frame();
     flipper.setDisplayedChild(1);
     // A mode change can land after global layout but before the pending IME request.
     flipper.getViewTreeObserver().dispatchOnPreDraw();
     assertFalse(host.keyguardNeedsInput);
-    assertEquals(0, requests);
+    shadowOf(Looper.getMainLooper()).idle();
+    assertFalse(shadowOf(manager).isSoftInputVisible());
     flipper.setDisplayedChild(0);
     frame();
     assertTrue(host.keyguardNeedsInput);
     flipper.removeView(screen);
     assertFalse(host.keyguardNeedsInput);
     frame();
-    assertEquals(0, requests);
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+    assertFalse(shadowOf(manager).isSoftInputVisible());
   }
 
   @Test public void neverReopensAnAlreadyVisibleImeOrFocusesADisabledEntry() {
@@ -125,13 +156,16 @@ public class AospPasswordImeTest {
     ime.attach(screen, host);
     frame();
     frame();
-    assertEquals(0, requests);
+    shadowOf(Looper.getMainLooper()).idle();
+    assertFalse(shadowOf(manager).isSoftInputVisible());
     host.mPasswordEntry.setEnabled(true);
     visible = true;
     frame();
     visible = false;
     frame();
-    assertEquals(0, requests);
+    shadowOf(Looper.getMainLooper()).idle();
+    assertFalse(shadowOf(manager).isSoftInputVisible());
+    assertTrue(ime.report(), ime.report().contains("visible/1/0/1"));
   }
 
   @Test public void preservesExistingWindowRequestsAndOtherImplementations() {
@@ -160,7 +194,8 @@ public class AospPasswordImeTest {
     ime.attach(screen, host);
     frame();
     assertFalse(host.keyguardNeedsInput);
-    assertEquals(0, requests);
+    shadowOf(Looper.getMainLooper()).idle();
+    assertFalse(shadowOf(manager).isSoftInputVisible());
     assertTrue(ime.report(), ime.report().contains("unavailable"));
     int attempts = host.updates;
     frame();
