@@ -24,6 +24,8 @@ import android.widget.FrameLayout;
 import android.widget.Button;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Path;
+import android.graphics.RectF;
 import java.io.File;
 import java.io.FileOutputStream;
 import android.widget.LinearLayout;
@@ -49,8 +51,24 @@ public class ScreenshotPreviewTest {
     public Picker getSwitchView() { return switchView; }
   }
   public static final class Picker extends FrameLayout {
+    private final java.util.List<Target> icons = new java.util.ArrayList<>(
+        java.util.List.of(new Target(3, false), new Target(48, true)));
+    final RectF current = new RectF(icons.get(0).b);
     Picker(Context context) { super(context); }
-    public java.util.List<Integer> getIconList() { return java.util.List.of(0, 1); }
+    public java.util.List<Target> getIconList() { return icons; }
+    public RectF getCurSelect() { return new RectF(current); }
+  }
+
+  // SwitchPreviewView keeps each target's hit area, icon box and two local paths.
+  static final class Target {
+    final RectF b, c;
+    final Path f = new Path(), h = new Path();
+    Target(float start, boolean floating) {
+      b = new RectF(start, 3, start + 45, 45);
+      c = new RectF(b.centerX() - 10, 14, b.centerX() + 10, 34);
+      f.addRoundRect(5, 0, 15, 20, 2, 2, Path.Direction.CW);
+      h.addRoundRect(floating ? new RectF(7, 3, 13, 12) : new RectF(5, 0, 15, 20), 2, 2, Path.Direction.CW);
+    }
   }
   private final FrameLayout image = new FrameLayout(app);
   private final Button share = new Button(app), longer = new Button(app), collect = new Button(app);
@@ -119,7 +137,9 @@ public class ScreenshotPreviewTest {
     assertEquals(LinearLayout.HORIZONTAL, panel.getOrientation());
     assertEquals(185, image.getHeight());
     assertEquals(64, actions.getHeight());
-    assertEquals(12, actions.getLeft() - image.getRight());
+    assertEquals(0, actions.getLeft());
+    assertEquals(panel.getWidth(), actions.getWidth());
+    assertEquals(12, actions.getLeft() + collect.getLeft() - image.getRight());
     assertEquals(8, share.getLeft() - longer.getRight());
     assertEquals(48, share.getWidth());
     assertEquals(48, share.getHeight());
@@ -130,6 +150,7 @@ public class ScreenshotPreviewTest {
     assertArrayEquals(new int[]{1, 1, 1}, clicks);
     Bitmap bitmap = Bitmap.createBitmap(411, 300, Bitmap.Config.ARGB_8888);
     window.draw(new Canvas(bitmap));
+    assertEquals(shelf.colors.surface, bitmap.getPixel(panel.getLeft() + 2, 268));
     int junction = panel.getLeft() + image.getRight() + 3;
     assertEquals(shelf.colors.surface, bitmap.getPixel(junction, 268));
     assertEquals(0, bitmap.getPixel(junction, 208));
@@ -201,7 +222,7 @@ public class ScreenshotPreviewTest {
     actions.setMinimumHeight(200);
     assertSame(shelf, ScreenshotPreview.apply(panel, image, actions, buttons, 320));
     measure(320);
-    assertEquals(0, longer.getLeft());
+    assertEquals(actions.getPaddingLeft(), longer.getLeft());
     assertEquals(64, actions.getHeight());
     assertEquals(View.GONE, collect.getVisibility());
     assertEquals(4, actions.getChildCount());
@@ -250,13 +271,115 @@ public class ScreenshotPreviewTest {
     split.setVisibility(View.GONE);
     assertSame(shelf, ScreenshotPreview.apply(panel, image, actions, buttons, 320, binding, false));
     measure(320);
-    assertEquals(0, share.getLeft());
+    assertEquals(actions.getPaddingLeft(), share.getLeft());
     assertEquals(View.VISIBLE, shelf.trash.getVisibility());
   }
 
-  @Test public void editorTransitionFadesAndRestoresTrashAndSurfaceWithHostButtons() {
+  @Test public void bottomOfTheRaisedPreviewStillReceivesTapsAboveTheActionSurface() {
+    int[] taps = {0};
+    image.setOnClickListener(v -> taps[0]++);
+    action(new Media());
+    float x = image.getX() + image.getWidth() / 2f;
+    float y = image.getBottom() - 12;
+    assertTrue(y > actions.getY());
+    for (int what : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
+      MotionEvent event = MotionEvent.obtain(1, 2, what, x, y, 0);
+      assertTrue(panel.dispatchTouchEvent(event));
+      event.recycle();
+    }
+    shadowOf(Looper.getMainLooper()).idle();
+    assertEquals(1, taps[0]);
+  }
+
+  @Test public void pickerUsesNativeSelectionAndTargetsInLightMode() throws Exception {
+    checkPicker(false);
+  }
+
+  @Test @Config(qualifiers = "w411dp-h891dp-night-mdpi")
+  public void pickerUsesNativeSelectionAndTargetsInDarkMode() throws Exception {
+    checkPicker(true);
+  }
+
+  private void checkPicker(boolean dark) throws Exception {
+    Picker view = new Picker(app);
+    view.layout(0, 0, 96, 48);
+    ScreenshotPicker style = ScreenshotPicker.bind(view, new ShelfPalette(app));
+    assertNotNull(style);
+    int selected = app.getColor(dark ? android.R.color.system_primary_dark : android.R.color.system_primary_light);
+    int idle = app.getColor(dark ? android.R.color.system_secondary_container_dark
+        : android.R.color.system_secondary_container_light);
+    Bitmap frame = Bitmap.createBitmap(96, 144, Bitmap.Config.ARGB_8888);
+    Canvas canvas = new Canvas(frame);
+    assertTrue(style.draw(canvas));
+    assertEquals(selected, frame.getPixel(10, 24));
+    assertEquals(idle, frame.getPixel(85, 24));
+    assertEquals(0, frame.getPixel(47, 24));
+    assertEquals(0, frame.getPixel(48, 24));
+    assertEquals(0, frame.getPixel(43, 4));
+    assertEquals(idle, frame.getPixel(53, 4));
+    view.current.offset(22.5f, 0);
+    canvas.translate(0, 48);
+    assertTrue(style.draw(canvas));
+    assertEquals(frame.getPixel(10, 72), frame.getPixel(85, 72));
+    assertNotEquals(selected, frame.getPixel(10, 72));
+    view.current.set(view.icons.get(1).b);
+    canvas.translate(0, 48);
+    assertTrue(style.draw(canvas));
+    assertEquals(idle, frame.getPixel(10, 120));
+    assertEquals(selected, frame.getPixel(85, 120));
+    assertEquals(0, frame.getPixel(53, 100));
+    File dir = new File("build/screenshots");
+    dir.mkdirs();
+    try (var out = new FileOutputStream(new File(dir, "capture-picker-" + (dark ? "dark" : "light") + ".png"))) {
+      frame.compress(Bitmap.CompressFormat.PNG, 100, out);
+    }
+    var down = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 60, 24, 0);
+    style.touch(down);
+    assertTrue(style.draw(canvas));
+    assertNotEquals(selected, frame.getPixel(85, 120));
+    down.setAction(MotionEvent.ACTION_CANCEL);
+    style.touch(down);
+    down.recycle();
+    assertTrue(style.draw(canvas));
+    assertEquals(selected, frame.getPixel(85, 120));
+    view.icons.get(1).h.rewind();
+    assertFalse(style.draw(canvas));
+    view.icons.set(1, new Target(48, false));
+    assertFalse(style.matches(view));
+    assertFalse(style.draw(canvas));
+    frame.recycle();
+  }
+
+  @Test public void editFadesTheActionContainerAndBorderOnceWithoutMovingTheThumbnail() {
     var trash = action(new Media());
-    var shelf = (ScreenshotPreview.Shelf)panel.getBackground();
+    var shelf = (ScreenshotPreview.Shelf)actions.getBackground();
+    int[] border = {0};
+    float y = actions.getY();
+    var fade = shelf.motion.edit(color -> border[0] = color);
+    assertSame(fade, shelf.motion.edit(color -> fail()));
+    assertEquals(300, fade.getDuration());
+    fade.setCurrentPlayTime(150);
+    // ColorOS starts a second menu animation after the editor launches.
+    share.setAlpha(.24f);
+    longer.setAlpha(.5f);
+    actions.getViewTreeObserver().dispatchOnPreDraw();
+    assertEquals(.5f, actions.getAlpha(), .01f);
+    assertEquals(128, android.graphics.Color.alpha(border[0]));
+    assertEquals(255, shelf.getAlpha());
+    for (View v : new View[]{longer, share, trash, image}) assertEquals(1f, v.getAlpha(), 0f);
+    assertFalse(trash.isEnabled());
+    assertEquals(y, actions.getY(), 0f);
+    fade.end();
+    actions.getViewTreeObserver().dispatchOnPreDraw();
+    assertEquals(0f, actions.getAlpha(), 0f);
+    assertEquals(0, android.graphics.Color.alpha(border[0]));
+    assertEquals(1f, image.getAlpha(), 0f);
+    assertEquals(1f, panel.getAlpha(), 0f);
+  }
+
+  @Test public void otherHostFadesStillRestoreTrashAndSurfaceWithHostButtons() {
+    var trash = action(new Media());
+    var shelf = (ScreenshotPreview.Shelf)actions.getBackground();
     for (float progress : new float[]{1f, .85f, .5f, 0f, .2f, 1f}) {
       share.setAlpha(progress);
       actions.getViewTreeObserver().dispatchOnPreDraw();
@@ -476,12 +599,12 @@ public class ScreenshotPreviewTest {
     measure(411);
     assertEquals(5, actions.getChildCount());
     assertEquals(View.GONE, collect.getVisibility());
-    assertEquals(0, longer.getLeft());
+    assertEquals(actions.getPaddingLeft(), longer.getLeft());
     assertEquals(View.VISIBLE, shelf.trash.getVisibility());
     ScreenshotPreview.apply(panel, image, actions, buttons, 411, null, false);
     measure(411);
     assertEquals(View.GONE, shelf.trash.getVisibility());
-    assertEquals(share.getRight(), actions.getWidth());
+    assertEquals(share.getRight() + actions.getPaddingRight(), actions.getWidth());
   }
 
   @Test public void trashAcceptsOnlySpecificExternalImages() {

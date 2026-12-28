@@ -18,7 +18,6 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import io.github.libxposed.api.XposedInterface;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.WeakHashMap;
@@ -74,7 +73,7 @@ final class ScreenshotPreview {
                     settings.getBoolean(CombinedQsSettings.SHOW_DELETE) && (boolean) provisioned.invoke(root) ? trash : null,
                     !settings.getBoolean(CombinedQsSettings.HIDE_MIND_SPACE) && (boolean) enabledCollection.invoke(root));
                 if (shelf != null) {
-                  border.invoke(image, shelf.border);
+                  border.invoke(image, shelf.borderColor());
                   width.invoke(image, (float)shelf.colors.dp(4));
                 }
               }
@@ -84,6 +83,8 @@ final class ScreenshotPreview {
           }
           return chain.proceed();
         });
+    module.installPart("screenshot-picker", () -> ScreenshotPicker.install(module, type));
+    module.installPart("screenshot-edit", () -> ScreenshotMotion.installEdit(module, layer, border));
     module.installPart("screenshot-dismiss", () -> ScreenshotMotion.install(module, type));
   }
 
@@ -132,7 +133,7 @@ final class ScreenshotPreview {
       } else return null;
     }
     if (count == 0) return null;
-    Shelf shelf = panel.getBackground() instanceof Shelf active ? active : null;
+    Shelf shelf = rail.getBackground() instanceof Shelf active ? active : null;
     ShelfPalette p = shelf == null ? new ShelfPalette(panel.getContext()) : shelf.colors;
     int pad = p.dp(8), gap = p.dp(12), size = p.dp(48);
     int space = available - window.getMarginStart() - window.getMarginEnd()
@@ -152,21 +153,29 @@ final class ScreenshotPreview {
       shelf = new Shelf(p);
       panel.setOrientation(LinearLayout.HORIZONTAL);
       panel.setGravity(Gravity.BOTTOM | Gravity.START);
-      panel.setBackground(shelf);
-      panel.setPaddingRelative(pad, 0, pad, 0);
+      rail.setBackground(shelf);
+      panel.setPadding(0, 0, 0, 0);
+      photo.setMarginStart(pad);
+      photo.resolveLayoutDirection(panel.getLayoutDirection());
       photo.gravity = Gravity.BOTTOM;
       photo.bottomMargin = pad;
       image.setElevation(p.dp(7));
       row.gravity = Gravity.BOTTOM;
-      row.setMarginStart(gap);
-      row.resolveLayoutDirection(panel.getLayoutDirection());
       rail.setGravity(Gravity.CENTER_VERTICAL);
       rail.setOrientation(LinearLayout.HORIZONTAL);
-      rail.setPadding(0, pad, 0, pad);
-      ScreenshotMotion.enter(rail, shelf);
-      ScreenshotMotion.followActions(rail, buttons.share, shelf);
+      shelf.motion = new ScreenshotMotion(rail, buttons.share, shelf);
     }
-    shelf.border = picker == null ? p.surface : shelf.stylePicker(picker);
+    // The row owns the whole bottom surface, like actions_container_background.
+    // Extend it behind the elevated preview without reparenting the OEM image.
+    int overlap = pad + photo.width;
+    row.setMarginStart(-overlap);
+    row.resolveLayoutDirection(panel.getLayoutDirection());
+    if (rail.getPaddingStart() != overlap + gap || rail.getPaddingEnd() != pad)
+      rail.setPaddingRelative(overlap + gap, pad, pad, pad);
+    if (picker == null) shelf.picker = null;
+    else if (shelf.picker == null || !shelf.picker.matches(picker))
+      shelf.picker = ScreenshotPicker.bind(picker, p);
+    shelf.border = shelf.picker == null ? p.surface : shelf.picker.selectedColor;
     if (buttons.collect != null && !collectEnabled) buttons.collect.setVisibility(View.GONE);
     boolean showTrash = binding != null && space >= (count + 1) * size + pad;
     if (showTrash && shelf.trash == null && panel.getParent() instanceof View layer) {
@@ -207,52 +216,16 @@ final class ScreenshotPreview {
     final ShelfPalette colors;
     ScreenshotTrash trash;
     int border;
-    private View styledPicker;
-    private int selection;
-    private float translation;
+    ScreenshotMotion motion;
+    ScreenshotPicker picker;
 
-    void offset(float y) {
-      translation = y;
-      invalidateSelf();
-    }
-
-    @Override public void draw(Canvas canvas) {
-      int save = canvas.save();
-      canvas.translate(0, translation);
-      try { super.draw(canvas); }
-      finally { canvas.restoreToCount(save); }
+    int borderColor() {
+      return (border & 0xffffff) | (Math.round(motion.alpha() * 255) << 24);
     }
 
     Shelf(ShelfPalette p) {
       super(new Drawable[]{p.round(p.surface, 32)});
       colors = p;
-      setLayerHeight(0, p.dp(64));
-      setLayerGravity(0, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
-    }
-
-    int stylePicker(View picker) {
-      if (styledPicker == picker) return selection;
-      styledPicker = picker;
-      // SwitchPreviewView draws its own paths and white glyphs. Keep their
-      // contrast in both themes and match the thumbnail to the selected target.
-      selection = colors.context.getColor(android.R.color.system_primary_light);
-      try {
-        Field track = Reflect.field(picker.getClass(), "a");
-        Field thumb = Reflect.field(picker.getClass(), "g");
-        if (track.getType() == int.class && thumb.getType() == int.class
-            && matches(picker, track.getInt(picker), "split_screen_switch_bg")
-            && matches(picker, thumb.getInt(picker), "switch_button")) {
-          track.setInt(picker, colors.context.getColor(android.R.color.system_surface_container_high_dark));
-          thumb.setInt(picker, selection);
-          picker.invalidate();
-        }
-      } catch (ReflectiveOperationException | RuntimeException ignored) { /* Keep the OEM picker colors. */ }
-      return selection;
-    }
-
-    private static boolean matches(View picker, int color, String name) {
-      int id = picker.getResources().getIdentifier(name, "color", PACKAGE);
-      return id != 0 && picker.getContext().getColor(id) == color;
     }
 
     void style(TextView action, ShelfIcon icon) {
@@ -312,8 +285,11 @@ final class ScreenshotPreview {
       super.draw(canvas);
       // Paint in the same bounds as the ripple, independent of the OEM
       // foreground. OOS 17.11.10 signals unavailable actions using 30% white.
-      int alpha = Color.alpha(button.getCurrentTextColor());
-      icon.setAlpha(!button.isEnabled() || alpha == 0x4d ? 0x61 : 255);
+      // Delete is disabled for touch during an edit, but fades with the group.
+      if (!(button instanceof ScreenshotTrash)) {
+        int alpha = Color.alpha(button.getCurrentTextColor());
+        icon.setAlpha(!button.isEnabled() || alpha == 0x4d ? 0x61 : 255);
+      }
       Rect bounds = getBounds();
       int x = bounds.centerX() - size / 2, y = bounds.centerY() - size / 2;
       icon.setBounds(x, y, x + size, y + size);
