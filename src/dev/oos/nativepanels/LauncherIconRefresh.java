@@ -177,7 +177,7 @@ final class LauncherIconRefresh implements ComponentCallbacks {
 
   // Invalidate the previous renderer's bitmaps once, even when the preset is unchanged.
   private static String bitmapKey(LauncherIconShape shape) {
-    return shape == LauncherIconShape.SYSTEM ? shape.cacheKey() : shape.cacheKey() + "_ux_plate";
+    return shape == LauncherIconShape.SYSTEM ? shape.cacheKey() : shape.cacheKey() + "_ux_mask";
   }
 
   void receiveChoice(Bundle setting) {

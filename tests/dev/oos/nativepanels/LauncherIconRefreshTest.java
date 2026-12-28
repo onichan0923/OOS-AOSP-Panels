@@ -257,15 +257,15 @@ public class LauncherIconRefreshTest {
 
   @Test public void shapeOnlyEvictsSourceOncePerComponentEvenWhenRestoringSystem() throws Throwable {
     Method clear = getClass().getDeclaredMethod("clearActivityIcon", android.content.pm.PackageManager.class, ComponentName.class);
-    var camera = new ComponentName("com.oplus.camera", "Main");
-    var render = chain(camera, () -> null);
+    var component = new ComponentName("example.app", "Main");
+    var render = chain(component, () -> null);
     evictions = 0;
     source.initialShape(LauncherIconShape.SQUIRCLE);
-    source.loadIcon(render, context, Process.myUserHandle(), camera, clear);
+    source.loadIcon(render, context, Process.myUserHandle(), component, clear);
     assertEquals(0, evictions);
     for (var shape : List.of(LauncherIconShape.COOKIE_7, LauncherIconShape.CIRCLE, LauncherIconShape.SYSTEM)) {
       source.setShape(shape);
-      for (int n = 0; n < 2; n++) source.loadIcon(render, context, Process.myUserHandle(), camera, clear);
+      for (int n = 0; n < 2; n++) source.loadIcon(render, context, Process.myUserHandle(), component, clear);
     }
     assertEquals(3, evictions);
   }
@@ -275,7 +275,7 @@ public class LauncherIconRefreshTest {
     var remote = context.getSharedPreferences("test.remote", Context.MODE_PRIVATE);
     var framework = HostPreferencesTest.framework(XposedInterface.PROP_CAP_REMOTE, () -> remote);
     int expected = 0;
-    for (String old : List.of("COOKIE_4", "COOKIE_4_contour", "CIRCLE", "CIRCLE_native_bounds", "CIRCLE_ux_mask", "COOKIE_4_contour_native_bounds")) {
+    for (String old : List.of("COOKIE_4", "COOKIE_4_contour", "CIRCLE", "CIRCLE_native_bounds", "CIRCLE_ux_plate", "COOKIE_4_contour_native_bounds")) {
       LauncherIconShape shape = old.startsWith("COOKIE") ? LauncherIconShape.COOKIE_4 : LauncherIconShape.CIRCLE;
       cache.edit().putString("applied_icon_shape", old).commit();
       source.setShape(shape);

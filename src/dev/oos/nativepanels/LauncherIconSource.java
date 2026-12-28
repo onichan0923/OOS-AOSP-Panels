@@ -28,7 +28,6 @@ final class LauncherIconSource {
   private final ThreadLocal<OverrideIcon> drawing = new ThreadLocal<>();
   private record OverrideIcon(ComponentName component, Drawable drawable, Path mask, Resources resources) {}
   private OplusIconMask uxMask;
-  private LauncherIconRefresh.OosIcons icons;
   interface Presets { boolean matches(Resources resources, ComponentName component) throws ReflectiveOperationException; }
   private Presets presets;
   private volatile Path mask;
@@ -95,7 +94,6 @@ final class LauncherIconSource {
 
   void install(ModuleEntry module, ClassLoader loader, LauncherIconRefresh.OosIcons icons)
       throws ReflectiveOperationException {
-    this.icons = icons;
     Method load = Reflect.method(loader.loadClass("com.android.launcher3.icons.OplusLauncherActivityCachingLogic"),
         "loadIcon", Context.class, LauncherActivityInfo.class);
     Method getActivityIcon = Reflect.method(loader.loadClass("android.app.ApplicationPackageManager"),
@@ -135,35 +133,26 @@ final class LauncherIconSource {
   Object renderIcon(XposedInterface.Chain chain) throws Throwable {
     OverrideIcon current = drawing.get();
     if (current == null || current.mask == null) return chain.proceed();
-    Object original = chain.getArg(0);
-    Object rendered;
-    if (original instanceof AdaptiveIconDrawable icon) {
-      Drawable shaped = uxMask == null || current.resources == null ? null
-          : uxMask.copy(icon, current.resources, current.mask);
-      if (shaped == null) shaped = LauncherIconMask.apply(icon, current.mask);
-      if (shaped == icon) rendered = chain.proceed();
-      else {
-        Object[] args = chain.getArgs().toArray();
-        args[0] = shaped;
-        rendered = chain.proceed(args);
+    if (!(chain.getArg(0) instanceof AdaptiveIconDrawable icon)) {
+      Object rendered = chain.proceed();
+      if (presets != null && current.component != null && current.resources != null && current.drawable == null
+          && chain.getArg(0) instanceof BitmapDrawable && rendered instanceof Bitmap bitmap) {
+        try {
+          if (presets.matches(current.resources, current.component) && !choiceFile(current.component).isFile())
+            return OplusIconMask.clipPreset(bitmap, current.mask);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+          // Keep the launcher's own bitmap on unrecognized themes or firmware.
+        }
       }
-    } else rendered = chain.proceed();
-    if (!(rendered instanceof Bitmap bitmap) || current.drawable != null
-        || current.component == null || current.resources == null) return rendered;
-    try {
-      // The camera's flattened or partially transparent artwork can survive an
-      // adaptive mask. COE then treats it as a free-standing glyph and adds a disk.
-      if ("com.oplus.camera".equals(current.component.getPackageName())
-          && !choiceFile(current.component).isFile()
-          && (icons == null || icons.pack(current.resources.getConfiguration()) == null))
-        return OplusIconMask.cameraPlate(bitmap, current.mask, current.resources);
-      if (original instanceof BitmapDrawable && presets != null
-          && presets.matches(current.resources, current.component) && !choiceFile(current.component).isFile())
-        return OplusIconMask.clipPreset(bitmap, current.mask);
-    } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
-      // Keep the launcher's own bitmap on unrecognized themes or firmware.
+      return rendered;
     }
-    return rendered;
+    Drawable shaped = uxMask == null || current.resources == null ? null
+        : uxMask.copy(icon, current.resources, current.mask);
+    if (shaped == null) shaped = LauncherIconMask.apply(icon, current.mask);
+    if (shaped == icon) return chain.proceed();
+    Object[] args = chain.getArgs().toArray();
+    args[0] = shaped;
+    return chain.proceed(args);
   }
 
   Object loadIcon(XposedInterface.Chain chain, Context context, UserHandle user, ComponentName component,
