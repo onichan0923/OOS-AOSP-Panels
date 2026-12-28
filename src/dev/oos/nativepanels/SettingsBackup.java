@@ -94,7 +94,7 @@ final class SettingsBackup {
     SharedPreferences.Editor editor = CombinedQsSettings.settings(context).edit();
     for (String key : SettingsPublisher.KEYS) editor.putBoolean(key, copy.getBoolean(key));
     if (!editor.putString(SHAPE, copy.getString(SHAPE)).commit()) return false;
-    context.getContentResolver().notifyChange(CombinedQsSettings.LAUNCHER_URI, null);
+    CombinedQsSettings.notifyLauncher(context);
     return true;
   }
 }

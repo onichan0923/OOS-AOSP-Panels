@@ -3,6 +3,7 @@ package dev.oos.nativepanels;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
+import android.graphics.BlendMode;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Matrix;
@@ -75,6 +76,44 @@ final class OplusIconMask {
     }
   }
 
+  // Preserve the original pixels at 1:1. A clip alone cannot extend a circular
+  // plate or fill the holes around a standalone camera glyph. Use the stock
+  // background at the outer edge of the artwork, before user/profile badging.
+  static Bitmap cameraPlate(Bitmap bitmap, Path mask, Resources resources) {
+    if (bitmap.isRecycled()) return bitmap;
+    int side = bitmap.getWidth();
+    if (side != bitmap.getHeight() || side < 16 || side > 1024) return bitmap;
+    if (bitmap.getConfig() == Bitmap.Config.HARDWARE) {
+      Bitmap readable = bitmap.copy(Bitmap.Config.ARGB_8888, false);
+      if (readable == null) return bitmap;
+      bitmap = readable;
+    }
+    if (!bitmap.hasAlpha()) return clipPreset(bitmap, mask);
+    int mid = side / 2, inset = Math.max(2, side / 12);
+    int[] edges = {bitmap.getPixel(mid, inset), bitmap.getPixel(mid, side - 1 - inset),
+        bitmap.getPixel(inset, mid), bitmap.getPixel(side - 1 - inset, mid)};
+    int color = Color.TRANSPARENT;
+    for (int sample : edges) {
+      if (Color.alpha(sample) == 255) { color = sample; break; }
+    }
+    if (color == Color.TRANSPARENT) {
+      boolean night = (resources.getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+          == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+      color = resources.getColor(night ? android.R.color.system_surface_dark : android.R.color.system_surface_light, null);
+    }
+    Bitmap plate = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
+    plate.setDensity(bitmap.getDensity());
+    Canvas canvas = new Canvas(plate);
+    Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    paint.setColor(color);
+    canvas.drawPath(scaledMask(mask, side), paint);
+    // Preserve the mask's coverage while compositing the artwork in the output
+    // bitmap itself. No full-size intermediate or second antialiasing pass.
+    paint.setBlendMode(BlendMode.SRC_ATOP);
+    canvas.drawBitmap(bitmap, 0, 0, paint);
+    return plate;
+  }
+
   // Some preset redraws arrive as a single bitmap. Mask the finished tile before
   // badging, with a 1:1 shader so the artwork and transparent corners stay intact.
   static Bitmap clipPreset(Bitmap bitmap, Path mask) {
@@ -90,13 +129,17 @@ final class OplusIconMask {
     }
     Bitmap result = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
     result.setDensity(bitmap.getDensity());
+    Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    paint.setShader(new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+    new Canvas(result).drawPath(scaledMask(mask, side), paint);
+    return result;
+  }
+
+  private static Path scaledMask(Path mask, int side) {
     Matrix transform = new Matrix();
     transform.setScale(side / LauncherIconShape.SIZE, side / LauncherIconShape.SIZE);
     Path clip = new Path();
     mask.transform(transform, clip);
-    Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    paint.setShader(new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
-    new Canvas(result).drawPath(clip, paint);
-    return result;
+    return clip;
   }
 }

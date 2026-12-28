@@ -1,6 +1,7 @@
 package dev.oos.nativepanels;
 
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 
@@ -22,6 +23,7 @@ final class CombinedQsSettings {
     return HIDE_MIND_SPACE.equals(key) || SHOW_DELETE.equals(key);
   }
   static final Uri SCREENSHOT_URI = Uri.parse("content://dev.oos.nativepanels.screenshot");
+  static final String LAUNCHER_PACKAGE = "com.android.launcher";
   static final String LAUNCHER_ICONS = "launcher_monet_icons";
   static final String LAUNCHER_SHAPE = "launcher_icon_shape";
   static final String SYSTEM_ICON_MASK = "system_icon_mask";
@@ -51,9 +53,22 @@ final class CombinedQsSettings {
     // Persist before a host process starts or creates its next dialog.
     boolean saved = settings(context).edit().putBoolean(key, enabled).commit();
     if (saved && LAUNCHER_ICONS.equals(key)) {
-      context.getContentResolver().notifyChange(LAUNCHER_URI, null);
+      notifyLauncher(context);
     }
     return saved;
+  }
+
+  static final String LAUNCHER_CHANGED = "dev.oos.nativepanels.LAUNCHER_ICONS_CHANGED";
+
+  static void notifyLauncher(Context context) {
+    // Send both values together, even when LSPosed has not published its new snapshot yet.
+    Intent change = new Intent(LAUNCHER_CHANGED).setPackage(LAUNCHER_PACKAGE)
+        .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY | Intent.FLAG_RECEIVER_FOREGROUND)
+        .putExtra(LAUNCHER_ICONS, enabled(context, LAUNCHER_ICONS))
+        .putExtra(LAUNCHER_SHAPE, LauncherIconShape.read(context).name());
+    try { context.sendBroadcast(change); }
+    catch (RuntimeException unavailable) { /* Older hosts listen on the provider. */ }
+    context.getContentResolver().notifyChange(LAUNCHER_URI, null);
   }
 
   private CombinedQsSettings() {}

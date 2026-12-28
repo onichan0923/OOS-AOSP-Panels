@@ -298,6 +298,47 @@ public class LauncherIconShapeTest {
     assertSame(flat, OplusIconMask.clipPreset(flat, LauncherIconShape.CIRCLE.mask()));
   }
 
+  @Test public void cameraSuppliesACompleteShapedPlateToThemedIconsWithoutZooming() throws Throwable {
+    File choices = Files.createTempDirectory(app.getCacheDir().toPath(), "camera").toFile();
+    var source = new LauncherIconSource(choices);
+    var camera = new ComponentName("com.oplus.camera", "com.oplus.camera.Camera");
+    Bitmap glyph = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888);
+    glyph.setDensity(420);
+    glyph.setPixel(33, 66, Color.RED);
+    var flat = new BitmapDrawable(app.getResources(), glyph);
+    var render = chain(flat, args -> glyph);
+    var load = chain(camera, args -> source.renderIcon(render));
+    var user = Process.myUserHandle();
+    assertSame(glyph, source.loadIcon(load, app, user, camera, null));
+    source.setShape(LauncherIconShape.COOKIE_7);
+    Bitmap result = (Bitmap) source.loadIcon(load, app, user, camera, null);
+    Bitmap reference = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888);
+    reference.eraseColor(Color.WHITE);
+    reference = OplusIconMask.clipPreset(reference, LauncherIconShape.COOKIE_7.mask());
+    assertEquals(420, result.getDensity());
+    assertEquals(Color.RED, result.getPixel(33, 66));
+    assertEquals(0, glyph.getPixel(60, 60));
+    assertEquals(255, Color.alpha(result.getPixel(60, 60)));
+    for (int y = 0; y < 120; y++) for (int x = 0; x < 120; x++)
+      assertEquals(Color.alpha(reference.getPixel(x,y)), Color.alpha(result.getPixel(x,y)));
+    var adaptive = new AdaptiveIconDrawable(new ColorDrawable(Color.BLUE), null);
+    var layered = chain(camera, args -> source.renderIcon(chain(adaptive, ignored -> glyph)));
+    assertTrue(result.sameAs((Bitmap) source.loadIcon(layered, app, user, camera, null)));
+    assertSame(glyph, source.loadIcon(load, app, user, new ComponentName("third.party", "Main"), null));
+    assertTrue(new File(choices, "com.oplus.camera.cfg").createNewFile());
+    assertSame(glyph, source.loadIcon(load, app, user, camera, null));
+  }
+
+  @Test public void cameraCanExtendRoundStockArtworkIntoASquareWithoutStretching() {
+    Bitmap round = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888);
+    new Canvas(round).drawCircle(60, 60, 60, new android.graphics.Paint());
+    round.setPixel(27, 66, Color.RED);
+    Bitmap result = OplusIconMask.cameraPlate(round, LauncherIconShape.SQUARE.mask(), app.getResources());
+    assertEquals(Color.BLACK, result.getPixel(3, 3));
+    assertEquals(Color.RED, result.getPixel(27, 66));
+    assertEquals(0, Color.alpha(round.getPixel(3, 3)));
+  }
+
   private static AlertDialog picker(MainActivity activity) {
     View row = activity.getWindow().getDecorView().findViewWithTag(CombinedQsSettings.LAUNCHER_SHAPE);
     assertTrue(row.isEnabled());

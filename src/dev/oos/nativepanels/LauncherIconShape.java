@@ -34,7 +34,7 @@ enum LauncherIconShape {
     var edit = CombinedQsSettings.settings(context).edit().putString(CombinedQsSettings.LAUNCHER_SHAPE, name());
     if (this == SYSTEM) edit.putBoolean(CombinedQsSettings.SYSTEM_ICON_MASK, false);
     if (!edit.commit()) return false;
-    context.getContentResolver().notifyChange(CombinedQsSettings.LAUNCHER_URI, null);
+    CombinedQsSettings.notifyLauncher(context);
     return true;
   }
 
