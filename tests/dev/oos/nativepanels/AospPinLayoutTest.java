@@ -1,0 +1,127 @@
+package dev.oos.nativepanels;
+
+import static org.junit.Assert.*;
+import android.app.Activity;
+import android.graphics.Rect;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.RelativeLayout;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.Config;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 35, qualifiers = "port-mdpi")
+public class AospPinLayoutTest {
+  @Test public void nativeMaxWidthContainerAndItsHeadingAreCenteredInTheFullWidthParent() {
+    try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).setup().visible()) {
+      RelativeLayout pin = new RelativeLayout(activity.get());
+      FrameLayout container = new FrameLayout(activity.get());
+      View heading = new View(activity.get());
+      activity.get().setContentView(pin);
+      pin.addView(container, new RelativeLayout.LayoutParams(420, 1000));
+      container.addView(heading, new FrameLayout.LayoutParams(-1, 50));
+      layout(pin);
+      assertEquals(0, container.getLeft());
+      assertTrue(AospPinLayout.centerContainer(pin, container));
+      layout(pin);
+      assertEquals(40, container.getLeft()); assertEquals(420, container.getWidth());
+      assertEquals(250, container.getLeft() + heading.getLeft() + heading.getWidth() / 2);
+      assertEquals(1000, container.getHeight());
+      assertEquals(1, container.getScaleX(), 0); assertEquals(1, container.getScaleY(), 0);
+      assertFalse(AospPinLayout.centerContainer(pin, container));
+      pin.setLayoutDirection(View.LAYOUT_DIRECTION_RTL); layout(pin);
+      assertEquals(40, container.getLeft());
+    }
+  }
+
+  private static void layout(View view) {
+    view.measure(View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY));
+    view.layout(0, 0, 500, 1000);
+  }
+
+  @Test public void movesKeyboardAndHeadingInOppositeDirectionsWithoutChangingKeysOrRootAnimation() {
+    try (Fixture f = new Fixture()) {
+      f.pin.setTranslationY(7);
+      f.placement.refresh();
+      assertEquals(-64, f.keyboard.getTranslationY(), 0);
+      assertEquals(95, f.keyboard.getTranslationY() + f.messages.getTranslationY(), 0);
+      assertEquals(7, f.pin.getTranslationY(), 0);
+      assertEquals(250, f.key.getWidth()); assertEquals(250, f.key.getHeight());
+      assertEquals(1, f.keyboard.getScaleX(), 0); assertEquals(1, f.keyboard.getScaleY(), 0);
+      Rect hit = new Rect(); f.keyboard.getHitRect(hit);
+      assertEquals(-64, hit.top);
+      f.pin.setTranslationY(20); f.placement.refresh();
+      assertEquals(20, f.pin.getTranslationY(), 0);
+      assertEquals(-64, f.keyboard.getTranslationY(), 0);
+    }
+  }
+
+  @Test public void repeatedLayoutsNeverAccumulateAndHiddenOrDetachedInputsRestorePresentation() {
+    try (Fixture f = new Fixture()) {
+      for (int i = 0; i < 10; i++) f.placement.refresh();
+      assertEquals(-64, f.keyboard.getTranslationY(), 0);
+      assertEquals(159, f.messages.getTranslationY(), 0);
+      f.pin.setVisibility(View.GONE); f.placement.refresh();
+      assertEquals(0, f.keyboard.getTranslationY(), 0); assertEquals(0, f.messages.getTranslationY(), 0);
+      f.pin.setVisibility(View.VISIBLE); f.placement.refresh();
+      assertEquals(-64, f.keyboard.getTranslationY(), 0);
+      f.placement.onViewDetachedFromWindow(f.pin);
+      assertEquals(0, f.keyboard.getTranslationY(), 0); assertEquals(0, f.messages.getTranslationY(), 0);
+    }
+  }
+
+  @Test public void shortWindowsKeepEntryRowClearOfTheLoweredHeading() {
+    try (Fixture f = new Fixture()) {
+      f.row.layout(0, 219, 500, 259);
+      f.placement.refresh();
+      assertEquals(-16, f.keyboard.getTranslationY(), 0);
+      float headingBottom = f.messages.getBottom() + f.keyboard.getTranslationY() + f.messages.getTranslationY();
+      assertTrue(f.row.getTop() + f.keyboard.getTranslationY() >= headingBottom + 8);
+    }
+  }
+
+  @Test public void veryShortWindowsAlsoLimitThePromptMovement() {
+    try (Fixture f = new Fixture()) {
+      f.row.layout(0, 140, 500, 180);
+      f.placement.refresh();
+      assertEquals(0, f.keyboard.getTranslationY(), 0);
+      assertEquals(32, f.messages.getTranslationY(), 0);
+    }
+  }
+
+  @Test @Config(qualifiers = "port-476dpi")
+  public void fractionalDisplayDensityKeepsBothTextTransformsOnPhysicalPixels() {
+    try (Fixture f = new Fixture()) {
+      f.pin.layout(0, 0, 1272, 2772); f.keyboard.layout(0, 0, 1249, 2772);
+      f.messages.layout(0, 0, 1249, 267); f.row.layout(0, 736, 1249, 938);
+      f.placement.refresh();
+      assertEquals(2.975f, f.pin.getResources().getDisplayMetrics().density, .0001f);
+      assertEquals(-190, f.keyboard.getTranslationY(), 0);
+      assertEquals(283, f.keyboard.getTranslationY() + f.messages.getTranslationY(), 0);
+      assertEquals(Math.round(f.messages.getTranslationY()), f.messages.getTranslationY(), 0);
+      assertTrue(Math.abs(95 * 2.975f - 283) < .5f);
+      assertEquals(1, f.messages.getScaleX(), 0); assertEquals(1, f.messages.getScaleY(), 0);
+    }
+  }
+
+  private static final class Fixture implements AutoCloseable {
+    final ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).setup().visible();
+    final FrameLayout pin = new FrameLayout(activity.get()), keyboard = new FrameLayout(activity.get());
+    final View messages = new View(activity.get()), row = new View(activity.get()), key = new View(activity.get());
+    final AospPinLayout.Placement placement;
+    Fixture() {
+      activity.get().setContentView(pin); pin.addView(keyboard);
+      keyboard.addView(messages); keyboard.addView(row); keyboard.addView(key);
+      pin.layout(0, 0, 500, 1000); keyboard.layout(0, 0, 500, 1000);
+      messages.layout(0, 0, 500, 100); row.layout(0, 350, 500, 400); key.layout(100, 500, 350, 750);
+      placement = new AospPinLayout.Placement(pin, keyboard, messages, row);
+      assertTrue(pin.isShown());
+    }
+    @Override public void close() { placement.onViewDetachedFromWindow(pin); activity.pause().stop().destroy(); }
+  }
+}

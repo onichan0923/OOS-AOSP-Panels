@@ -167,6 +167,8 @@
     <string name="clipboard_overlay">AOSP clipboard preview</string>
     <string name="clipboard_sync_toast">Hide paste notices for App Services and Link to Windows</string>
     <string name="lock_capsule_colors">Use a solid theme color for the notification pill at the bottom of the lock screen</string>
+    <string name="aosp_credential_bouncer">AOSP unlock screen</string>
+    <string name="aosp_credential_bouncer_desc">Use the built-in PIN, password and pattern screens</string>
     <string name="lock_overflow">Lock screen notification pill</string>
     <string name="lock_overflow_desc">Group extra notification icons below the last card</string>
     <string name="send_test_notification">Send test notification</string>

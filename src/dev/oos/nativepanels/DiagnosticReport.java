@@ -21,6 +21,8 @@ final class DiagnosticReport {
       out.append(format(context, R.string.status_hooks, data.getJSONArray("hooks"))).append('\n');
       for (String key : new String[] {"channels", "clipboard", "toasts", "overflow"})
         out.append(data.getString(key)).append('\n');
+      if (data.has("credentials")) out.append(context.getString(R.string.aosp_credential_bouncer))
+          .append(": ").append(data.getString("credentials")).append('\n');
       out.append(context.getString(R.string.combined_qs)).append(" · ")
           .append(context.getString(data.getInt("panel"))).append('\n')
           .append("QS setting: ").append(data.getString("setting")).append('\n')

@@ -77,7 +77,7 @@ public final class MainActivity extends AppCompatActivity {
   private MaterialButton restartButton;
   private MaterialCardView stateCard;
   private ImageView stateIcon, stateArrow;
-  private boolean appliedQs, appliedBattery, revisionChanged, restartRequired;
+  private boolean appliedQs, appliedBattery, appliedCredentials, revisionChanged, restartRequired;
   private UpdateCheckDialog.Check updates;
   private boolean showIntro;
   private boolean restarting;
@@ -113,6 +113,8 @@ public final class MainActivity extends AppCompatActivity {
     appliedQs = state == null ? CombinedQsSettings.enabled(this) : state.getBoolean(CombinedQsSettings.QUERY);
     appliedBattery = state == null ? CombinedQsSettings.enabled(this, CombinedQsSettings.HOME_BATTERY)
         : state.getBoolean(CombinedQsSettings.HOME_BATTERY);
+    appliedCredentials = state == null ? CombinedQsSettings.enabled(this, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER)
+        : state.getBoolean(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER);
     permissionScope = ((PanelApplication)getApplication()).permissionScope();
     bluetoothDetailsScope = ((PanelApplication)getApplication()).bluetoothDetailsScope();
     launcherScope = ((PanelApplication)getApplication()).launcherScope();
@@ -149,6 +151,7 @@ public final class MainActivity extends AppCompatActivity {
     super.onSaveInstanceState(out);
     out.putBoolean(CombinedQsSettings.QUERY, appliedQs);
     out.putBoolean(CombinedQsSettings.HOME_BATTERY, appliedBattery);
+    out.putBoolean(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, appliedCredentials);
     if (pendingExport != null) out.putBundle("pendingExport", pendingExport);
   }
 
@@ -362,6 +365,8 @@ public final class MainActivity extends AppCompatActivity {
 
     LinearLayout notifications = section(page, R.string.section_notifications);
     feature(notifications, "channels", R.string.channels, R.string.channels_desc, R.drawable.ic_channels);
+    feature(notifications, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, R.string.aosp_credential_bouncer,
+        R.string.aosp_credential_bouncer_desc, R.drawable.ic_privacy);
     feature(notifications, Protocol.LOCK_OVERFLOW, R.string.lock_overflow,
         R.string.lock_overflow_desc, R.drawable.ic_notification_pill);
     feature(notifications, Protocol.LOCK_CAPSULE_COLORS, R.string.lock_capsule_colors, 0,
@@ -728,7 +733,7 @@ public final class MainActivity extends AppCompatActivity {
     if (!CombinedQsSettings.setEnabled(this, preferenceKey(key), checked)) {
       updateState();
       Snackbar.make(scroll, R.string.combined_save_failed, Snackbar.LENGTH_LONG).show();
-    } else if (combined || CombinedQsSettings.HOME_BATTERY.equals(key)) {
+    } else if (startupOption(preferenceKey(key))) {
       updateState(combined);
       request("status", null, false);
     } else if (CombinedQsSettings.PERMISSION_DIALOG.equals(key)) permissionScope.request();
@@ -887,15 +892,22 @@ public final class MainActivity extends AppCompatActivity {
         .setPositiveButton(R.string.close, null).show();
   }
 
+  private static boolean startupOption(String key) {
+    return CombinedQsSettings.QUERY.equals(key) || CombinedQsSettings.HOME_BATTERY.equals(key)
+        || CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER.equals(key);
+  }
+
   private int featureStatus(String key) {
     if (Protocol.isFeature(key) || Protocol.FOOTER.equals(key)
-        || CombinedQsSettings.QUERY.equals(key) || CombinedQsSettings.HOME_BATTERY.equals(key)) {
+        || startupOption(key)) {
       if (!connected) return revisionChanged ? R.string.state_restart : R.string.offline;
       if (pendingSettings.contains(key) || restoring) return R.string.state_unknown;
-      if (CombinedQsSettings.QUERY.equals(key) || CombinedQsSettings.HOME_BATTERY.equals(key)) {
+      if (startupOption(key)) {
         if (!liveState.containsKey(key)) return R.string.state_unknown;
         boolean active = liveState.getBoolean(key);
         if (active != CombinedQsSettings.enabled(this, key)) return R.string.state_restart;
+        if (active && CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER.equals(key)
+            && !availableFeatures.getBoolean(key)) return R.string.unreadable;
         return active ? R.string.state_active : R.string.disabled_label;
       }
       Bundle effective = liveState.getBundle(Protocol.EFFECTIVE);
@@ -1090,7 +1102,8 @@ public final class MainActivity extends AppCompatActivity {
     restartButton.setContentDescription(action);
     restartButton.setTooltipText(action);
     restartRequired = revisionChanged || appliedQs != CombinedQsSettings.enabled(this)
-        || appliedBattery != CombinedQsSettings.enabled(this, CombinedQsSettings.HOME_BATTERY);
+        || appliedBattery != CombinedQsSettings.enabled(this, CombinedQsSettings.HOME_BATTERY)
+        || appliedCredentials != CombinedQsSettings.enabled(this, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER);
     boolean highlight = restartRequired && !restarting;
     stateCard.setCardBackgroundColor(color(highlight ? androidx.appcompat.R.attr.colorPrimary
         : com.google.android.material.R.attr.colorSecondaryContainer));
@@ -1113,6 +1126,7 @@ public final class MainActivity extends AppCompatActivity {
     if (restarting) return;
     boolean requestedQs = CombinedQsSettings.enabled(this);
     boolean requestedBattery = CombinedQsSettings.enabled(this, CombinedQsSettings.HOME_BATTERY);
+    boolean requestedCredentials = CombinedQsSettings.enabled(this, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER);
     restarting = true;
     updateRestartActions();
     new Thread(
@@ -1152,6 +1166,7 @@ public final class MainActivity extends AppCompatActivity {
                       // A live status reply supersedes this fallback on reconnect.
                       appliedQs = requestedQs;
                       appliedBattery = requestedBattery;
+                      appliedCredentials = requestedCredentials;
                     }
                     updateRestartActions();
                     Snackbar.make(scroll, resultMessage, Snackbar.LENGTH_LONG).show();
@@ -1287,6 +1302,7 @@ public final class MainActivity extends AppCompatActivity {
     ready = state.getBoolean("ready");
     appliedQs = state.getBoolean(CombinedQsSettings.QUERY, appliedQs);
     appliedBattery = state.getBoolean(CombinedQsSettings.HOME_BATTERY, appliedBattery);
+    appliedCredentials = state.getBoolean(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, appliedCredentials);
     availableFeatures = state.getBundle(Protocol.AVAILABLE);
     for (String key : Protocol.KEYS) values.put(key, state.getBoolean(key));
     return true;

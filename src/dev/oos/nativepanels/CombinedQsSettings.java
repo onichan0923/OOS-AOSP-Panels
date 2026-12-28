@@ -10,6 +10,7 @@ final class CombinedQsSettings {
   static final String QUERY = "combined_qs_enabled";
   // Preserve the status bar switch across upgrades from 0.6.19.
   static final String HOME_BATTERY = "native_status_icons";
+  static final String AOSP_CREDENTIAL_BOUNCER = "aosp_credential_bouncer";
   static final String PERMISSION_DIALOG = "native_permission_dialog";
   static final String SHARE_SHEET = "share_sheet";
   static final String BLUETOOTH_DETAILS = "native_bluetooth_details";
@@ -25,7 +26,7 @@ final class CombinedQsSettings {
   static final String LAUNCHER_SHAPE = "launcher_icon_shape";
   static final String SYSTEM_ICON_MASK = "system_icon_mask";
   static boolean standalone(String key) {
-    return HOME_BATTERY.equals(key) || PERMISSION_DIALOG.equals(key)
+    return HOME_BATTERY.equals(key) || AOSP_CREDENTIAL_BOUNCER.equals(key) || PERMISSION_DIALOG.equals(key)
         || BLUETOOTH_DETAILS.equals(key) || ABOUT_PHONE.equals(key) || LAUNCHER_ICONS.equals(key)
         || SCREENSHOT.equals(key) || SHARE_SHEET.equals(key);
   }

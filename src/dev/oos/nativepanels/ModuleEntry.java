@@ -57,6 +57,9 @@ public final class ModuleEntry extends XposedModule {
     installPart("bluetooth-tile-settings", bluetoothNavigation::installTile);
     installPart("bluetooth-dialog-icons", () -> BluetoothDialogIcons.install(runtime));
     installPart("home-battery", runtime.homeBattery::install);
+    // Start before the first lock screen when LSPosed already has a choice.
+    if (runtime.credentialBouncer.readRemoteChoice(this))
+      installPart("aosp-credential-bouncer", runtime.credentialBouncer::install);
     installPart("record-countdown", runtime.recordingUi::installCountdown);
     installPart("record-timer-copy", runtime.recordingUi::installTimerCopy);
     installPart("record-alerts", runtime.recordingUi::installAlerts);
@@ -241,6 +244,9 @@ public final class ModuleEntry extends XposedModule {
 
   private void attachSystemUi(Object candidate) {
     if (candidate instanceof Application app && Protocol.TARGET.equals(app.getPackageName())) {
+      // A provider fallback needs an attached application on older frameworks.
+      if (runtime.credentialBouncer.startupEnabled() == null && runtime.credentialBouncer.readEnabled(app))
+        installPart("aosp-credential-bouncer", runtime.credentialBouncer::install);
       runtime.attach(app);
     }
   }

@@ -74,6 +74,15 @@ public class SettingsBackupTest {
         .putExtra(Protocol.RESTORE, copy));
   }
 
+  @Test public void oldBackupsLeaveCredentialScreenDisabled() throws Exception {
+    String json = document();
+    String key = CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER;
+    String entry = "\"" + key + "\": false,";
+    assertTrue(json.contains(entry));
+    assertFalse(parse(json.replace(entry, "")).getBoolean(key, true));
+    assertTrue(parse(json.replace(entry, entry.replace("false", "true"))).getBoolean(key));
+  }
+
   @Test public void shareSheetIsOptInAndNotASystemUiPreference() throws Exception {
     String json = document();
     String key = CombinedQsSettings.SHARE_SHEET;

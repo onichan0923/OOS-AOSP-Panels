@@ -68,6 +68,8 @@ final class SettingsBackup {
         } else throw new IOException("Unknown preference");
       }
       json.endObject();
+      if (!copy.containsKey(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER))
+        copy.putBoolean(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, false);
       if (!copy.containsKey(CombinedQsSettings.SHARE_SHEET))
         copy.putBoolean(CombinedQsSettings.SHARE_SHEET, false);
       // A v1 backup made before framework masks only opted in to the launcher.

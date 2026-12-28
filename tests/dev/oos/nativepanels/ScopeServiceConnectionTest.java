@@ -74,6 +74,7 @@ public class ScopeServiceConnectionTest {
     assertEquals(Map.ofEntries(
         Map.entry(CombinedQsSettings.SCREENSHOT, true), Map.entry(CombinedQsSettings.HIDE_MIND_SPACE, true),
         Map.entry(CombinedQsSettings.SHOW_DELETE, false), Map.entry(CombinedQsSettings.QUERY, false),
+        Map.entry(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, false),
         Map.entry(CombinedQsSettings.HOME_BATTERY, false), Map.entry(CombinedQsSettings.BLUETOOTH_DETAILS, false),
         Map.entry(CombinedQsSettings.PERMISSION_DIALOG, false), Map.entry(CombinedQsSettings.LAUNCHER_ICONS, false),
         Map.entry(CombinedQsSettings.LAUNCHER_SHAPE, "SYSTEM"), Map.entry(CombinedQsSettings.SYSTEM_ICON_MASK, false),

@@ -578,6 +578,27 @@ public class ScreenTest {
     }
   }
 
+  @Test public void credentialScreenIsIndependentAndRequiresAHostRestart() {
+    try (var c = Robolectric.buildActivity(MainActivity.class).setup()) {
+      String key = CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER;
+      View decor = c.get().getWindow().getDecorView();
+      MaterialSwitch sw = decor.findViewWithTag(key);
+      assertFalse(sw.isChecked());
+      sw.performClick();
+      assertStatus(decor, R.string.restart_required);
+      assertFalse(readCombinedSetting(c.get()));
+      assertTrue(c.get().getContentResolver().call(CombinedQsSettings.URI, key, null, null).getBoolean(key));
+      c.recreate();
+      decor = c.get().getWindow().getDecorView();
+      sw = decor.findViewWithTag(key);
+      assertTrue(sw.isChecked());
+      assertStatus(decor, R.string.restart_required);
+      sw.performClick();
+      assertStatus(decor, R.string.offline);
+      assertFalse(CombinedQsSettings.enabled(c.get(), key));
+    }
+  }
+
   @Test public void homeBatterySwitchWorksWithoutCombinedQs() {
     try (ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup()) {
       MainActivity app = c.get();
@@ -880,7 +901,7 @@ public class ScreenTest {
       String[][] groups = {
           {"combined_qs", CombinedQsSettings.HOME_BATTERY},
           {"internet", "modes", "bluetooth", "media", "users", "privacy", "flashlight"},
-          {"channels", Protocol.LOCK_OVERFLOW, Protocol.LOCK_CAPSULE_COLORS},
+          {"channels", CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, Protocol.LOCK_OVERFLOW, Protocol.LOCK_CAPSULE_COLORS},
           {Protocol.CLIPBOARD, CombinedQsSettings.SCREENSHOT, Protocol.CLIPBOARD_TOAST},
           {CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, CombinedQsSettings.BLUETOOTH_DETAILS, "ime",
               CombinedQsSettings.LAUNCHER_ICONS}
@@ -965,7 +986,7 @@ public class ScreenTest {
   }
 
   private void assertHomeSwitches(View decor) {
-    String[] settings = {"combined_qs", CombinedQsSettings.HOME_BATTERY,
+    String[] settings = {"combined_qs", CombinedQsSettings.HOME_BATTERY, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER,
         CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, CombinedQsSettings.BLUETOOTH_DETAILS,
         CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.SYSTEM_ICON_MASK, CombinedQsSettings.SCREENSHOT,
         CombinedQsSettings.HIDE_MIND_SPACE, CombinedQsSettings.SHOW_DELETE};

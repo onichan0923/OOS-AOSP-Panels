@@ -164,6 +164,8 @@
     <string name="clipboard_overlay">原生剪贴板预览</string>
     <string name="clipboard_sync_toast">隐藏「应用服务」和「连接至 Windows」读取剪贴板的提示</string>
     <string name="lock_capsule_colors">使锁屏底部通知胶囊使用纯色取色背景</string>
+    <string name="aosp_credential_bouncer">原生解锁界面</string>
+    <string name="aosp_credential_bouncer_desc">使用系统内置的 PIN 码、密码和图案解锁界面</string>
     <string name="lock_overflow">锁屏通知胶囊</string>
     <string name="lock_overflow_desc">将多出的通知以图标形式收在卡片下方</string>
     <string name="send_test_notification">发送测试通知</string>

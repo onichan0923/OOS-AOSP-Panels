@@ -57,6 +57,22 @@ public class HostPreferencesTest {
     assertTrue(first.getBoolean(SCREENSHOT));
   }
 
+  @Test public void lockScreenUsesOneExplicitStartupChoiceWithoutWakingTheApp() throws Exception {
+    XposedInterface framework = framework(XposedInterface.PROP_CAP_REMOTE, () -> remote);
+    AospCredentialBouncer bouncer = new AospCredentialBouncer(null);
+    assertFalse(bouncer.readRemoteChoice(framework));
+    assertNull(bouncer.startupEnabled());
+    remote.edit().putBoolean(AOSP_CREDENTIAL_BOUNCER, false).commit();
+    assertTrue(bouncer.readRemoteChoice(framework));
+    bouncer.install(); // No reflection or hooks when disabled.
+    remote.edit().putBoolean(AOSP_CREDENTIAL_BOUNCER, true).commit();
+    assertTrue(bouncer.readRemoteChoice(framework));
+    assertFalse(bouncer.readEnabled(offline));
+    var restarted = new AospCredentialBouncer(null);
+    assertTrue(restarted.readRemoteChoice(framework));
+    assertTrue(restarted.readEnabled(offline));
+  }
+
   @Test public void remoteOffAndOnBypassProviderAndUpdateSystemUiCache() {
     XposedInterface framework = framework(XposedInterface.PROP_CAP_REMOTE, () -> remote);
     for (boolean enabled : new boolean[]{true, false}) {

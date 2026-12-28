@@ -25,6 +25,7 @@ final class PanelRuntime {
   final NotificationFooter notificationFooter = new NotificationFooter();
   final ClipboardPreviewStyle clipboard = new ClipboardPreviewStyle();
   final ClipboardSyncToasts clipboardToasts = new ClipboardSyncToasts();
+  final AospCredentialBouncer credentialBouncer = new AospCredentialBouncer(this);
   final LockscreenOverflow overflow = new LockscreenOverflow();
   final LockscreenCapsuleColors capsuleColors = new LockscreenCapsuleColors();
   final HomeBatteryHook homeBattery = new HomeBatteryHook(this);
@@ -213,8 +214,11 @@ final class PanelRuntime {
     int panel = combinedQs.status;
     if (panel == R.string.combined_selected || panel == R.string.combined_oos)
       values.putBoolean(CombinedQsSettings.QUERY, panel == R.string.combined_selected);
+    Boolean credentials = credentialBouncer.startupEnabled();
+    if (credentials != null) values.putBoolean(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, credentials);
     Boolean battery = homeBattery.startupEnabled();
     if (battery != null) values.putBoolean(CombinedQsSettings.HOME_BATTERY, battery);
+    capabilities.putBoolean(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, credentialBouncer.available());
     Bundle effective = new Bundle();
     for (String key : Protocol.KEYS) {
       values.putBoolean(key, "ime".equals(key) ? "1".equals(imeValue) : saved(key));
@@ -569,6 +573,7 @@ final class PanelRuntime {
           .put("channels", channels.report())
           .put("clipboard", clipboard.report())
           .put("toasts", clipboardToasts.report())
+          .put("credentials", credentialBouncer.report())
           .put("overflow", overflow.report() + capsuleColors.report())
           .put("panel", panel)
           .put("setting", combinedQs.settingSource)
