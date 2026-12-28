@@ -27,6 +27,7 @@ final class BluetoothDetailsHook {
   private static final String SETTINGS = "com.android.settings";
   private final ModuleEntry module;
   private final ClassLoader loader;
+  private final BluetoothDetailsHeaders headers = new BluetoothDetailsHeaders();
   // Values never hold the Activity. Reading the switch is restricted to page creation,
   // not the preference adapter's bind/draw path or every isExpressiveTheme query.
   private final Map<Activity, Integer> owned = Collections.synchronizedMap(new WeakHashMap<>());
@@ -175,6 +176,7 @@ final class BluetoothDetailsHook {
             } catch (ReflectiveOperationException | RuntimeException unavailable) { return -1; }
           });
           bottomPadding.put(activity, new WeakReference<>(padding));
+          headers.bind(screen, name -> context.getResources().getIdentifier(name, "id", SETTINGS));
           return result;
         });
     module.hook(destroyed).setId("native-panels:bluetooth-details-scroll-end-release")

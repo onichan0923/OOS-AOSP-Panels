@@ -42,6 +42,21 @@ public class BluetoothDetailsIntentsTest {
     shadowOf(context.getPackageManager()).addIntentFilterForActivity(NATIVE, filter);
   }
 
+  @SuppressWarnings("unused")
+  private static final class FakeWirelessUtils {
+    static boolean V(Context c, Intent i) { return true; }
+    static boolean Q(Context c, Intent i) { return true; }
+    static void X(Context c, Intent i) { }
+    static String ignoredReturn(Context c, Intent i) { return ""; }
+    boolean instanceMethod(Context c, Intent i) { return true; }
+  }
+
+  @Test public void wirelessLaunchHelperDiscoveryCovers17517And17518() {
+    var names = WirelessBluetoothDetailsHook.launchMethods(FakeWirelessUtils.class)
+        .stream().map(java.lang.reflect.Method::getName).collect(java.util.stream.Collectors.toSet());
+    assertEquals(Set.of("V", "Q", "X"), names);
+  }
+
   @Test public void wirelessGearUsesExactSelectedDeviceAfterParceling() {
     BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
     BluetoothDevice selected = adapter.getRemoteDevice(SELECTED);
