@@ -4,6 +4,7 @@ import static org.junit.Assert.*;
 
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -13,6 +14,7 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.InsetDrawable;
 import android.os.Process;
@@ -20,6 +22,8 @@ import android.view.View;
 import android.widget.RadioButton;
 import androidx.appcompat.app.AlertDialog;
 import io.github.libxposed.api.XposedInterface;
+import java.io.File;
+import java.nio.file.Files;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
@@ -195,6 +199,103 @@ public class LauncherIconShapeTest {
     assertSame(flat, source.loadIcon(other, app, Process.myUserHandle(), component, null));
     source.setShape(LauncherIconShape.SYSTEM);
     assertSame(adaptive, source.loadIcon(load, app, Process.myUserHandle(), component, null));
+  }
+
+  private record UxConfig(int size, int foreground, Path mask, boolean platform, boolean adaptive) {
+    public int getCustomIconSize() { return size; }
+    public int getCustomIconFgSize() { return foreground; }
+    public float getScalePercent() { return size / 180f; }
+    public float getForegroundScalePercent() { return (float)foreground / size; }
+    public boolean getIsPlatformDrawable() { return platform; }
+    public boolean getIsAdaptiveIconDrawable() { return adaptive; }
+  }
+
+  private static final class UxExtension {
+    UxConfig mConfig;
+    boolean changeSize;
+    UxExtension(UxConfig config) { mConfig = config; }
+    public void buildAdaptiveIconDrawable(Resources res, int size, int fg, Path mask,
+        boolean platform, boolean adaptive) {
+      mConfig = new UxConfig(size, changeSize ? size : fg, mask, platform, adaptive);
+    }
+  }
+
+  private interface Wrapped {
+    UxExtension getAdaptiveIconDrawableExt();
+    Wrapped getWrapper();
+  }
+
+  private static final class UxIcon extends AdaptiveIconDrawable implements Wrapped {
+    @Override public Wrapped getWrapper() { return this; }
+    @Override public UxExtension getAdaptiveIconDrawableExt() { return mIconDrawableExt; }
+    final UxExtension mIconDrawableExt;
+    UxIcon(UxConfig config) {
+      super(new ColorDrawable(Color.WHITE), new ColorDrawable(Color.RED));
+      mIconDrawableExt = new UxExtension(config);
+    }
+    @Override public ConstantState getConstantState() {
+      return new ConstantState() {
+        @Override public Drawable newDrawable() {
+          UxIcon next = new UxIcon(mIconDrawableExt.mConfig);
+          next.mIconDrawableExt.changeSize = mIconDrawableExt.changeSize;
+          return next;
+        }
+        @Override public int getChangingConfigurations() { return 0; }
+      };
+    }
+    @Override public Path getIconMask() { return new Path(mIconDrawableExt.mConfig.mask()); }
+  }
+
+  @Test public void uxRendererRebuildsTheCopyEvenWhenThePublicMaskIsASnapshot() throws Exception {
+    var renderer = new OplusIconMask(UxIcon.class, UxExtension.class);
+    var original = new UxConfig(135, 88, LauncherIconShape.SQUARE.mask(), true, false);
+    var source = new UxIcon(original);
+    Path mask = LauncherIconShape.CIRCLE.mask();
+    UxIcon result = (UxIcon) renderer.copy(source, app.getResources(), mask);
+    assertNotSame(source, result);
+    UxConfig config = result.mIconDrawableExt.mConfig;
+    assertEquals(135, config.size());
+    assertEquals(88, config.foreground());
+    assertTrue(config.platform());
+    assertFalse(config.adaptive());
+    assertNotSame(mask, config.mask());
+    assertFalse(config.mask().isRect(new RectF()));
+    assertSame(original, source.mIconDrawableExt.mConfig);
+    assertTrue(original.mask().isRect(new RectF()));
+    var wrapper = new OplusIconMask(Wrapped.class, UxExtension.class);
+    assertNotNull(wrapper.copy(source, app.getResources(), mask));
+    source.mIconDrawableExt.changeSize = true;
+    assertNull(renderer.copy(source, app.getResources(), mask));
+  }
+
+  @Test public void classicPresetBitmapIsClippedOnceBeforeBadgesWithoutZoomOrEditingSource() throws Throwable {
+    File choices = Files.createTempDirectory(app.getCacheDir().toPath(), "stock").toFile();
+    String pkg = "com.android.settings";
+    var source = new LauncherIconSource(choices, (res, component) -> pkg.equals(component.getPackageName()));
+    Bitmap flat = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888);
+    flat.setDensity(420);
+    flat.eraseColor(Color.WHITE);
+    flat.setPixel(26, 60, Color.RED);
+    var tile = new BitmapDrawable(app.getResources(), flat);
+    var render = chain(tile, args -> flat);
+    ComponentName stock = new ComponentName(pkg, "Settings");
+    ComponentName thirdParty = new ComponentName("other", "Activity");
+    var load = chain(stock, args -> source.renderIcon(render));
+    assertSame(flat, source.loadIcon(load, app, Process.myUserHandle(), stock, null));
+    source.setShape(LauncherIconShape.CIRCLE);
+    Bitmap result = (Bitmap) source.loadIcon(load, app, Process.myUserHandle(), stock, null);
+    assertNotSame(flat, result);
+    assertEquals(420, result.getDensity());
+    assertEquals(120, result.getWidth());
+    assertEquals(0, Color.alpha(result.getPixel(0, 0)));
+    assertEquals(Color.RED, result.getPixel(26, 60));
+    assertEquals(Color.WHITE, flat.getPixel(0, 0));
+    assertSame(flat, source.renderIcon(render));
+    assertSame(flat, source.loadIcon(load, app, Process.myUserHandle(), thirdParty, null));
+    assertTrue(new File(choices, pkg + ".cfg").createNewFile());
+    assertSame(flat, source.loadIcon(load, app, Process.myUserHandle(), stock, null));
+    flat.setPixel(60, 0, 0);
+    assertSame(flat, OplusIconMask.clipPreset(flat, LauncherIconShape.CIRCLE.mask()));
   }
 
   private static AlertDialog picker(MainActivity activity) {

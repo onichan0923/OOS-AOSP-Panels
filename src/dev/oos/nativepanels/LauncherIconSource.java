@@ -5,7 +5,9 @@ import android.content.Context;
 import android.content.pm.LauncherActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Resources;
+import android.graphics.Bitmap;
 import android.graphics.Path;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Process;
@@ -24,14 +26,18 @@ final class LauncherIconSource {
   private static final ComponentName DIALER = ComponentName.unflattenFromString("com.android.contacts/.DialtactsActivityAlias");
   private final File choices;
   private final ThreadLocal<OverrideIcon> drawing = new ThreadLocal<>();
-  private record OverrideIcon(ComponentName component, Drawable drawable, Path mask) {}
+  private record OverrideIcon(ComponentName component, Drawable drawable, Path mask, Resources resources) {}
+  private OplusIconMask uxMask;
+  interface Presets { boolean matches(Resources resources, ComponentName component) throws ReflectiveOperationException; }
+  private Presets presets;
   private volatile Path mask;
   private LauncherIconShape shape = LauncherIconShape.SYSTEM;
   private record Target(UserHandle user, ComponentName component) {}
   private record Palette(String signature, Set<Target> cleared) {}
   private volatile Palette palette;
 
-  LauncherIconSource(File choices) { this.choices = choices; }
+  LauncherIconSource(File choices) { this(choices, null); }
+  LauncherIconSource(File choices, Presets presets) { this.choices = choices; this.presets = presets; }
 
   LauncherIconShape shape() { return shape; }
 
@@ -57,8 +63,7 @@ final class LauncherIconSource {
 
   Drawable edited(Context context, ComponentName component) {
     // OOS saves both a flattened PNG and the original pack/resource pair.
-    String name = (DIALER.equals(component) ? "dialer_" : "") + component.getPackageName();
-    File file = new File(choices, name + ".cfg");
+    File file = choiceFile(component);
     if (!file.isFile()) return null;
     Properties choice = new Properties();
     try (FileInputStream in = new FileInputStream(file)) {
@@ -77,7 +82,13 @@ final class LauncherIconSource {
     }
   }
 
-  void install(ModuleEntry module, ClassLoader loader) throws ReflectiveOperationException {
+  private File choiceFile(ComponentName component) {
+    String name = (DIALER.equals(component) ? "dialer_" : "") + component.getPackageName();
+    return new File(choices, name + ".cfg");
+  }
+
+  void install(ModuleEntry module, ClassLoader loader, LauncherIconRefresh.OosIcons icons)
+      throws ReflectiveOperationException {
     Method load = Reflect.method(loader.loadClass("com.android.launcher3.icons.OplusLauncherActivityCachingLogic"),
         "loadIcon", Context.class, LauncherActivityInfo.class);
     Method getActivityIcon = Reflect.method(loader.loadClass("android.app.ApplicationPackageManager"),
@@ -85,6 +96,16 @@ final class LauncherIconSource {
     Method clear = Reflect.method(loader.loadClass("com.oplus.icon.OplusUxIconManager"),
         "clearCachedIconForActivity", PackageManager.class, ComponentName.class);
     module.deoptimize(load);
+    module.installPart("launcher-ux-mask", () -> uxMask = new OplusIconMask(loader));
+    module.installPart("launcher-preset-icons", () -> {
+      Method preset = Reflect.method(loader.loadClass("android.app.OplusUxIconAppCheckUtils"),
+          "isPresetApp", Resources.class, String.class);
+      Method dynamic = Reflect.method(loader.loadClass("com.android.launcher3.shortcuts.NoBadgeShortcutHelper"),
+          "isDynamicComponent", ComponentName.class);
+      presets = (res, component) -> icons.classic(res.getConfiguration())
+          && Boolean.TRUE.equals(preset.invoke(null, res, component.getPackageName()))
+          && Boolean.FALSE.equals(dynamic.invoke(null, component));
+    });
     module.installPart("launcher-icon-shape", () -> {
       Method render = Reflect.method(loader.loadClass("com.oplus.basecommon.util.BitmapUtils"),
           "drawable2Bitmap", Drawable.class, int.class, int.class, boolean.class);
@@ -106,9 +127,23 @@ final class LauncherIconSource {
 
   Object renderIcon(XposedInterface.Chain chain) throws Throwable {
     OverrideIcon current = drawing.get();
-    if (current == null || current.mask == null || !(chain.getArg(0) instanceof AdaptiveIconDrawable icon))
-      return chain.proceed();
-    Drawable shaped = LauncherIconMask.apply(icon, current.mask);
+    if (current == null || current.mask == null) return chain.proceed();
+    if (!(chain.getArg(0) instanceof AdaptiveIconDrawable icon)) {
+      Object rendered = chain.proceed();
+      if (presets != null && current.component != null && current.resources != null && current.drawable == null
+          && chain.getArg(0) instanceof BitmapDrawable && rendered instanceof Bitmap bitmap) {
+        try {
+          if (presets.matches(current.resources, current.component) && !choiceFile(current.component).isFile())
+            return OplusIconMask.clipPreset(bitmap, current.mask);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+          // Keep the launcher's own bitmap on unrecognized themes or firmware.
+        }
+      }
+      return rendered;
+    }
+    Drawable shaped = uxMask == null || current.resources == null ? null
+        : uxMask.copy(icon, current.resources, current.mask);
+    if (shaped == null) shaped = LauncherIconMask.apply(icon, current.mask);
     if (shaped == icon) return chain.proceed();
     Object[] args = chain.getArgs().toArray();
     args[0] = shaped;
@@ -139,7 +174,8 @@ final class LauncherIconSource {
     OverrideIcon previous = drawing.get();
     Path currentMask = mask;
     if (previous == null && replacement == null && currentMask == null) return chain.proceed();
-    drawing.set(new OverrideIcon(component, replacement, currentMask));
+    drawing.set(new OverrideIcon(component, replacement, currentMask,
+        context == null || currentMask == null ? null : context.getResources()));
     try { return chain.proceed(); }
     finally {
       if (previous == null) drawing.remove();

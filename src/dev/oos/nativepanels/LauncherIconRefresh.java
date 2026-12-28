@@ -61,6 +61,12 @@ final class LauncherIconRefresh implements ComponentCallbacks {
       iconPackName = Reflect.field(extra, "mIconPackName");
     }
 
+    boolean classic(Configuration configuration) throws ReflectiveOperationException {
+      Object extra = extraConfiguration.invoke(configuration);
+      // IconConfig.THEME_RECTANGLE is the built-in Classic theme.
+      return ((uxIconConfig.getLong(extra) >>> 4) & 0xf) == 2;
+    }
+
     public String pack(Configuration configuration) throws ReflectiveOperationException {
       // Both desktop versions read this ROM configuration. The launcher's private wrapper was
       // renamed in 17.5.5. IconConfigParser stores the icon-pack theme (5) in bits 4 through 7.
@@ -86,7 +92,7 @@ final class LauncherIconRefresh implements ComponentCallbacks {
     // The model can start creating icons before the launcher's first onResume.
     Bundle initial = HostPreferences.snapshot(HostPreferences.open(module), CombinedQsSettings.LAUNCHER_SHAPE);
     if (initial != null) source.setShape(LauncherIconShape.parse(initial.getString(CombinedQsSettings.LAUNCHER_SHAPE)));
-    source.install(module, loader);
+    source.install(module, loader, icons);
     module.hook(resume).setId("native-panels:launcher-icon-refresh").intercept(new XposedInterface.Hooker() {
       private LauncherIconRefresh watcher;
       @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
@@ -155,7 +161,7 @@ final class LauncherIconRefresh implements ComponentCallbacks {
 
   // Invalidate bitmaps made with generic adaptive insets, even when the preset is unchanged.
   private static String bitmapKey(LauncherIconShape shape) {
-    return shape == LauncherIconShape.SYSTEM ? shape.cacheKey() : shape.cacheKey() + "_native_bounds";
+    return shape == LauncherIconShape.SYSTEM ? shape.cacheKey() : shape.cacheKey() + "_ux_mask";
   }
 
   private void readSetting() {

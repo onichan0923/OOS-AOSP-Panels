@@ -111,8 +111,10 @@ public class LauncherIconRefreshTest {
     OosConfiguration.extra.mIconPackName = "example.pack";
     OosConfiguration.extra.mUxIconConfig = 0x4b177012d40051L;
     assertEquals("example.pack", nativeIcons.pack(config));
+    assertFalse(nativeIcons.classic(config));
     OosConfiguration.extra.mUxIconConfig = 0x4b177012d40021L;
     assertNull(nativeIcons.pack(config));
+    assertTrue(nativeIcons.classic(config));
 
     Desktop.state = null;
     assertFalse(nativeIcons.reload());
@@ -229,7 +231,7 @@ public class LauncherIconRefreshTest {
     var remote = context.getSharedPreferences("test.remote", Context.MODE_PRIVATE);
     var framework = HostPreferencesTest.framework(XposedInterface.PROP_CAP_REMOTE, () -> remote);
     int expected = 0;
-    for (String old : List.of("COOKIE_4", "COOKIE_4_contour", "CIRCLE")) {
+    for (String old : List.of("COOKIE_4", "COOKIE_4_contour", "CIRCLE", "CIRCLE_native_bounds", "COOKIE_4_contour_native_bounds")) {
       LauncherIconShape shape = old.startsWith("COOKIE") ? LauncherIconShape.COOKIE_4 : LauncherIconShape.CIRCLE;
       cache.edit().putString("applied_icon_shape", old).commit();
       source.setShape(shape);
