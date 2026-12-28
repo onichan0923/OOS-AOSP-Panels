@@ -43,6 +43,26 @@ public class AospCredentialBouncerTest {
   private NativeResources resources;
   private Context context;
 
+  static final class Monitor {
+    boolean retracting = true;
+    public void setBouncerRetractShown(boolean value) { retracting = value; }
+  }
+
+  @Test public void backClearsTheOosAnimationFlagBeforeCompletingExactlyOnce() throws Exception {
+    Monitor monitor = new Monitor();
+    Method setShown = Monitor.class.getDeclaredMethod("setBouncerRetractShown", boolean.class);
+    AtomicInteger callbacks = new AtomicInteger();
+    AospCredentialBouncer.finishRetraction(monitor, setShown, () -> {
+      assertFalse(monitor.retracting);
+      callbacks.incrementAndGet();
+    });
+    assertEquals(1, callbacks.get());
+    monitor.retracting = true;
+    AospCredentialBouncer.finishRetraction(monitor, setShown, null);
+    assertFalse(monitor.retracting);
+    assertEquals(1, callbacks.get());
+  }
+
   @Before public void setup() {
     Context app = RuntimeEnvironment.getApplication();
     resources = new NativeResources(app.getResources());

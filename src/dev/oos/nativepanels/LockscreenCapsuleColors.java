@@ -24,6 +24,8 @@ final class LockscreenCapsuleColors {
   volatile boolean ready;
   private int lastBackground, lastForeground;
   private Paint backgroundTint;
+  private LockscreenCapsuleAction actions;
+  private boolean night;
   private volatile int draws, ears;
 
   // Same Android dynamic palette roles as COE's inactive lock screen shortcuts.
@@ -52,6 +54,7 @@ final class LockscreenCapsuleColors {
       lastBackground = bg;
     }
     lastForeground = fg;
+    night = dark;
     return true;
   }
 
@@ -80,6 +83,7 @@ final class LockscreenCapsuleColors {
     Method draw = item.getDeclaredMethod("drawChild", Canvas.class, View.class, long.class);
     if (bounds.getReturnType() != Rect.class || draw.getReturnType() != boolean.class
         || !bg.getType().getName().equals(CAPSULE + "CapsuleBackgroundView")) return;
+    actions = LockscreenCapsuleAction.create(runtime, item, provider.getType());
     runtime.module.hook(bg.getType().getDeclaredMethod("onDraw", Canvas.class))
         .setId("native-panels:lock-capsule-background").setExceptionMode(ExceptionMode.PROTECTIVE)
         .intercept(c -> {
@@ -108,6 +112,7 @@ final class LockscreenCapsuleColors {
           try {
             Object result = c.proceed();
             tintLabels(canvas, child, lastForeground);
+            if (actions != null) actions.draw(canvas, view, shape, night);
             return result;
           } finally { canvas.restoreToCount(save); }
         });
@@ -157,5 +162,8 @@ final class LockscreenCapsuleColors {
         });
   }
 
-  String report() { return " capsuleColors=" + ready + " capsuleDraws=" + draws + " handles=" + ears; }
+  String report() {
+    return " capsuleColors=" + ready + " capsuleDraws=" + draws + " handles=" + ears
+        + " capsuleActions=" + (actions == null ? "unavailable" : actions.report());
+  }
 }
