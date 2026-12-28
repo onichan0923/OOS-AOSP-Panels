@@ -91,7 +91,7 @@ public class PanelRegressionTest {
     assertFalse(LockscreenCapsuleColors.compact(-1, 191, 3.5f, on));
   }
 
-  @Test public void capsuleYieldsOnSleepAndWaitsForTheNativeAodTransitionToReverse() {
+  @Test public void capsuleYieldsOnSleepAndFollowsTheNativeSpringOnWake() {
     Context context = RuntimeEnvironment.getApplication();
     FrameLayout container = new FrameLayout(context), item = new FrameLayout(context);
     ImageView backdrop = new ImageView(context), ear = new ImageView(context);
@@ -99,25 +99,72 @@ public class PanelRegressionTest {
     container.addView(ear);
     item.addView(backdrop);
     LockscreenCapsuleColors colors = new LockscreenCapsuleColors();
-    assertTrue(colors.awake(item, backdrop));
-    assertTrue(colors.awake(item, item));
-    assertTrue(colors.awake(ear, ear));
+    assertEquals(255, colors.tintAmount(item, backdrop));
+    assertEquals(255, colors.tintAmount(item, item));
+    assertEquals(255, colors.tintAmount(ear, ear));
     colors.wakefulness(3);
-    assertFalse(colors.awake(item, backdrop));
-    assertFalse(colors.awake(item, item));
-    assertFalse(colors.awake(ear, ear));
+    assertEquals(0, colors.tintAmount(item, backdrop));
+    assertEquals(0, colors.tintAmount(item, item));
+    assertEquals(0, colors.tintAmount(ear, ear));
     colors.aodProgress(container, .3f);
+    assertEquals(0, colors.tintAmount(item, item));
+    colors.aodProgress(container, 1f);
+    colors.wakefulness(0);
     colors.wakefulness(1);
-    assertFalse(colors.awake(item, item));
-    colors.aodProgress(container, 0f);
-    assertTrue(colors.awake(ear, ear));
-    colors.aodProgress(container, .01f);
-    assertFalse(colors.awake(item, backdrop));
+    FrameLayout other = new FrameLayout(context);
+    for (float progress : new float[]{1.05f, 1f, .8f, .5f, .25f, .7f, .01f, 0f, -.01f}) {
+      colors.aodProgress(container, progress);
+      int expected = Math.max(0, Math.min(255, Math.round(255f * (1f - progress))));
+      assertEquals(expected, colors.tintAmount(item, backdrop));
+      assertEquals(expected, colors.tintAmount(item, item));
+      assertEquals(expected, colors.tintAmount(ear, ear));
+      assertEquals(255, colors.tintAmount(other, other));
+    }
     colors.wakefulness(0);
     colors.aodProgress(container, 0f);
-    assertFalse(colors.awake(item, item));
+    assertEquals(0, colors.tintAmount(item, item));
     colors.wakefulness(2);
-    assertTrue(colors.awake(item, item));
+    assertEquals(255, colors.tintAmount(item, item));
+  }
+
+  @Test public void rapidWakeStartsAtTheActualSleepPositionAndEndsWithoutASnap() {
+    Context context = RuntimeEnvironment.getApplication();
+    FrameLayout container = new FrameLayout(context), item = new FrameLayout(context);
+    container.addView(item);
+    LockscreenCapsuleColors colors = new LockscreenCapsuleColors();
+    colors.wakefulness(3);
+    colors.aodProgress(container, .4f);
+    colors.wakefulness(1);
+    assertEquals(0, colors.tintAmount(item, item));
+    colors.aodProgress(container, .2f);
+    assertEquals(128, colors.tintAmount(item, item));
+    colors.wakefulness(2);
+    assertEquals(128, colors.tintAmount(item, item));
+    colors.aodProgress(container, .002f);
+    assertEquals(254, colors.tintAmount(item, item));
+    colors.aodProgress(container, 0f);
+    assertEquals(255, colors.tintAmount(item, item));
+  }
+
+  @Test public void wakeTintPreservesBothBackgroundAndLabelOpacity() throws Throwable {
+    TextView label = new TextView(RuntimeEnvironment.getApplication());
+    label.layout(0, 0, 4, 4);
+    Bitmap pixels = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
+    Canvas canvas = new Canvas(pixels);
+    for (int amount : new int[]{0, 64, 128, 192, 255}) {
+      int color = Color.argb(amount, 0, 0, 255);
+      pixels.eraseColor(Color.TRANSPARENT);
+      LockscreenCapsuleColors.drawTinted(capsuleDraw(canvas,
+          () -> canvas.drawColor(0x80ff0000)), LockscreenCapsuleColors.tintPaint(color));
+      int bg = pixels.getPixel(2, 2);
+      pixels.eraseColor(0x80ff0000);
+      LockscreenCapsuleColors.tintLabels(canvas, label, color);
+      for (int pixel : new int[]{bg, pixels.getPixel(2, 2)}) {
+        assertEquals(128, Color.alpha(pixel));
+        assertEquals(255 - amount, Color.red(pixel), 2);
+        assertEquals(amount, Color.blue(pixel), 2);
+      }
+    }
   }
 
   @Test public void capsuleTintKeepsArtworkAndFollowsATranslatedLabel() {

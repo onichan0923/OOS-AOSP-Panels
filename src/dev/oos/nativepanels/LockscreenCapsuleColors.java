@@ -27,7 +27,7 @@ final class LockscreenCapsuleColors {
   private Paint backgroundTint;
   private LockscreenCapsuleAction actions;
   private final WeakHashMap<View, Boolean> layers = new WeakHashMap<>();
-  private final WeakHashMap<View, Boolean> aodContainers = new WeakHashMap<>();
+  private final WeakHashMap<View, WakeTint> aodContainers = new WeakHashMap<>();
   private boolean sleeping;
   private boolean night;
   private volatile int draws, ears;
@@ -47,24 +47,27 @@ final class LockscreenCapsuleColors {
     return displayState == Display.STATE_ON && width > 0 && height > 0 && height <= 96 * density;
   }
 
-  private boolean palette(Context app) {
-    if (app == null) return false;
+  private boolean palette(Context app, int amount) {
+    if (app == null || amount == 0) return false;
     boolean dark = (app.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
         == Configuration.UI_MODE_NIGHT_YES;
     int bg = app.getColor(background(dark)), fg = app.getColor(foreground(dark));
     if (bg == fg) return false;
+    bg = (bg & 0xffffff) | (amount << 24);
     if (backgroundTint == null || lastBackground != bg) {
       backgroundTint = tintPaint(bg);
       lastBackground = bg;
     }
-    lastForeground = fg;
+    lastForeground = (fg & 0xffffff) | (amount << 24);
     night = dark;
     return true;
   }
 
   static Paint tintPaint(int color) {
     Paint tint = new Paint();
-    tint.setColorFilter(new PorterDuffColorFilter(color | Color.BLACK, PorterDuff.Mode.SRC_IN));
+    // SRC_ATOP interpolates the RGB while preserving OOS's coverage, even
+    // on the translucent rim of the handle. At full tint this equals SRC_IN.
+    tint.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_ATOP));
     return tint;
   }
 
@@ -116,7 +119,7 @@ final class LockscreenCapsuleColors {
           try {
             Object result = c.proceed();
             tintLabels(canvas, child, lastForeground);
-            if (actions != null) actions.draw(canvas, view, shape, rect.height(), night);
+            if (actions != null) actions.draw(canvas, view, shape, rect.height(), night, Color.alpha(lastForeground));
             return result;
           } finally { canvas.restoreToCount(save); }
         });
@@ -125,9 +128,10 @@ final class LockscreenCapsuleColors {
 
   private boolean active(View view, View layer, Rect rect) {
     Display display = view.getDisplay();
-    return awake(view, layer) && display != null && rect != null && compact(rect.width(), rect.height(),
+    int amount = tintAmount(view, layer);
+    return amount > 0 && display != null && rect != null && compact(rect.width(), rect.height(),
         view.getResources().getDisplayMetrics().density, display.getState())
-        && palette(view.getContext().getApplicationContext());
+        && palette(view.getContext().getApplicationContext(), amount);
   }
 
   // STATE_ON lasts into the AOD animation. Follow both the start of sleep
@@ -154,24 +158,58 @@ final class LockscreenCapsuleColors {
         });
   }
 
-  boolean awake(View item, View layer) {
+  // CapsuleAodTransition supplies the ROM's spring position, from 1 in
+  // panoramic AOD to 0 on the lock screen. A wake during sleep entry can
+  // start partway through the spring, while OOS still owns every pixel.
+  private static final class WakeTint {
+    float progress;
+    float start = 1f;
+
+    int amount() {
+      return Math.round(255f * (1f - progress / start));
+    }
+  }
+
+  int tintAmount(View item, View layer) {
     layers.put(layer, true);
-    return !sleeping && !aodContainers.containsKey(item.getParent());
+    if (sleeping) return 0;
+    WakeTint tint = aodContainers.get(item.getParent());
+    return tint == null ? 255 : tint.amount();
   }
 
   void wakefulness(int state) {
     boolean asleep = state == 3 || state == 0; // GOING_TO_SLEEP or ASLEEP
     if (sleeping == asleep) return;
     sleeping = asleep;
+    if (!asleep) {
+      for (WakeTint tint : aodContainers.values()) tint.start = tint.progress;
+    }
     refresh();
   }
 
   void aodProgress(View container, float progress) {
-    boolean inAod = progress > 0f;
-    if (inAod == aodContainers.containsKey(container)) return;
-    if (inAod) aodContainers.put(container, true);
-    else aodContainers.remove(container);
-    refresh();
+    if (!Float.isFinite(progress)) return;
+    WakeTint tint = aodContainers.get(container);
+    int before = tint == null ? 255 : tint.amount();
+    if (progress <= 0f) {
+      if (tint == null) return;
+      aodContainers.remove(container);
+      tint = null;
+    } else {
+      if (tint == null) {
+        tint = new WakeTint();
+        aodContainers.put(container, tint);
+      }
+      tint.progress = Math.min(1f, progress);
+      tint.start = Math.max(tint.start, tint.progress);
+    }
+    if (sleeping || before == (tint == null ? 255 : tint.amount())) return;
+    // Redraw the independent RenderNodes without restarting the action
+    // corners or waking an unrelated container on another display.
+    for (View layer : layers.keySet()) {
+      var parent = layer.getParent();
+      if (parent == container || (parent != null && parent.getParent() == container)) layer.invalidate();
+    }
   }
 
   // RenderNodes cache the backdrop, item and ears independently. Invalidating
@@ -198,7 +236,7 @@ final class LockscreenCapsuleColors {
       } else if (view instanceof TextView || (view instanceof ImageView icon
           && icon.getColorFilter() instanceof android.graphics.PorterDuffColorFilter)) {
         if (canvas.clipRect(0, 0, view.getWidth(), view.getHeight()))
-          canvas.drawColor(color, PorterDuff.Mode.SRC_IN);
+          canvas.drawColor(color, PorterDuff.Mode.SRC_ATOP);
       }
     } finally { canvas.restoreToCount(save); }
   }
@@ -211,8 +249,9 @@ final class LockscreenCapsuleColors {
           View handle = (View)c.getThisObject();
           if (!ready || !runtime.enabled(Protocol.LOCK_CAPSULE_COLORS)) return c.proceed();
           Display display = handle.getDisplay();
-          if (!awake(handle, handle) || display == null || display.getState() != Display.STATE_ON) return c.proceed();
-          if (!palette(handle.getContext().getApplicationContext())) return c.proceed();
+          int amount = tintAmount(handle, handle);
+          if (amount == 0 || display == null || display.getState() != Display.STATE_ON) return c.proceed();
+          if (!palette(handle.getContext().getApplicationContext(), amount)) return c.proceed();
           Object result = drawTinted(c, backgroundTint);
           ears++;
           return result;

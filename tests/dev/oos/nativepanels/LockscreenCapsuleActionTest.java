@@ -87,6 +87,10 @@ public class LockscreenCapsuleActionTest {
   }
 
   private Bitmap render(boolean dark) {
+    return render(dark, 255);
+  }
+
+  private Bitmap render(boolean dark, int amount) {
     Bitmap bitmap = Bitmap.createBitmap(144, 48, Bitmap.Config.ARGB_8888);
     Canvas canvas = new Canvas(bitmap);
     Paint paint = new Paint();
@@ -96,11 +100,42 @@ public class LockscreenCapsuleActionTest {
     canvas.clipPath(item.clip);
     item.card.draw(canvas);
     canvas.restore();
-    renderer.draw(canvas, item, item, 48, dark);
+    renderer.draw(canvas, item, item, 48, dark, amount);
     assertEquals(1, canvas.getSaveCount());
     if (!LockscreenCapsuleAction.FLASHLIGHT.equals(item.service))
       assertEquals(Color.RED, bitmap.getPixel(24, 24));
     return bitmap;
+  }
+
+  @Test public void wakeCrossfadesBothTorchSlotsAndTheMediaButtonWithoutDimmingTwice() {
+    for (String service : new String[]{LockscreenCapsuleAction.FLASHLIGHT, LockscreenCapsuleAction.MEDIA}) {
+      item.service = service;
+      for (boolean dark : new boolean[]{false, true}) {
+        for (float alpha : new float[]{1f, .5f}) {
+          item.card.setAlpha(alpha);
+          Bitmap original = render(dark, 0), themed = render(dark, 255);
+          for (int amount : new int[]{1, 64, 128, 192, 254, 128, 0}) {
+            Bitmap frame = render(dark, amount);
+            for (int x : new int[]{10, 24, 116, 120, 124}) {
+              for (int y : new int[]{20, 24, 30}) {
+                assertMix(original.getPixel(x, y), themed.getPixel(x, y), amount, frame.getPixel(x, y));
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private static void assertMix(int from, int to, int amount, int actual) {
+    float t = amount / 255f;
+    assertEquals((1f - t) * Color.alpha(from) + t * Color.alpha(to), Color.alpha(actual), 2f);
+    for (int shift : new int[]{16, 8, 0}) {
+      float a = ((from >> shift) & 255) * Color.alpha(from) / 255f;
+      float b = ((to >> shift) & 255) * Color.alpha(to) / 255f;
+      float out = ((actual >> shift) & 255) * Color.alpha(actual) / 255f;
+      assertEquals((1f - t) * a + t * b, out, 2f);
+    }
   }
 
   @Test public void keepsTheCurrentMediaFrameAndUsesRoundThemeColorsInBothModes() {

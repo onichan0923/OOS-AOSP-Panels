@@ -42,6 +42,7 @@ final class LockscreenCapsuleAction {
   private final WeakHashMap<View, CornerMotion> motions = new WeakHashMap<>();
   private final Paint mask = new Paint();
   private final Paint fade = new Paint();
+  private final Paint incoming = new Paint();
   private int maskColor;
   private final Matrix transform = new Matrix();
   private final Rect bounds = new Rect();
@@ -62,6 +63,7 @@ final class LockscreenCapsuleAction {
     this.torchOn = torchOn;
     this.playback = playback;
     fade.setBlendMode(BlendMode.SRC);
+    incoming.setBlendMode(BlendMode.PLUS);
     entry = item.getMethod("getEntry");
     row = data.getMethod("getCustomRowEntry");
     serviceId = row.getReturnType().getMethod("getServiceId");
@@ -71,7 +73,8 @@ final class LockscreenCapsuleAction {
     clipPath = provider.getMethod("getClipPath");
   }
 
-  void draw(Canvas canvas, View item, Object shape, int capsuleHeight, boolean dark) {
+  void draw(Canvas canvas, View item, Object shape, int capsuleHeight, boolean dark, int amount) {
+    if (amount == 0) return;
     try {
       Object data = entry.invoke(item);
       if (!row.getDeclaringClass().isInstance(data)) return;
@@ -113,7 +116,7 @@ final class LockscreenCapsuleAction {
         if (!canvas.clipPath(clip)) return;
         if (!media) {
           View cover = findSlot(card, card, Slot.TORCH_ICON);
-          if (cover != null) drawTorchIcon(canvas, item, cover, capsuleHeight, active, dark, alpha);
+          if (cover != null) drawTorchIcon(canvas, item, cover, capsuleHeight, active, dark, alpha, amount);
         }
         follow(canvas, item, button);
         // Both controls occupy the 32dp slot of a 48dp capsule. Keep the
@@ -121,8 +124,8 @@ final class LockscreenCapsuleAction {
         float radius = capsuleHeight / 3f;
         float x = card.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? radius : button.getWidth() - radius;
         canvas.translate(x, button.getHeight() * .5f);
-        if (!media) clearSlot(canvas, radius);
-        drawAction(canvas, button, radius, selection(item, media, active), media, fill, glyph, alpha);
+        if (!media) replaceSlot(canvas, radius, amount);
+        drawAction(canvas, button, radius, selection(item, media, active), media, fill, glyph, alpha, amount);
         if (media) mediaDraws++; else flashlightDraws++;
       } finally { canvas.restoreToCount(save); }
     } catch (ReflectiveOperationException | RuntimeException unavailable) { /* Keep the OOS card. */ }
@@ -135,25 +138,30 @@ final class LockscreenCapsuleAction {
     canvas.concat(transform);
   }
 
-  // Remove both crossfading copies, including the antialiased rim. The
-  // capsule's tinted background lives underneath this foreground layer.
-  private static void clearSlot(Canvas canvas, float radius) {
+  // Crossfade premultiplied pixels on the isolated foreground layer:
+  // (1 - t) * native + t * replacement. SRC_OVER would fade the old
+  // button twice. The caller's restore composites the small incoming layer.
+  private void replaceSlot(Canvas canvas, float radius, int amount) {
     int save = canvas.save();
     float edge = (float) Math.ceil(radius) + 1;
     canvas.clipRect(-edge, -edge, edge, edge);
-    canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
+    canvas.drawColor(amount << 24, PorterDuff.Mode.DST_OUT);
     canvas.restoreToCount(save);
+    if (amount < 255) {
+      incoming.setAlpha(amount);
+      canvas.saveLayer(-edge, -edge, edge, edge, incoming);
+    }
   }
 
   private void drawTorchIcon(Canvas canvas, View item, View cover, int height,
-      boolean active, boolean dark, float alpha) {
+      boolean active, boolean dark, float alpha, int amount) {
     Drawable icon = torchIcon.get(item.getContext(), active, dark);
     if (icon == null) return;
     int save = canvas.save();
     try {
       follow(canvas, item, cover);
       canvas.translate(cover.getWidth() * .5f, cover.getHeight() * .5f);
-      clearSlot(canvas, height / 3f);
+      replaceSlot(canvas, height / 3f, amount);
       int half = Math.round(height * .25f); // 24dp QS vector in the 48dp capsule
       icon.setBounds(-half, -half, half, half);
       icon.setAlpha(Math.round(255 * alpha));
@@ -246,7 +254,7 @@ final class LockscreenCapsuleAction {
   }
 
   private void drawAction(Canvas canvas, View button, float radius, float selection,
-      boolean media, int fill, int glyph, float alpha) {
+      boolean media, int fill, int glyph, float alpha, int amount) {
     outline.rewind();
     if (selection > 0f) {
       // The selected 32dp M3 Expressive icon button has 12dp corners.
@@ -258,6 +266,7 @@ final class LockscreenCapsuleAction {
       outline.addCircle(0, 0, radius, Path.Direction.CW);
     }
     if (!canvas.clipPath(outline)) return;
+    if (media && amount < 255) replaceSlot(canvas, radius, amount);
     // Apply the host's fade once to the whole button, not independently to
     // the glyph and the opaque background beneath it.
     if (alpha < 1f) {
