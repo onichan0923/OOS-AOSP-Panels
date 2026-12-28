@@ -1,0 +1,169 @@
+package dev.oos.nativepanels;
+
+import static org.junit.Assert.*;
+import android.app.Activity;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ViewFlipper;
+import java.lang.reflect.Proxy;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 35)
+public class AospPasswordImeTest {
+  static final class Host {
+    final Host mKeyguardViewController = this, mNotificationShadeWindowController = this;
+    final Host mCurrentState = this, mKeyguardUpdateMonitor = this;
+    View mWindowRootView;
+    EditText mPasswordEntry;
+    boolean bouncerShowing, keyguardNeedsInput, oplus = true, fail;
+    int updates;
+    boolean useOplusBiometricUnlock() { return oplus; }
+    void apply(Host state) {
+      assertSame(this, state);
+      updates++;
+      if (fail) throw new IllegalStateException();
+    }
+  }
+
+  final Host host = new Host();
+  final AospPasswordIme ime = new AospPasswordIme();
+  ViewFlipper flipper;
+  FrameLayout screen;
+  boolean focused = true, visible;
+  int requests;
+
+  @Before public void prepare() {
+    Activity activity = Robolectric.buildActivity(Activity.class).setup().visible().get();
+    host.mWindowRootView = flipper = new ViewFlipper(activity);
+    screen = new FrameLayout(activity);
+    WindowInsetsController insets = (WindowInsetsController) Proxy.newProxyInstance(getClass().getClassLoader(),
+        new Class<?>[]{WindowInsetsController.class}, (proxy, method, args) -> {
+          assertEquals("show", method.getName());
+          assertEquals(WindowInsets.Type.ime(), args[0]);
+          assertTrue(host.keyguardNeedsInput);
+          assertTrue(host.mPasswordEntry.isFocused());
+          requests++;
+          return null;
+        });
+    host.mPasswordEntry = new EditText(activity) {
+      @Override public boolean hasWindowFocus() { return focused; }
+      @Override public WindowInsetsController getWindowInsetsController() { return insets; }
+      @Override public WindowInsets getRootWindowInsets() {
+        return new WindowInsets.Builder().setVisible(WindowInsets.Type.ime(), visible).build();
+      }
+    };
+    screen.addView(host.mPasswordEntry);
+    flipper.addView(screen);
+    flipper.addView(new View(activity));
+    activity.setContentView(flipper);
+  }
+
+  private void frame() {
+    flipper.getViewTreeObserver().dispatchOnGlobalLayout();
+    flipper.getViewTreeObserver().dispatchOnPreDraw();
+  }
+
+  @Test public void enablesInputOnlyAfterEntranceAndShowsOnceAfterWindowFocus() {
+    ime.attach(screen, host);
+    frame();
+    assertFalse(host.keyguardNeedsInput);
+    focused = false;
+    host.bouncerShowing = true;
+    frame();
+    assertTrue(host.keyguardNeedsInput);
+    frame();
+    assertEquals(0, requests);
+    focused = true;
+    frame();
+    assertEquals(1, requests);
+    visible = true;
+    frame();
+    visible = false;
+    frame();
+    assertEquals(1, requests);
+    host.bouncerShowing = false;
+    frame();
+    assertFalse(host.keyguardNeedsInput);
+    assertEquals(2, host.updates);
+    host.bouncerShowing = true;
+    frame();
+    frame();
+    assertEquals(2, requests);
+  }
+
+  @Test public void switchingToAnotherModeAndDetachingRestoreWindowPolicy() {
+    host.bouncerShowing = true;
+    ime.attach(screen, host);
+    frame();
+    assertTrue(host.keyguardNeedsInput);
+    flipper.setDisplayedChild(1);
+    // A mode change can land after global layout but before the pending IME request.
+    flipper.getViewTreeObserver().dispatchOnPreDraw();
+    assertFalse(host.keyguardNeedsInput);
+    assertEquals(0, requests);
+    flipper.setDisplayedChild(0);
+    frame();
+    assertTrue(host.keyguardNeedsInput);
+    flipper.removeView(screen);
+    assertFalse(host.keyguardNeedsInput);
+    frame();
+    assertEquals(0, requests);
+  }
+
+  @Test public void neverReopensAnAlreadyVisibleImeOrFocusesADisabledEntry() {
+    host.bouncerShowing = true;
+    host.mPasswordEntry.setEnabled(false);
+    ime.attach(screen, host);
+    frame();
+    frame();
+    assertEquals(0, requests);
+    host.mPasswordEntry.setEnabled(true);
+    visible = true;
+    frame();
+    visible = false;
+    frame();
+    assertEquals(0, requests);
+  }
+
+  @Test public void preservesExistingWindowRequestsAndOtherImplementations() {
+    host.bouncerShowing = true;
+    host.oplus = false;
+    ime.attach(screen, host);
+    frame();
+    assertFalse(host.keyguardNeedsInput);
+    host.oplus = true;
+    host.keyguardNeedsInput = true;
+    ime.attach(screen, host);
+    frame();
+    flipper.removeView(screen);
+    assertTrue(host.keyguardNeedsInput);
+    assertEquals(0, host.updates);
+  }
+
+  @Test public void otherWindowsAndFailedUpdatesCannotLeaveInputEnabled() {
+    host.bouncerShowing = true;
+    host.mWindowRootView = new View(screen.getContext());
+    ime.attach(screen, host);
+    frame();
+    assertEquals(0, host.updates);
+    host.mWindowRootView = flipper;
+    host.fail = true;
+    ime.attach(screen, host);
+    frame();
+    assertFalse(host.keyguardNeedsInput);
+    assertEquals(0, requests);
+    assertTrue(ime.report(), ime.report().contains("unavailable"));
+    int attempts = host.updates;
+    frame();
+    assertEquals(attempts, host.updates);
+  }
+}

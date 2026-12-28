@@ -34,6 +34,7 @@ final class AospCredentialBouncer {
   private final Set<Object> selectedModes = new HashSet<>();
   private final Map<Resources, Configuration> profiles = new WeakHashMap<>();
   private final AospBouncerBack back = new AospBouncerBack();
+  private final AospPasswordIme passwordIme = new AospPasswordIme();
   final AospPinAutoConfirm autoConfirm = new AospPinAutoConfirm();
   private final Set<Object> themedInflaters = java.util.Collections.synchronizedSet(
       java.util.Collections.newSetFromMap(new WeakHashMap<>()));
@@ -166,7 +167,8 @@ final class AospCredentialBouncer {
               }
               if (fixedPinIndex(securityMode) >= 0)
                 updateConstraints.invoke(input, landscape && split != 0 && resources.getBoolean(split));
-              if (index != 1) layout.attach(screen, index == 0);
+              if (index == 1) passwordIme.attach(screen, result);
+              else layout.attach(screen, index == 0);
               surface.attach(screen);
               layoutUpdates++;
             } catch (ReflectiveOperationException | RuntimeException unavailable) { problem = "native constraints unavailable"; }
@@ -425,7 +427,7 @@ final class AospCredentialBouncer {
   synchronized String report() {
     return "ready=" + ready + " enabled=" + enabled + " selections=" + selections
         + " controllers=" + controllers + " fixedInflations=" + fixedInflations
-        + " layouts=" + layoutUpdates + " density=" + windowDensity + back.report()
+        + " layouts=" + layoutUpdates + " density=" + windowDensity + back.report() + passwordIme.report()
         + " mode=" + lastMode + " error=" + (problem.isEmpty() ? "none" : problem) + "\n" + layout.report();
   }
 }
