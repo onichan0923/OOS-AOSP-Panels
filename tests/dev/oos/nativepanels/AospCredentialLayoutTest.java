@@ -2,16 +2,21 @@ package dev.oos.nativepanels;
 
 import static org.junit.Assert.*;
 import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Rect;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.RelativeLayout;
+import android.widget.ViewFlipper;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35, qualifiers = "port-mdpi")
@@ -38,6 +43,54 @@ public class AospCredentialLayoutTest {
     }
   }
 
+  @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  public void predictiveBackScalesOnlyContentAndKeepsAllFourCornersCovered() {
+    try (var activity = Robolectric.buildActivity(Activity.class).setup().visible()) {
+      FrameLayout outer = new FrameLayout(activity.get()), content = new FrameLayout(activity.get());
+      outer.setId(View.generateViewId());
+      content.setId(View.generateViewId());
+      outer.setBackgroundColor(0xff112233);
+      content.setBackgroundColor(0xff445566);
+      var originalOuter = outer.getBackground();
+      var originalContent = content.getBackground();
+      ViewFlipper flipper = new ViewFlipper(activity.get());
+      View screen = new View(activity.get());
+      screen.setBackgroundColor(0xff000000);
+      flipper.addView(screen);
+      flipper.addView(new View(activity.get()));
+      content.addView(flipper, new FrameLayout.LayoutParams(100, 100, Gravity.CENTER));
+      outer.addView(content);
+      activity.get().setContentView(outer);
+      int scrim = 0xffffeeee;
+      var binding = new AospBouncerSurface.Binding(screen, outer.getId(), content.getId(), scrim);
+      binding.listen();
+      layout(outer);
+      Bitmap image = Bitmap.createBitmap(500, 1000, Bitmap.Config.ARGB_8888);
+      Canvas canvas = new Canvas(image);
+      for (float scale : new float[]{1f, .9f, .8f, 1f}) {
+        content.setScaleX(scale);
+        content.setScaleY(scale);
+        image.eraseColor(0);
+        outer.draw(canvas);
+        for (int x : new int[]{0, 499}) {
+          for (int y : new int[]{0, 999}) assertEquals(scrim, image.getPixel(x, y));
+        }
+        assertEquals(scrim, image.getPixel(100, 200));
+        assertEquals(0xff000000, image.getPixel(250, 500));
+        assertEquals(scale == 1f ? 0xff000000 : scrim, image.getPixel(202, 500));
+      }
+      flipper.setDisplayedChild(1);
+      binding.onGlobalLayout();
+      assertSame(originalOuter, outer.getBackground());
+      assertSame(originalContent, content.getBackground());
+      flipper.setDisplayedChild(0);
+      binding.onGlobalLayout();
+      outer.removeView(content);
+      assertSame(originalOuter, outer.getBackground());
+      assertSame(originalContent, content.getBackground());
+    }
+  }
+
   @Test public void nativeScrimCoversContainerAndRestoresItForOtherScreens() {
     try (var activity = Robolectric.buildActivity(Activity.class).setup().visible()) {
       FrameLayout host = new FrameLayout(activity.get());
@@ -46,7 +99,7 @@ public class AospCredentialLayoutTest {
       var original = host.getBackground();
       View screen = new View(activity.get());
       activity.get().setContentView(host);
-      var binding = new AospBouncerSurface.Binding(screen, host.getId(), 0xccffeeee);
+      var binding = new AospBouncerSurface.Binding(screen, 0, host.getId(), 0xccffeeee);
       binding.listen();
       host.addView(screen, new FrameLayout.LayoutParams(420, 1000));
       assertEquals(0xccffeeee, ((android.graphics.drawable.ColorDrawable)host.getBackground()).getColor());
@@ -60,7 +113,7 @@ public class AospCredentialLayoutTest {
       assertSame(original, host.getBackground());
       host.addView(screen);
       View incoming = new View(activity.get());
-      new AospBouncerSurface.Binding(incoming, host.getId(), 0xcc334455).listen();
+      new AospBouncerSurface.Binding(incoming, 0, host.getId(), 0xcc334455).listen();
       host.addView(incoming);
       host.removeView(screen);
       host.removeView(incoming);

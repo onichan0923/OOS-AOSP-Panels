@@ -9,7 +9,7 @@ import android.view.WindowManager;
 import android.widget.ViewFlipper;
 import java.lang.reflect.Method;
 
-/** Apply the ROM's AOSP scrim to the full security container, outside the width-limited keypad. */
+/** Keep the AOSP scrim behind the content scaled by the system's predictive Back callback. */
 final class AospBouncerSurface {
   private final Method surfaceColor;
 
@@ -26,9 +26,10 @@ final class AospBouncerSurface {
 
   void attach(View screen) {
     Context context = screen.getContext();
-    int host = context.getResources().getIdentifier("keyguard_security_container", "id", Protocol.TARGET);
+    int outer = context.getResources().getIdentifier("keyguard_bouncer_container", "id", Protocol.TARGET);
+    int content = context.getResources().getIdentifier("keyguard_security_container", "id", Protocol.TARGET);
     Integer color = color(context);
-    if (color != null) new Binding(screen, host, color).listen();
+    if (color != null) new Binding(screen, outer, content, color).listen();
   }
 
   private Integer color(Context context) {
@@ -46,20 +47,35 @@ final class AospBouncerSurface {
   }
 
   private static final class Surface extends ColorDrawable {
-    Drawable original;
+    private Drawable original;
     Surface(int color) { super(color); }
+
+    void apply(View view) {
+      Drawable current = view.getBackground();
+      if (current == this) return;
+      // A new input can attach before the previous input's detach callback.
+      original = current instanceof Surface previous ? previous.original : current;
+      view.setBackground(this);
+    }
+
+    void restore(View view) {
+      if (view != null && view.getBackground() == this) view.setBackground(original);
+      original = null;
+    }
   }
 
   static final class Binding implements View.OnAttachStateChangeListener, ViewTreeObserver.OnGlobalLayoutListener {
     private final View screen;
-    private final int hostId;
+    private final int outerId, contentId;
     private final Surface surface;
-    private View host;
+    private final Surface transparent = new Surface(0);
+    private View host, content;
     private ViewTreeObserver observer;
 
-    Binding(View screen, int hostId, int color) {
+    Binding(View screen, int outerId, int contentId, int color) {
       this.screen = screen;
-      this.hostId = hostId;
+      this.outerId = outerId;
+      this.contentId = contentId;
       surface = new Surface(color);
     }
 
@@ -69,10 +85,15 @@ final class AospBouncerSurface {
     }
 
     @Override public void onViewAttachedToWindow(View view) {
-      host = screen;
-      for (View ancestor = screen; hostId != 0 && ancestor != null;
+      for (View ancestor = screen; ancestor != null;
           ancestor = ancestor.getParent() instanceof View parent ? parent : null) {
-        if (ancestor.getId() == hostId) { host = ancestor; break; }
+        if (contentId != 0 && ancestor.getId() == contentId) content = ancestor;
+        if (outerId != 0 && ancestor.getId() == outerId) { host = ancestor; break; }
+      }
+      // On layouts without a dedicated bouncer parent, keep the original placement.
+      if (host == null) {
+        host = content != null ? content : screen;
+        content = null;
       }
       observer = screen.getViewTreeObserver();
       observer.addOnGlobalLayoutListener(this);
@@ -84,18 +105,17 @@ final class AospBouncerSurface {
       if (!screen.isShown() || (screen.getParent() instanceof ViewFlipper flipper
           && flipper.getCurrentView() != screen)) {
         restore();
-      } else if (host.getBackground() != surface) {
-        // A new input can attach before the previous input's detach callback.
-        Drawable current = host.getBackground();
-        surface.original = current instanceof Surface previous ? previous.original : current;
-        host.setBackground(surface);
+      } else {
+        surface.apply(host);
+        // The security container can supply its own opaque fallback when blur is off.
+        if (content != null && content.getBackground() != null) transparent.apply(content);
       }
     }
 
     // A SIM view can reuse the same flipper. Never leave the credential scrim behind.
     private void restore() {
-      if (host != null && host.getBackground() == surface) host.setBackground(surface.original);
-      surface.original = null;
+      transparent.restore(content);
+      surface.restore(host);
     }
 
     @Override public void onViewDetachedFromWindow(View view) {
@@ -103,6 +123,7 @@ final class AospBouncerSurface {
       restore();
       observer = null;
       host = null;
+      content = null;
     }
   }
 }
