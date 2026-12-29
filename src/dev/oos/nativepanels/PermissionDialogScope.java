@@ -29,6 +29,7 @@ final class PermissionDialogScope {
 
   private final Context context;
   private final Restarter restarter;
+  private final HostRestarts restarts;
   private final Handler main = new Handler(Looper.getMainLooper());
   private final Set<Observer> observers = new LinkedHashSet<>();
   private Backend backend;
@@ -56,6 +57,7 @@ final class PermissionDialogScope {
   PermissionDialogScope(Context context, Restarter restarter) {
     this.context = context.getApplicationContext();
     this.restarter = restarter;
+    restarts = new HostRestarts(this.context, List.of(PermissionDialogHook.PACKAGE));
   }
 
   void connect() {
@@ -105,6 +107,14 @@ final class PermissionDialogScope {
   void removeObserver(Observer observer) { observers.remove(observer); }
   State state() { return state; }
 
+  boolean needsRestart() { return state.canRestart() && restarts.needed(); }
+
+  private boolean granted(Backend service) {
+    List<String> result = service.scope();
+    restarts.observe(result);
+    return result.contains(PermissionDialogHook.PACKAGE);
+  }
+
   void bind(Backend next) {
     if (backend == next) return;
     backend = next;
@@ -128,7 +138,7 @@ final class PermissionDialogScope {
       return;
     }
     try {
-      if (backend.scope().contains(PermissionDialogHook.PACKAGE)) {
+      if (granted(backend)) {
         // The approval callback may arrive after onResume. Keep it alive so that the
         // explicit enable operation, rather than this passive query, applies the change.
         if (activeRequest != null) return;
@@ -161,7 +171,7 @@ final class PermissionDialogScope {
     Backend requested = backend;
     Object token = new Object();
     try {
-      if (requested.scope().contains(PermissionDialogHook.PACKAGE)) {
+      if (granted(requested)) {
         restartController();
         return;
       }
@@ -192,13 +202,14 @@ final class PermissionDialogScope {
 
   void restart() {
     refresh();
-    if (state.canRestart()) restartController();
+    if (needsRestart()) restartController();
   }
 
   private void restartController() {
     if (!enabled() || activeRestart != null) return;
     AtomicBoolean ticket = new AtomicBoolean(true);
     activeRestart = ticket;
+    restarts.started();
     update(State.ROOT_PENDING);
     try {
       restarter.restart(ticket::get,
@@ -213,7 +224,10 @@ final class PermissionDialogScope {
     ticket.set(false);
     activeRestart = null;
     update(switch (result) {
-      case REQUESTED, NOT_RUNNING -> State.READY;
+      case REQUESTED, NOT_RUNNING -> {
+        restarts.applied();
+        yield State.READY;
+      }
       case DENIED -> State.ROOT_DENIED;
       case TIMEOUT -> State.ROOT_TIMEOUT;
       case FAILED -> State.ROOT_FAILED;

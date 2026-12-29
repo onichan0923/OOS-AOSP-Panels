@@ -422,37 +422,41 @@ public class PermissionDialogScopeTest {
     }
   }
 
-  @Test public void existingScopeScreenOffersRestartAfterScopeIsGranted() {
-    service.packages = List.of(PermissionDialogHook.PACKAGE);
+  @Test public void savedEnabledScreenOffersRestartAfterScopeIsGranted() {
     setEnabled(true);
     useApplicationScope();
     try (ActivityController<MainActivity> controller =
         Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       MainActivity activity = controller.get();
       ShadowLooper.idleMainLooper();
-      assertEquals(View.GONE, status(activity).getVisibility());
       assertEquals(View.VISIBLE, retry(activity).getVisibility());
-      assertEquals(activity.getString(R.string.restart_permission), ((TextView) retry(activity)).getText().toString());
+      assertEquals(View.GONE, restart(activity).getVisibility());
+      service.packages = List.of(PermissionDialogHook.PACKAGE);
+      scope.refresh();
+      assertEquals(View.GONE, retry(activity).getVisibility());
+      assertEquals(View.GONE, status(activity).getVisibility());
+      assertEquals(View.VISIBLE, restart(activity).getVisibility());
+      assertEquals(activity.getString(R.string.restart_permission), ((TextView) restart(activity)).getText().toString());
       assertTrue(restarter.jobs.isEmpty());
 
-      retry(activity).performClick();
+      restart(activity).performClick();
       assertEquals(1, restarter.jobs.size());
       assertTrue(service.requests.isEmpty());
       assertEquals(activity.getString(R.string.permission_scope_root_pending),
           status(activity).getText().toString());
-      assertFalse(retry(activity).isEnabled());
+      assertEquals(View.GONE, restart(activity).getVisibility());
       restarter.finish(0, RootRestart.Result.DENIED);
       ShadowLooper.idleMainLooper();
       assertEquals(activity.getString(R.string.permission_scope_root_denied),
           status(activity).getText().toString());
-      assertEquals(View.VISIBLE, retry(activity).getVisibility());
-      retry(activity).performClick();
+      assertEquals(View.VISIBLE, restart(activity).getVisibility());
+      restart(activity).performClick();
       assertEquals(2, restarter.jobs.size());
       restarter.finish(1, RootRestart.Result.NOT_RUNNING);
       ShadowLooper.idleMainLooper();
       assertEquals(activity.getString(R.string.permission_scope_ready),
           status(activity).getText().toString());
-      assertTrue(retry(activity).isEnabled());
+      assertEquals(View.GONE, restart(activity).getVisibility());
     }
   }
 
@@ -476,12 +480,14 @@ public class PermissionDialogScopeTest {
       assertEquals(ADDED, scope.state());
       assertTrue(permissionSwitch(activity).isChecked());
       assertEquals(View.GONE, status(activity).getVisibility());
-      assertEquals(View.VISIBLE, retry(activity).getVisibility());
+      assertEquals(View.GONE, retry(activity).getVisibility());
+      assertEquals(View.GONE, restart(activity).getVisibility());
       assertTrue(service.requests.isEmpty());
       assertTrue(restarter.jobs.isEmpty());
       controller.recreate();
       ShadowLooper.idleMainLooper();
-      assertEquals(View.VISIBLE, retry(controller.get()).getVisibility());
+      assertEquals(View.GONE, retry(controller.get()).getVisibility());
+      assertEquals(View.GONE, restart(controller.get()).getVisibility());
       assertTrue(service.requests.isEmpty());
       assertTrue(restarter.jobs.isEmpty());
     }
@@ -509,6 +515,10 @@ public class PermissionDialogScopeTest {
 
   private TextView status(MainActivity activity) {
     return activity.getWindow().getDecorView().findViewWithTag("permission_scope_status");
+  }
+
+  private View restart(MainActivity activity) {
+    return activity.getWindow().getDecorView().findViewWithTag("permission_restart");
   }
 
   private View retry(MainActivity activity) {

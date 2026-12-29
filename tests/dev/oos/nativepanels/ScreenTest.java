@@ -27,6 +27,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -281,30 +283,74 @@ public class ScreenTest {
   }
 
   @Test
-  public void optionalHostsKeepRestartActionsWithoutScopeConfirmation() throws Exception {
+  public void optionalRestartsFollowTheWholeGroupAndStaySeparateFromSetup() throws Exception {
     try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
-      MainActivity activity = screen.get();
-      View root = activity.getWindow().getDecorView();
-      Method update = Reflect.method(MainActivity.class, "updateHostScope", OptionalSettingsScope.State.class, OptionalSettingsScope.class);
-      for (String tag : new String[]{"screenshot", "launcher", "share", "appInfo"}) {
-        OptionalSettingsScope scope = (OptionalSettingsScope)Reflect.get(activity, tag + "Scope");
-        View status = root.findViewWithTag(tag + "_scope_status");
-        TextView button = root.findViewWithTag(tag + "_scope_retry");
-        update.invoke(activity, OptionalSettingsScope.State.MISSING, scope);
-        assertEquals(View.VISIBLE, status.getVisibility());
-        update.invoke(activity, OptionalSettingsScope.State.ADDED, scope);
-        assertEquals(View.GONE, status.getVisibility());
-        assertEquals(View.VISIBLE, button.getVisibility());
-        assertTrue(button.isEnabled());
-        assertEquals(activity.getString(switch (tag) {
+      View root = screen.get().getWindow().getDecorView();
+      for (String tag : new String[]{"permission", "bluetooth", "appInfo", "share", "screenshot", "launcher"}) {
+        MaterialCardView card = itemFor(root.findViewWithTag(tag + "_scope_retry"));
+        ViewGroup list = (ViewGroup)card.getParent();
+        ViewGroup page = (ViewGroup)list.getParent();
+        TextView button = root.findViewWithTag(tag + "_restart");
+        assertSame(tag, page, button.getParent());
+        assertTrue(tag, page.indexOfChild(button) > page.indexOfChild(list));
+        assertEquals(tag, View.GONE, button.getVisibility());
+        assertEquals(screen.get().getString(switch (tag) {
+          case "permission" -> R.string.restart_permission;
+          case "bluetooth" -> R.string.restart_bluetooth;
           case "share" -> R.string.restart_share;
           case "appInfo" -> R.string.restart_settings;
           case "screenshot" -> R.string.restart_screenshot;
           default -> R.string.restart_launcher;
         }), button.getText());
-        update.invoke(activity, OptionalSettingsScope.State.ROOT_FAILED, scope);
-        assertEquals(View.VISIBLE, status.getVisibility());
       }
+    }
+  }
+
+  @Test
+  public void settingsRestartsMergeAndClearTogetherButLeaveSharePending() throws Exception {
+    PanelApplication app = (PanelApplication)org.robolectric.RuntimeEnvironment.getApplication();
+    class Service implements OptionalSettingsScope.Backend {
+      List<String> packages = List.of();
+      public List<String> scope() { return packages; }
+      public void request(List<String> hosts, OptionalSettingsScope.Result result) {
+        fail("Refreshing scope must not request a grant");
+      }
+    }
+    Service service = new Service();
+    CombinedQsSettings.setEnabled(app, AppInfoOpenSettingsProvider.KEY, true);
+    CombinedQsSettings.setEnabled(app, CombinedQsSettings.BLUETOOTH_DETAILS, true);
+    CombinedQsSettings.setEnabled(app, CombinedQsSettings.SHARE_SHEET, true);
+    var jobs = new ArrayList<OptionalSettingsScope.RestartResult>();
+    var bluetooth = new BluetoothDetailsScope(app, (allowed, result) -> jobs.add(result));
+    ReflectionHelpers.setField(app, "bluetoothDetailsScope", bluetooth);
+    bluetooth.bind(service);
+    app.appInfoScope().bind(service);
+    app.shareScope().bind(service);
+    try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      View root = screen.get().getWindow().getDecorView();
+      openPage(root, SettingsPage.SYSTEM);
+      View single = root.findViewWithTag("appInfo_restart");
+      View both = root.findViewWithTag("bluetooth_restart");
+      View share = root.findViewWithTag("share_restart");
+      assertFalse(single.isShown() || both.isShown() || share.isShown());
+      service.packages = List.of(BluetoothDetailsSettings.SETTINGS_PACKAGE,
+          BluetoothDetailsSettings.WIRELESS_PACKAGE, ShareSheetHook.PACKAGE);
+      app.appInfoScope().refresh();
+      assertTrue(single.isShown());
+      bluetooth.refresh();
+      app.shareScope().refresh();
+      assertFalse(single.isShown());
+      assertTrue(both.isShown() && share.isShown());
+      capture(root, "system-restarts.png");
+      both.performClick();
+      assertEquals(1, jobs.size());
+      assertFalse(single.isShown() || both.isShown());
+      jobs.get(0).completed(RootRestart.Result.REQUESTED);
+      settlePage();
+      assertFalse(single.isShown() || both.isShown());
+      assertTrue(share.isShown());
+      assertFalse(app.appInfoScope().needsRestart());
+      assertFalse(bluetooth.needsRestart());
     }
   }
 

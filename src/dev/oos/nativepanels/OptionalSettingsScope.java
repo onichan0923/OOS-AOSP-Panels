@@ -18,7 +18,7 @@ class OptionalSettingsScope {
     OFF, CONNECTING, MISSING, REQUESTING, ADDED, FAILED, UNAVAILABLE,
     ROOT_PENDING, READY, ROOT_DENIED, ROOT_TIMEOUT, ROOT_FAILED;
     boolean canRestart() {
-      return this == ADDED || this == READY || this == ROOT_DENIED || this == ROOT_TIMEOUT || this == ROOT_FAILED;
+      return this == ADDED || this == ROOT_DENIED || this == ROOT_TIMEOUT || this == ROOT_FAILED;
     }
   }
 
@@ -53,6 +53,7 @@ class OptionalSettingsScope {
   private final String preference;
   private final List<String> packages;
   private final Restarter restarter;
+  private final HostRestarts restarts;
   private final boolean restartOnGrant;
   private final Handler main = new Handler(Looper.getMainLooper());
   private final Set<Observer> observers = new LinkedHashSet<>();
@@ -75,6 +76,7 @@ class OptionalSettingsScope {
     this.preference = preference;
     this.packages = List.copyOf(packages);
     this.restarter = restarter;
+    restarts = restarter == null ? null : new HostRestarts(this.context, this.packages);
   }
 
   void connect() {
@@ -124,6 +126,16 @@ class OptionalSettingsScope {
   void removeObserver(Observer observer) { observers.remove(observer); }
   State state() { return state; }
 
+  boolean needsRestart() {
+    return restarts != null && state.canRestart() && restarts.needed();
+  }
+
+  private List<String> granted(Backend service) {
+    List<String> result = service.scope();
+    if (restarts != null) restarts.observe(result);
+    return result;
+  }
+
   void bind(Backend next) {
     if (backend == next) return;
     backend = next;
@@ -147,7 +159,7 @@ class OptionalSettingsScope {
       return;
     }
     try {
-      if (backend.scope().containsAll(packages)) {
+      if (granted(backend).containsAll(packages)) {
         // The approval callback may arrive after onResume. Keep it alive so that the
         // explicit enable operation, rather than this passive query, applies the change.
         if (activeRequest != null) return;
@@ -181,7 +193,7 @@ class OptionalSettingsScope {
     Object token = new Object();
     try {
       List<String> missing = new ArrayList<>(packages);
-      missing.removeAll(requested.scope());
+      missing.removeAll(granted(requested));
       if (missing.isEmpty()) {
         applyScope();
         return;
@@ -214,7 +226,7 @@ class OptionalSettingsScope {
     try {
       // A previously granted host can be removed while the missing-host prompt is open.
       // All required hosts must still be scoped when this explicit setup operation applies.
-      if (requested.scope().containsAll(packages)) applyScope();
+      if (granted(requested).containsAll(packages)) applyScope();
       else update(State.MISSING);
     } catch (RuntimeException unavailable) {
       update(State.UNAVAILABLE);
@@ -233,12 +245,13 @@ class OptionalSettingsScope {
   void restart() {
     if (restarter == null) return;
     refresh();
-    if (state.canRestart()) startRestart();
+    if (needsRestart()) startRestart();
   }
 
   private void startRestart() {
     AtomicBoolean ticket = new AtomicBoolean(true);
     activeRestart = ticket;
+    restarts.started();
     update(State.ROOT_PENDING);
     try {
       restarter.restart(ticket::get,
@@ -253,7 +266,10 @@ class OptionalSettingsScope {
     ticket.set(false);
     activeRestart = null;
     update(switch (result) {
-      case REQUESTED, NOT_RUNNING -> State.READY;
+      case REQUESTED, NOT_RUNNING -> {
+        restarts.applied();
+        yield State.READY;
+      }
       case DENIED -> State.ROOT_DENIED;
       case TIMEOUT -> State.ROOT_TIMEOUT;
       case FAILED -> State.ROOT_FAILED;

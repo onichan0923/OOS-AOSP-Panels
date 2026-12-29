@@ -477,13 +477,7 @@ public final class MainActivity extends AppCompatActivity {
     groups.add(new ExpandableSettings(haptics, this::hasHapticsTarget,
         shown -> channels.setShapeAppearanceModel(shown ? innerShape : lastShape)));
 
-    quickRestart = new MaterialButton(this);
-    quickRestart.setTag("quick_restart");
-    quickRestart.setIconResource(R.drawable.ic_refresh);
-    quickRestart.setText(R.string.restart_ui);
-    quickRestart.setOnClickListener(v -> confirmRestart());
-    margin(quickRestart, 12, 0);
-    page.addView(quickRestart);
+    quickRestart = restartAction(page, "quick", R.string.restart_ui, this::confirmRestart);
 
     // Keep the heading and the preview hint inside the animated container.
     LinearLayout oosGroup = column();
@@ -529,6 +523,7 @@ public final class MainActivity extends AppCompatActivity {
         new Option(CombinedQsSettings.HIDE_MIND_SPACE, R.string.screenshot_show_mind_space, R.drawable.ic_bookmark_add),
         new Option(CombinedQsSettings.SHOW_DELETE, R.string.screenshot_show_delete, R.drawable.ic_screenshot_delete));
     feature(previews, Protocol.CLIPBOARD_TOAST, R.string.clipboard_sync_toast, 0, R.drawable.ic_dnd);
+    restartAction(page, SCREENSHOT.tag(), SCREENSHOT.restart(), screenshotScope::restart);
   }
 
   private void buildSystem(LinearLayout page) {
@@ -539,6 +534,10 @@ public final class MainActivity extends AppCompatActivity {
     feature(system, "ime", R.string.ime, 0, R.drawable.ic_keyboard);
     feature(system, AppInfoOpenSettingsProvider.KEY, R.string.app_info_open, 0, R.drawable.ic_app_info);
     feature(system, CombinedQsSettings.SHARE_SHEET, R.string.share_sheet, 0, R.drawable.ic_screenshot_share);
+    restartAction(page, "permission", R.string.restart_permission, permissionScope::restart);
+    restartAction(page, "bluetooth", R.string.restart_bluetooth, bluetoothDetailsScope::restart);
+    restartAction(page, APP_INFO.tag(), APP_INFO.restart(), appInfoScope::restart);
+    restartAction(page, SHARE.tag(), SHARE.restart(), shareScope::restart);
   }
 
   private void buildLauncher(LinearLayout page) {
@@ -546,6 +545,7 @@ public final class MainActivity extends AppCompatActivity {
     addLauncherShape(launcher);
     feature(launcher, CombinedQsSettings.LAUNCHER_ICONS, R.string.launcher_icons,
         R.string.launcher_icons_desc, R.drawable.ic_refresh);
+    restartAction(page, LAUNCHER.tag(), LAUNCHER.restart(), launcherScope::restart);
   }
 
   private void buildAbout(LinearLayout page) {
@@ -825,6 +825,18 @@ public final class MainActivity extends AppCompatActivity {
     handler.postDelayed(() -> request("status", null, false), 1800);
   }
 
+  private MaterialButton restartAction(LinearLayout page, String tag, int label, Runnable action) {
+    MaterialButton button = new MaterialButton(this);
+    button.setTag(tag + "_restart");
+    button.setIconResource(R.drawable.ic_refresh);
+    button.setText(label);
+    button.setOnClickListener(v -> action.run());
+    button.setVisibility(View.GONE);
+    margin(button, 12, 0);
+    page.addView(button);
+    return button;
+  }
+
   private MaterialButton secondaryAction(LinearLayout body, String tag) {
     MaterialButton action = new MaterialButton(this, null,
         com.google.android.material.R.attr.materialButtonTonalStyle);
@@ -961,8 +973,9 @@ public final class MainActivity extends AppCompatActivity {
     };
     status.setVisibility(text == 0 ? View.GONE : View.VISIBLE);
     if (text != 0) status.setText(text);
-    updateScopeButton(retry, state, R.string.permission_scope_retry,
-        labels.restart(), scope::request, scope::restart);
+    updateSetupButton(retry, state, R.string.permission_scope_retry, scope::request);
+    if (scope == appInfoScope) updateSettingsRestarts();
+    else showRestart(tag, scope.needsRestart());
   }
 
   private void updatePermissionScope(OptionalSettingsScope.State state) {
@@ -982,8 +995,8 @@ public final class MainActivity extends AppCompatActivity {
     };
     permissionScopeStatus.setVisibility(message == 0 ? View.GONE : View.VISIBLE);
     if (message != 0) permissionScopeStatus.setText(message);
-    updateScopeButton(permissionScopeRetry, state, R.string.permission_scope_retry, R.string.restart_permission,
-        permissionScope::request, permissionScope::restart);
+    updateSetupButton(permissionScopeRetry, state, R.string.permission_scope_retry, permissionScope::request);
+    showRestart("permission", permissionScope.needsRestart());
   }
 
   private void updateBluetoothScope(BluetoothDetailsScope.State state) {
@@ -1003,19 +1016,31 @@ public final class MainActivity extends AppCompatActivity {
     };
     bluetoothScopeStatus.setVisibility(message == 0 ? View.GONE : View.VISIBLE);
     if (message != 0) bluetoothScopeStatus.setText(message);
-    updateScopeButton(bluetoothScopeRetry, state, R.string.bluetooth_scope_retry, R.string.restart_bluetooth,
-        bluetoothDetailsScope::request, bluetoothDetailsScope::restart);
+    updateSetupButton(bluetoothScopeRetry, state, R.string.bluetooth_scope_retry, bluetoothDetailsScope::request);
+    updateSettingsRestarts();
   }
 
-  private void updateScopeButton(MaterialButton button, OptionalSettingsScope.State state, int setupLabel,
-      int restartLabel, Runnable setup, Runnable restart) {
-    boolean pending = state == OptionalSettingsScope.State.ROOT_PENDING;
-    boolean scoped = pending || state.canRestart();
-    boolean visible = scoped || state == OptionalSettingsScope.State.MISSING
+  // Restarting the Bluetooth settings apps includes the Settings process used by App info.
+  private void updateSettingsRestarts() {
+    boolean busy = bluetoothDetailsScope.state() == OptionalSettingsScope.State.ROOT_PENDING
+        || appInfoScope.state() == OptionalSettingsScope.State.ROOT_PENDING;
+    boolean both = bluetoothDetailsScope.needsRestart();
+    showRestart("bluetooth", !busy && both);
+    showRestart(APP_INFO.tag(), !busy && !both && appInfoScope.needsRestart());
+  }
+
+  private void showRestart(String tag, boolean needed) {
+    View button = pageHost.findViewWithTag(tag + "_restart");
+    button.setEnabled(needed);
+    button.setVisibility(needed ? View.VISIBLE : View.GONE);
+  }
+
+  private void updateSetupButton(MaterialButton button, OptionalSettingsScope.State state, int label, Runnable setup) {
+    boolean visible = state == OptionalSettingsScope.State.MISSING
         || state == OptionalSettingsScope.State.FAILED || state == OptionalSettingsScope.State.UNAVAILABLE;
-    button.setText(scoped ? restartLabel : setupLabel);
-    button.setOnClickListener(v -> { if (scoped) restart.run(); else setup.run(); });
-    button.setEnabled(visible && !pending);
+    button.setText(label);
+    button.setOnClickListener(v -> setup.run());
+    button.setEnabled(visible);
     button.setVisibility(visible ? View.VISIBLE : View.GONE);
   }
 

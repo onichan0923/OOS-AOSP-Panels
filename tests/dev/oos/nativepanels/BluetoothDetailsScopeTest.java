@@ -286,25 +286,29 @@ public class BluetoothDetailsScopeTest {
 
   @Test public void savedEnabledScreenOffersRestartAfterScopeIsGranted() {
     setEnabled(true);
-    service.packages = List.of(SETTINGS, WIRELESS);
     useApplicationScope();
     try (ActivityController<MainActivity> controller =
         Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       MainActivity activity = controller.get();
       ShadowLooper.idleMainLooper();
+      assertEquals(View.VISIBLE, retry(activity).getVisibility());
+      assertEquals(View.GONE, restart(activity).getVisibility());
+      service.packages = List.of(SETTINGS, WIRELESS);
+      scope.refresh();
+      assertEquals(View.GONE, retry(activity).getVisibility());
       assertTrue(service.requests.isEmpty());
       assertTrue(restarter.jobs.isEmpty());
-      assertEquals(View.VISIBLE, retry(activity).getVisibility());
-      assertEquals(activity.getString(R.string.restart_bluetooth), ((TextView) retry(activity)).getText().toString());
-      retry(activity).performClick();
+      assertEquals(View.VISIBLE, restart(activity).getVisibility());
+      assertEquals(activity.getString(R.string.restart_bluetooth), ((TextView) restart(activity)).getText().toString());
+      restart(activity).performClick();
       assertEquals(1, restarter.jobs.size());
       restarter.finish(0, RootRestart.Result.DENIED);
       ShadowLooper.idleMainLooper();
       assertEquals(activity.getString(R.string.bluetooth_scope_root_denied), status(activity).getText().toString());
-      assertEquals(View.VISIBLE, retry(activity).getVisibility());
+      assertEquals(View.VISIBLE, restart(activity).getVisibility());
       toggle(activity).performClick();
       assertEquals(View.GONE, status(activity).getVisibility());
-      assertEquals(View.GONE, retry(activity).getVisibility());
+      assertEquals(View.GONE, restart(activity).getVisibility());
     }
   }
 
@@ -328,12 +332,14 @@ public class BluetoothDetailsScopeTest {
       assertEquals(ADDED, scope.state());
       assertTrue(toggle(activity).isChecked());
       assertEquals(View.GONE, status(activity).getVisibility());
-      assertEquals(View.VISIBLE, retry(activity).getVisibility());
+      assertEquals(View.GONE, retry(activity).getVisibility());
+      assertEquals(View.GONE, restart(activity).getVisibility());
       assertTrue(service.requests.isEmpty());
       assertTrue(restarter.jobs.isEmpty());
       controller.recreate();
       ShadowLooper.idleMainLooper();
-      assertEquals(View.VISIBLE, retry(controller.get()).getVisibility());
+      assertEquals(View.GONE, retry(controller.get()).getVisibility());
+      assertEquals(View.GONE, restart(controller.get()).getVisibility());
       assertTrue(service.requests.isEmpty());
       assertTrue(restarter.jobs.isEmpty());
     }
@@ -361,6 +367,10 @@ public class BluetoothDetailsScopeTest {
 
   private TextView status(MainActivity activity) {
     return activity.getWindow().getDecorView().findViewWithTag("bluetooth_scope_status");
+  }
+
+  private View restart(MainActivity activity) {
+    return activity.getWindow().getDecorView().findViewWithTag("bluetooth_restart");
   }
 
   private View retry(MainActivity activity) {

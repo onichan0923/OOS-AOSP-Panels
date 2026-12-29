@@ -15,6 +15,7 @@ import android.graphics.drawable.Drawable;
 import android.os.Looper;
 import android.os.Process;
 import android.os.UserHandle;
+import android.provider.Settings;
 import io.github.libxposed.api.XposedInterface;
 import java.io.File;
 import java.lang.reflect.Method;
@@ -479,7 +480,7 @@ public class LauncherIconRefreshTest {
     try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       screen.get().getWindow().getDecorView().findViewWithTag(SettingsPage.LAUNCHER).performClick();
       settle();
-      android.widget.Button button = screen.get().getWindow().getDecorView().findViewWithTag("launcher_scope_retry");
+      android.widget.Button button = screen.get().getWindow().getDecorView().findViewWithTag("launcher_restart");
       assertEquals(screen.get().getString(R.string.restart_launcher), button.getText());
       assertTrue(button.isShown());
       button.performClick();
@@ -488,9 +489,59 @@ public class LauncherIconRefreshTest {
       assertEquals(1, jobs.size());
       jobs.get(0).completed(RootRestart.Result.REQUESTED);
       settle();
-      assertTrue(button.isEnabled());
+      assertFalse(button.isShown());
       assertEquals(OptionalSettingsScope.State.READY, scope.state());
+      scope.request(); // Shape changes are delivered live to an already scoped launcher.
+      assertFalse(button.isShown());
+      assertEquals(1, jobs.size());
     }
+  }
+
+  @Test public void manualRestartsSurviveReopeningUntilAppliedOrRebooted() {
+    var jobs = new java.util.ArrayList<OptionalSettingsScope.RestartResult>();
+    var key = CombinedQsSettings.LAUNCHER_ICONS;
+    var hosts = List.of(LauncherIconRefresh.PACKAGE);
+    class Service implements OptionalSettingsScope.Backend {
+      List<String> packages = hosts;
+      public List<String> scope() { return packages; }
+      public void request(List<String> missing, OptionalSettingsScope.Result result) {
+        fail("An existing grant does not require another request");
+      }
+      OptionalSettingsScope open() {
+        var scope = new OptionalSettingsScope(context, key, hosts, (allowed, result) -> jobs.add(result), false);
+        scope.bind(this);
+        return scope;
+      }
+    }
+    Service service = new Service();
+    Settings.Global.putInt(context.getContentResolver(), Settings.Global.BOOT_COUNT, 10);
+    assertTrue(CombinedQsSettings.setEnabled(context, key, true));
+    var scope = service.open();
+    scope.request();
+    scope.restart();
+    assertFalse(scope.needsRestart());
+    assertTrue(jobs.isEmpty());
+    service.packages = List.of();
+    scope.refresh();
+    assertFalse(scope.needsRestart());
+    service.packages = hosts;
+    scope = service.open();
+    assertTrue(scope.needsRestart());
+    scope.restart();
+    assertFalse(scope.needsRestart());
+    jobs.get(0).completed(RootRestart.Result.TIMEOUT);
+    settle();
+    assertTrue(scope.needsRestart());
+    service.open().restart();
+    jobs.get(1).completed(RootRestart.Result.NOT_RUNNING);
+    settle();
+    assertFalse(service.open().needsRestart());
+    service.packages = List.of();
+    scope.refresh();
+    service.packages = hosts;
+    assertTrue(service.open().needsRestart());
+    Settings.Global.putInt(context.getContentResolver(), Settings.Global.BOOT_COUNT, 11);
+    assertFalse(service.open().needsRestart());
   }
 
   @Test public void systemLauncherCanReadItsSwitchWithoutASystemUiPermission() {
