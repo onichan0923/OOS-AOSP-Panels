@@ -21,6 +21,51 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
 public class ChannelPanelTest {
+  @Test public void peopleClassificationMatchesTheThreeSystemUiLayouts() {
+    assertEquals("notification_2025_info", NotificationControls.kind(0).layout);
+    assertEquals("notification_2025_partial_conversation_info", NotificationControls.kind(1).layout);
+    assertEquals("notification_2025_conversation_info", NotificationControls.kind(2).layout);
+    assertSame(NotificationControls.kind(2), NotificationControls.kind(3));
+    assertNull(NotificationControls.kind(-1));
+    assertNull(NotificationControls.kind(4));
+  }
+
+  @Test public void revealOriginBelongsToTheSameEntryAndCurrentRowBounds() {
+    View row = new Row();
+    row.layout(0, 0, 120, 70);
+    Object entry = new Object();
+    var press = new NotificationControls.Press(new java.lang.ref.WeakReference<>(entry), 90, 50);
+    assertTrue(press.matches(entry, row));
+    assertFalse(press.matches(new Object(), row));
+    row.layout(0, 0, 120, 44);
+    assertFalse(press.matches(entry, row));
+    row.layout(0, 0, 120, 70);
+    press.entry().clear();
+    assertFalse(press.matches(entry, row));
+  }
+
+  static final class Guts {
+    final View row = new Row();
+    final Object item = new Object();
+    int calls;
+    boolean openGuts(View source, int x, int y, Object selected) {
+      assertSame(row, source);
+      assertSame(item, selected);
+      assertEquals(42, x);
+      assertEquals(27, y);
+      return ++calls == 1;
+    }
+  }
+
+  @Test public void inlineRequestUsesTheSystemEntryPointOnceAndPreservesRefusal() throws Throwable {
+    var manager = new Guts();
+    Method open = Reflect.method(Guts.class, "openGuts", View.class, int.class, int.class, Object.class);
+    var request = new NotificationControls.Request(manager, open, manager.item, 42, 27, "NotificationInfo");
+    assertTrue(request.show(manager.row));
+    assertFalse(request.show(manager.row));
+    assertEquals(2, manager.calls);
+  }
+
   static class Menu {
     static class $ExternalSyntheticLambda8 { Object invoke() { return this; } }
     static class $ExternalSyntheticLambda9 { Object invoke(int value) { return value; } }

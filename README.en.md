@@ -12,7 +12,7 @@
 | --- | --- |
 | Quick Settings and status bar | AOSP tiles and brightness slider, media cards, two columns in landscape, optional clock seconds, estimated battery time in expanded Quick Settings, clock and date shortcuts to alarms and calendar, a separate Android screen recording tile and the AOSP battery icon |
 | OOS Quick Settings | Replace individual panels for Internet, Bluetooth, media output, Do Not Disturb, flashlight brightness, user switching and privacy |
-| Notifications | Long-press to manage notification channels. In Classic mode with AOSP Quick Settings, the History, Clear all and Settings buttons use COE notification colors when available and system colors otherwise |
+| Notifications | Long-press an individual notification to adjust alerts or conversation settings. The channel editor remains available on systems without inline controls. In Classic mode with AOSP Quick Settings, the History, Clear all and Settings buttons use COE notification colors when available and system colors otherwise |
 | Lock screen | Optional AOSP PIN, password and pattern screens. Group extra notification icons in a pill. Use consistent text sizes or solid theme backgrounds for the bottom pills |
 | Screenshots | AOSP preview with options to hide Mind Space and add a delete button |
 | Clipboard | AOSP preview and an option to hide clipboard access notices for App Services and Link to Windows |

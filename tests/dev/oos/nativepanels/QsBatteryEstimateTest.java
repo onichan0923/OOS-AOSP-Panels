@@ -147,7 +147,56 @@ public class QsBatteryEstimateTest {
   }
 
   @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
-  public void longEstimateYieldsToDateAndIconsAndReturnsWhenSpaceAllows() {
+  public void weekdayYieldsToEstimateAndReturnsAfterIconsShrinkInBothDirections() {
+    for (int direction : new int[]{View.LAYOUT_DIRECTION_LTR, View.LAYOUT_DIRECTION_RTL}) {
+      ShadeDecor decor = new ShadeDecor(new FrameLayout(app), null, null);
+      decor.install();
+      FrameLayout host = decor.createHeaderHost(app);
+      LinearLayout row = (LinearLayout) host.getChildAt(0);
+      row.setLayoutDirection(direction);
+      var date = (android.widget.TextClock) row.getChildAt(1);
+      var estimate = (TextView) row.getChildAt(3);
+      estimate.setText("18:45 まで");
+      estimate.setVisibility(View.VISIBLE);
+      var icons = (LinearLayout) row.getChildAt(2);
+      View privacy = new View(app);
+      icons.addView(privacy, 60, 22);
+      decor.expansion(1f);
+      decor.positionHeader(Float.NaN, 0);
+      String full = date.getFormat24Hour().toString();
+      String shortDay = android.text.format.DateFormat.getBestDateTimePattern(date.getTextLocale(), "MMMd");
+      var sample = new android.widget.TextClock(app);
+      sample.setFormat12Hour(shortDay);
+      sample.setFormat24Hour(shortDay);
+      int compact = (int)Math.ceil(date.getPaint().measureText(sample.getText().toString()));
+      int height = decor.expandedHeight();
+      int width = 960;
+      for (int pass = 0; pass < 4; pass++) {
+        host.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+        host.layout(0, 0, width, height);
+        assertTrue(estimate.getWidth() > 0);
+        assertEquals(pass == 2 ? View.INVISIBLE : View.VISIBLE, date.getVisibility());
+        assertEquals(pass == 1 || pass == 2 ? shortDay : full, date.getFormat24Hour());
+        assertEquals(date.getFormat12Hour(), date.getFormat24Hour());
+        if (pass != 2) assertEquals(0, date.getLayout().getEllipsisCount(0));
+        if (direction == View.LAYOUT_DIRECTION_LTR) {
+          assertEquals(row.getPaddingLeft(), date.getLeft());
+          assertTrue(date.getRight() <= icons.getLeft());
+        } else {
+          assertEquals(row.getWidth() - row.getPaddingRight(), date.getRight());
+          assertTrue(date.getLeft() >= icons.getRight());
+        }
+        if (pass == 0) width -= date.getWidth() - compact - 3;
+        if (pass == 1) { privacy.getLayoutParams().width += 12; privacy.requestLayout(); }
+        if (pass == 2) privacy.setVisibility(View.GONE);
+      }
+      decor.dispose();
+    }
+  }
+
+  @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  public void oversizedEstimateYieldsToIconsAndReturnsWhenSpaceAllows() {
     ShadeDecor decor = new ShadeDecor(new FrameLayout(app), null, null);
     decor.install();
     FrameLayout host = decor.createHeaderHost(app);
@@ -168,18 +217,28 @@ public class QsBatteryEstimateTest {
     estimate.setVisibility(View.VISIBLE);
     decor.expansion(1f);
     View indicator = new View(app);
-    details.addView(indicator, 720, 22);
-    int[] widths = {960, 960, 960, 240, 960};
+    details.addView(indicator, 0, 22);
+    int[] widths = {960, 960, 960, 960, 240, 960};
+    int estimateWidth = 0;
     for (int i = 0; i < widths.length; i++) {
       int width = widths[i];
-      boolean occupied = i == 1;
-      indicator.setVisibility(occupied ? View.VISIBLE : View.GONE);
+      // Cover the old 720px indicator case and then leave too little room
+      // even for the estimate alone, independent of the test font's metrics.
+      indicator.getLayoutParams().width = i == 1 ? 720 : i == 2 ? 960 - 96 - estimateWidth : 0;
+      indicator.requestLayout();
       host.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
           View.MeasureSpec.makeMeasureSpec(decor.expandedHeight(), View.MeasureSpec.EXACTLY));
       host.layout(0, 0, width, decor.expandedHeight());
-      assertEquals(width == 960 && !occupied, estimate.getWidth() > 0);
+      if (i == 0) {
+        estimateWidth = estimate.getWidth();
+        assertTrue(estimateWidth > 0);
+      }
+      int space = width - row.getPaddingLeft() - row.getPaddingRight() - details.getWidth()
+          - ((LinearLayout.LayoutParams) date.getLayoutParams()).rightMargin;
+      assertEquals(space >= estimateWidth ? estimateWidth : 0, estimate.getWidth());
+      if (i == 2) assertEquals(0, estimate.getWidth());
       assertTrue(details.getWidth() >= 96);
-      if (width == 960 && !occupied) assertEquals(0, date.getLayout().getEllipsisCount(0));
+      if (date.getVisibility() == View.VISIBLE) assertEquals(0, date.getLayout().getEllipsisCount(0));
     }
     decor.dispose();
   }

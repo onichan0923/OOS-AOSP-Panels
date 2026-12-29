@@ -104,6 +104,30 @@ public class AospCredentialMotionTest {
     assertEquals(0, screen.getTranslationY(), 0);
   }
 
+  @Test public void lockHidesBeforeInflationAndRestoresOnCancelSimSwitchOrDetach() {
+    var transition = new AospBouncerSurface.EnteringLock();
+    View icon = new View(activity);
+    screen.addView(icon);
+    icon.setTransitionAlpha(.65f);
+    for (var mode : AospCredentialBouncerTest.FixedMode.values()) {
+      transition.begin(icon, mode);
+      transition.begin(icon, mode);
+      boolean credential = switch (mode) {
+        case PIN, PINFour, PINSix, Password, Pattern -> true;
+        default -> false;
+      };
+      assertEquals(credential ? 0f : .65f, icon.getTransitionAlpha(), 0);
+      transition.clear();
+      assertEquals(.65f, icon.getTransitionAlpha(), 0);
+    }
+    transition.begin(icon, AospCredentialBouncerTest.Mode.PIN);
+    transition.begin(icon, AospCredentialBouncerTest.Mode.SimPin);
+    assertEquals(.65f, icon.getTransitionAlpha(), 0);
+    transition.begin(icon, AospCredentialBouncerTest.Mode.Password);
+    screen.removeView(icon);
+    assertEquals(.65f, icon.getTransitionAlpha(), 0);
+  }
+
   @Test public void sharedTopLockRestoresAfterTheLastPageAndKeepsOemStateChanges() {
     var icon = new FrameLayout(activity);
     icon.setClickable(true);

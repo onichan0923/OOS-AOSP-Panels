@@ -129,6 +129,7 @@ final class AospCredentialBouncer {
     if (create.getReturnType() != controller || coreCreate.getReturnType() != controller
         || coreSelect.getReturnType() != void.class) throw new NoSuchMethodException("Credential factory changed");
     AospBouncerSurface surface = new AospBouncerSurface(runtime);
+    surface.installLockTransition(runtime);
     AospPinShapes pinShapes = new AospPinShapes();
     pinShapes.install(runtime);
     AospPinMotion pinMotion = new AospPinMotion();
@@ -224,6 +225,7 @@ final class AospCredentialBouncer {
     runtime.module.hook(coreSelect).setId("native-panels:credential-inflater-scope")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
           Object modeValue = chain.getArg(0);
+          if (!Boolean.TRUE.equals(enabled) || modeIndex(modeValue) < 0) surface.entering.clear();
           if (!ready || modeIndex(modeValue) < 0 || fixedPinIndex(modeValue) >= 0) return chain.proceed();
           Object owner = chain.getThisObject(), previous = coreInflater.get(owner);
           try {

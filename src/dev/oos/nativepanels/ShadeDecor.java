@@ -76,12 +76,8 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
   private float addedMotion, appliedMotion;
   private final int[] hostOrigin = new int[2];
   Object slider;
-  int dragStarts, mirrorClears, hapticRequests, hapticAccepted;
+  int dragStarts, mirrorClears;
   boolean dragging;
-  final java.util.WeakHashMap<Object, Boolean> hapticTiles = new java.util.WeakHashMap<>();
-  Object brightnessHaptics, brightnessHapticProvider;
-  int brightnessBand = -1;
-  long lastTick;
   final int panelPaddingTop;
   private final int panelVerticalPadding;
   private final int selectedRadius, unselectedRadius;
@@ -90,6 +86,8 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
   private final Context context;
   private final LinearLayout header, details;
   private final TextClock clock, date;
+  private String longDate, shortDate;
+  private boolean measuredBelowClock;
   private Object clockGraph;
   private final android.graphics.Rect clockBounds = new android.graphics.Rect();
   private final TextView battery, estimateLabel;
@@ -147,12 +145,12 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
       @Override protected void measureChildWithMargins(View child, int widthSpec, int widthUsed,
           int heightSpec, int heightUsed) {
         if (child == estimateLabel && MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
-          // Measure against the current icon group, including changes to the privacy chip.
-          // The weighted date gets its final width after the other children.
+          // Give the live icons and a complete estimate priority. The weighted
+          // date chooses its format once LinearLayout assigns the remaining space.
           var margins = (LinearLayout.LayoutParams) date.getLayoutParams();
           int needed = getPaddingLeft() + getPaddingRight() + clock.getMeasuredWidth()
-              + details.getMeasuredWidth() + margins.getMarginStart() + margins.getMarginEnd()
-              + textWidth(date) + textWidth(estimateLabel);
+              + details.getMeasuredWidth() + margins.leftMargin + margins.rightMargin
+              + textWidth(estimateLabel);
           if (needed > MeasureSpec.getSize(widthSpec)) {
             int zero = MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY);
             child.measure(zero, zero);
@@ -160,6 +158,17 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
           }
         }
         super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed);
+        if (child == clock) {
+          // The estimate appearing or disappearing already triggers measurement.
+          // Reclaim the clock's width in that second row without relaying out the
+          // Compose host during a swipe. In split shade the clock stays inline.
+          var margins = (LinearLayout.LayoutParams) date.getLayoutParams();
+          measuredBelowClock = estimateLabel.getVisibility() == VISIBLE && !splitLayout();
+          int start = measuredBelowClock ? -clock.getMeasuredWidth() : dp(10);
+          boolean rtl = getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+          margins.leftMargin = rtl ? dp(8) : start;
+          margins.rightMargin = rtl ? start : dp(8);
+        }
       }
 
       @Override protected void onConfigurationChanged(Configuration config) {
@@ -199,13 +208,10 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
       text.setIncludeFontPadding(false);
     }
     applyHeaderTypography();
-    date.setEllipsize(TextUtils.TruncateAt.END);
     header.addView(clock, new LinearLayout.LayoutParams(-2, -2));
     // The expanded date moves underneath the clock. Its touch target must stay
     // inside its parent even when its text is drawn to the start of the icon row.
     LinearLayout.LayoutParams fill = new LinearLayout.LayoutParams(0, -2, 1f);
-    fill.setMarginStart(dp(10));
-    fill.setMarginEnd(dp(8));
     header.addView(date, fill);
     header.addView(details, new LinearLayout.LayoutParams(-2, -2));
     header.addView(estimateLabel, new LinearLayout.LayoutParams(-2, -2));
@@ -468,9 +474,11 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     }
     // As in AOSP the two date positions fade separately. Move between them
     // only while the date is invisible, leaving the live icon group in place.
+    float offset = (rtl ? 1 : -1) * (clock.getWidth() + dp(10));
+    date.setTranslationX((p >= .58f ? offset : 0f) - (measuredBelowClock ? offset : 0f));
     date.setAlpha(p < .14f ? 1f - p / .14f : expandedAlpha);
-    clockTarget(date, open && opacity > 0f && date.getAlpha() > 0f && !preview.visible());
-    date.setTranslationX(p < .58f ? 0f : (rtl ? 1 : -1) * (clock.getWidth() + dp(10)));
+    clockTarget(date, open && opacity > 0f && date.getAlpha() > 0f
+        && date.getVisibility() == View.VISIBLE && !preview.visible());
   }
 
   void install() {
@@ -517,9 +525,11 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
       locale = current;
       clock.setTextLocale(current);
       date.setTextLocale(current);
-      String day = DateFormat.getBestDateTimePattern(current, "MMMEd");
-      date.setFormat12Hour(day);
-      date.setFormat24Hour(day);
+      longDate = DateFormat.getBestDateTimePattern(current, "MMMEd");
+      shortDate = DateFormat.getBestDateTimePattern(current, "MMMd");
+      date.setFormat12Hour(longDate);
+      date.setFormat24Hour(longDate);
+      date.requestLayout();
     }
     boolean seconds = runtime != null && runtime.enabled(Protocol.QS_CLOCK_SECONDS);
     // TextClock owns the visibility-aware ticker and the user's 12/24-hour selection.
@@ -548,8 +558,27 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     } catch (Throwable e) { layout.warn(e); }
   }
 
-  private static TextClock headerClock(Context context, boolean date) {
+  private TextClock headerClock(Context context, boolean date) {
     TextClock clock = new TextClock(context) {
+      @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        if (date && longDate != null) {
+          int available = MeasureSpec.getMode(widthSpec) == MeasureSpec.UNSPECIFIED
+              ? Integer.MAX_VALUE : MeasureSpec.getSize(widthSpec);
+          // Match VariableDayDate. Recheck the long form even after a narrow
+          // layout so removing a privacy chip restores the weekday immediately.
+          boolean longer = TextUtils.equals(getFormat24Hour(), longDate);
+          int full = longer ? textWidth(this) : (int) Math.ceil(android.text.Layout.getDesiredWidth(
+              DateFormat.format(longDate, System.currentTimeMillis()), getPaint()));
+          String pattern = full <= available ? longDate : shortDate;
+          if (!TextUtils.equals(getFormat24Hour(), pattern)) {
+            setFormat12Hour(pattern);
+            setFormat24Hour(pattern);
+          }
+          setVisibility(textWidth(this) <= available ? VISIBLE : INVISIBLE);
+        }
+        super.onMeasure(widthSpec, heightSpec);
+      }
+
       @Override public boolean dispatchTouchEvent(MotionEvent event) {
         if (date && event.getActionMasked() == MotionEvent.ACTION_DOWN
             && !overDateText(this, event.getX())) return false;
@@ -611,7 +640,6 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     return clockBounds.contains((int)Math.floor(x - location[0]), (int)Math.floor(y - location[1]));
   }
 
-  // The date view uses the remaining width of the status row for ellipsizing.
   // Keep the blank space between the glyphs and status icons available for swipes.
   private static boolean overDateText(TextClock view, float x) {
     android.text.Layout text = view.getLayout();
@@ -639,17 +667,12 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     return false;
   }
 
-  void feedback(int effect) {
-    hapticRequests++;
-    if (frame.performHapticFeedback(effect)) hapticAccepted++;
-  }
-
   String report() {
     return "QS layout: headerInContent=" + (headerHost != null && headerHost.isAttachedToWindow() && headerHost.getParent() != frame) + " split=" + splitLayout() + " lastSplitHeader=" + lastSharedWidth + "x" + lastSharedHeight + " oosIconsHidden=" + splitChrome.suppressed() + " inset(portrait/split)=" + lastPortraitInset + "/" + lastSplitInset + " headerY=" + headerTranslation + " header=" + header.getHeight() + "px mode=" + (hasAutomaticBrightness ? "supported" : "unavailable")
         + " iconGroup=" + (statusIcons == null ? "none" : statusIcons.status()) + " estimate=" + estimate.status()
         + " brightnessInSlider=" + buttons.keySet().stream().anyMatch(View::isAttachedToWindow) + " brightnessObserver=" + (resolver != null)
         + " inlineDragStarts=" + dragStarts + " previews=" + preview.shown + " previewActive=" + preview.visible() + " mirrorClears=" + mirrorClears
-        + " hapticsAccepted/requests=" + hapticAccepted + "/" + hapticRequests;
+        + " haptics=SystemUI";
   }
 
   void setOpen(boolean value, boolean restricted) {
@@ -683,7 +706,6 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     if (!value) {
       resetPlacement(false);
       if (statusIcons != null) statusIcons.sample();
-      brightnessBand = -1;
       dragging = false;
       preview.reset();
       header.setVisibility(View.INVISIBLE);
@@ -729,9 +751,6 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     buttonFactory = null;
     buttons.clear();
     slider = null;
-    hapticTiles.clear();
-    brightnessHaptics = null;
-    brightnessHapticProvider = null;
   }
 
   private void listen(boolean enable) {

@@ -7,12 +7,14 @@ import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 import android.widget.ViewFlipper;
+import io.github.libxposed.api.XposedInterface;
 import java.lang.reflect.Method;
 import java.util.WeakHashMap;
 
 /** Keep the AOSP scrim behind the content scaled by the system's predictive Back callback. */
 final class AospBouncerSurface {
   private final Method surfaceColor;
+  final EnteringLock entering = new EnteringLock();
 
   AospBouncerSurface(PanelRuntime runtime) {
     Method method = null;
@@ -23,6 +25,59 @@ final class AospBouncerSurface {
       // Older SystemUI branches may only ship the fallback resource.
     }
     surfaceColor = method;
+  }
+
+  void installLockTransition(PanelRuntime runtime) {
+    try {
+      Class<?> ext = runtime.type("com.oplus.keyguard.OplusLockIconViewExImpl");
+      Method changed = ext.getDeclaredMethod("onKeyguardBouncerStateChanged", boolean.class);
+      Method view = Reflect.method(ext, "getView");
+      Class<?> lockView = runtime.type("com.android.keyguard.OplusLockIconView");
+      runtime.module.hook(changed).setId("native-panels:credential-lock-transition")
+          .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
+            // This callback immediately tints the lock white, before the async flipper
+            // has a visible page. Let the ROM restore its wallpaper tint before release.
+            if (!Boolean.TRUE.equals(chain.getArg(0)) || !Boolean.TRUE.equals(runtime.credentialBouncer.choice())) {
+              try { return chain.proceed(); }
+              finally { entering.clear(); }
+            }
+            if (runtime.graph != null && view.invoke(chain.getThisObject()) instanceof View icon
+                && lockView.isInstance(icon) && icon.isAttachedToWindow()) {
+              Object model = runtime.provider("keyguardSecurityModelProvider");
+              Object user = Reflect.call(runtime.provider("selectedUserInteractorProvider"), "getSelectedUserId");
+              Object mode = Reflect.invoke(Reflect.method(model.getClass(), "getSecurityMode", int.class), model, user);
+              entering.begin(icon, mode);
+            }
+            return chain.proceed();
+          });
+      runtime.module.deoptimize(runtime.type("com.android.keyguard.OplusLegacyLockIconViewController$4")
+          .getDeclaredMethod("onKeyguardBouncerStateChanged", boolean.class));
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+      // The per-page binding still handles ROMs without this callback.
+    }
+  }
+
+  static final class EnteringLock implements View.OnAttachStateChangeListener {
+    private View icon;
+
+    void begin(View next, Object mode) {
+      if (AospCredentialBouncer.modeIndex(mode) < 0) { clear(); return; }
+      if (icon == next) return;
+      clear();
+      icon = next;
+      LockIcon.hide(next);
+      next.addOnAttachStateChangeListener(this);
+    }
+
+    void clear() {
+      if (icon == null) return;
+      icon.removeOnAttachStateChangeListener(this);
+      LockIcon.release(icon);
+      icon = null;
+    }
+
+    @Override public void onViewAttachedToWindow(View view) {}
+    @Override public void onViewDetachedFromWindow(View view) { clear(); }
   }
 
   void attach(View screen) {

@@ -228,19 +228,6 @@ public class CombinedInputTest {
     assertEquals("QS touch: parentPass=1", saved.text());
   }
 
-  @Test public void brightnessFeedbackUsesDistinctEndpointsAndThrottlesDenseMoves() {
-    int start = CombinedHaptics.band(0f), middle = CombinedHaptics.band(.5f), end = CombinedHaptics.band(1f);
-    assertNotEquals(start, CombinedHaptics.band(.001f));
-    assertNotEquals(end, CombinedHaptics.band(.999f));
-    assertTrue(CombinedHaptics.sliderEffect(-1, middle, 0) >= 0);
-    assertEquals(-1, CombinedHaptics.sliderEffect(middle, middle, 100));
-    assertEquals(-1, CombinedHaptics.sliderEffect(middle, middle + 1, 15));
-    assertTrue(CombinedHaptics.sliderEffect(middle, middle + 1, 50) >= 0);
-    assertEquals(android.view.HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE, CombinedHaptics.sliderEffect(middle, end, 5));
-    assertEquals(-1, CombinedHaptics.sliderEffect(end, end, 100));
-    assertEquals(-1, CombinedHaptics.sliderEffect(start, CombinedHaptics.band(Float.NaN), 100));
-  }
-
   @Test public void wideConnectivityBodyOpensDetailsAndOnlyVendorIconUsesPrimaryToggle() {
     String vendor = "com.oplus.systemui.qs.tiles.OplusBluetoothTile";
     assertEquals(CombinedTileClicks.Action.PANEL, CombinedTileClicks.action(false, vendor, 1, false, false));

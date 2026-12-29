@@ -360,7 +360,6 @@ final class ShadeLayout {
       if (!start) {
         if (owner.dragging) owner.preview.reset();
         owner.mirrorClears++;
-        owner.brightnessBand = -1;
       }
       owner.dragging = start;
       return start ? chain.proceed(new Object[]{false}) : chain.proceed();

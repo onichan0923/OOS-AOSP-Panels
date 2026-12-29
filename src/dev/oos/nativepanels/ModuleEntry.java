@@ -94,7 +94,6 @@ public final class ModuleEntry extends XposedModule {
     installPart("combined-settings-launch", runtime.settingsLaunch::install);
     installPart("combined-edit", () -> CombinedEditor.install(runtime));
     installPart("edit-recorder-artwork", runtime.combinedQs.editor::installRecorderArtwork);
-    installPart("combined-haptics", () -> CombinedHaptics.install(runtime));
     installPart("combined-touch", () -> {
       runtime.combinedQs.layout.touch.install();
       runtime.combinedQs.layout.touch.installParent();

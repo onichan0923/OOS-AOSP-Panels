@@ -19,12 +19,13 @@ import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.Arrays;
 
-/** Opens the channel editor once OOS has approved the notification menu. */
+/** Opens inline controls or, on older ROMs, the channel editor after OOS approves the menu. */
 final class ChannelPanel {
   private static final String ROW = "com.android.systemui.statusbar.notification.row.";
   static final String MENUS = "com.oplus.systemui.notification.row.menupanel.";
   private static final String MENU = MENUS + "OplusNotificationPopupMenuImpl";
   private final PanelRuntime r;
+  private final NotificationControls controls;
   private ChannelOverlay overlay;
   private WeakReference<Dialog> active = new WeakReference<>(null);
   private String hook = "unavailable";
@@ -34,6 +35,7 @@ final class ChannelPanel {
 
   ChannelPanel(PanelRuntime r) {
     this.r = r;
+    controls = new NotificationControls(r);
   }
 
   record PopupAction(Method method, int row, int longPress, int completion) {}
@@ -96,6 +98,7 @@ final class ChannelPanel {
       installPostedAction(action);
       hook = action.method().getName();
     }
+    controls.install(menu, row);
     installError = "";
     r.channelsHook = true;
   }
@@ -147,6 +150,17 @@ final class ChannelPanel {
     return false;
   }
 
+  // The ROM singleton retains proposed edits after Back. Isolate each notification.
+  Object newEditor() throws Throwable {
+    Object base = r.provider("channelEditorDialogControllerProvider");
+    Class<?> builder = r.type(ROW + "ChannelEditorDialog$Builder");
+    return base.getClass().getConstructor(
+        r.type("com.android.systemui.shade.domain.interactor.ShadeDialogContextInteractor"),
+        r.type("android.app.INotificationManager"), builder).newInstance(
+            Reflect.get(base, "shadeDialogContextInteractor"), Reflect.get(base, "noMan"),
+            builder.getConstructor().newInstance());
+  }
+
   private boolean show(View row) throws Throwable {
     if (!row.isAttachedToWindow()) return skip("detached");
     if ((Boolean) Reflect.get(row, "mShowingPublic")) return skip("redacted");
@@ -174,16 +188,23 @@ final class ChannelPanel {
     if (info.uid != uid) return skip("uid mismatch");
     Dialog previous = active.get();
     if (previous != null && previous.isShowing()) return true;
-    // The ROM singleton retains proposed edits after Back. Use fresh edit state for every row.
-    Object base = r.provider("channelEditorDialogControllerProvider");
-    Class<?> builder = r.type(ROW + "ChannelEditorDialog$Builder");
-    Object editor = base.getClass().getConstructor(
-        r.type("com.android.systemui.shade.domain.interactor.ShadeDialogContextInteractor"),
-        r.type("android.app.INotificationManager"), builder).newInstance(
-            Reflect.get(base, "shadeDialogContextInteractor"), Reflect.get(base, "noMan"),
-            builder.getConstructor().newInstance());
-    Class<?> listener = r.type(ROW + "NotificationInfo$OnSettingsClickListener");
     Object guts = r.provider("notificationGutsManagerProvider");
+    NotificationControls.Request request = null;
+    String fallback = "unavailable";
+    try {
+      request = controls.prepare(guts, row, entry);
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+      fallback = unavailable.getClass().getSimpleName();
+    }
+    if (request != null) {
+      // openGuts owns falsing, profile checks, haptics, height and dismissal.
+      // A refusal must never fall through to the less restrictive dialog.
+      if (!request.show(row)) return skip("declined");
+      last = "inline-" + request.type();
+      return true;
+    }
+    Object editor = newEditor();
+    Class<?> listener = r.type(ROW + "NotificationInfo$OnSettingsClickListener");
     Method settings = Reflect.method(guts.getClass(), "startAppNotificationSettingsActivity",
         String.class, int.class, NotificationChannel.class, r.type(ROW + "ExpandableNotificationRow"));
     Object callback = Proxy.newProxyInstance(r.loader, new Class<?>[]{listener}, (proxy, method, args) -> {
@@ -210,7 +231,7 @@ final class ChannelPanel {
     Dialog dialog = (Dialog) Reflect.get(editor, "dialog");
     dialog.show();
     active = new WeakReference<>(dialog);
-    last = "shown";
+    last = "editor-" + fallback;
     // The OEM popup performs (LONG_PRESS, FLAG_IGNORE_VIEW_SETTING) on this same row.
     try {
       row.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS,

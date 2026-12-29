@@ -76,6 +76,17 @@ check(read(rows + "ChannelEditorDialog$Builder"), " <init>()V")
 check(body(editor, "launchSettings"), "->onClick(Landroid/app/NotificationChannel;I)V")
 check(body(read(rows + "ChannelEditorDialogController$initDialog$1$4"), "onClick"), "->apply()V", "->done()V")
 check(body(read(rows + "NotificationGutsManager"), "startAppNotificationSettingsActivity"), "android.settings.APP_NOTIFICATION_SETTINGS", "->startNotificationGutsIntent(")
+guts = read(rows + "NotificationGutsManager")
+check(guts, " mListContainer:", " openGuts(Landroid/view/View;IILcom/android/systemui/plugins/statusbar/NotificationMenuRowPlugin$MenuItem;)Z")
+check(body(guts, "openGutsInternal"), "->isLockscreenPublicMode(", "->performHapticFeedback(", "->bindGuts(")
+check(body(guts, "bindGuts"), "->initializeNotificationInfo(", "->initializePartialConversationNotificationInfo(",
+      "->initializeConversationNotificationInfo(", "->initializeBundledNotificationInfo(")
+check(read(rows + "ExpandableNotificationRow"), " mGutsStub:", " getProvider()", " getEntryAdapter()")
+check(read(rows + "NotificationMenuRow"), " getLongpressMenuItem(", "->getPeopleNotificationType()I")
+check(read(rows + "NotificationMenuRow$NotificationMenuItem"),
+      " <init>(Landroid/content/Context;Ljava/lang/String;Lcom/android/systemui/statusbar/notification/row/NotificationGuts$GutsContent;I)V")
+check(read("com.android.systemui.statusbar.notification.collection.NotificationEntryAdapter"),
+      " getPeopleNotificationType()I", " getRanking()")
 
 graph_name = "com.oplus.systemui.dagger.DaggerOplusReferenceGlobalRootComponent$OplusReferenceSysUIComponentImpl"
 graph = read(graph_name)
@@ -307,10 +318,13 @@ check(dims, 'name="common_tile_default_inactive_tile_corner_radius">@dimen/commo
 check(body(read(grid + "CommonTileKt"), "LargeTileContent"), "->getToggleTargetSize(")
 check(body(read(grid + "TileDefaults"), "iconRadius-ccRj1GA"), "->getActiveIconCornerRadius(", "->getInactiveIconCornerRadius(")
 check(body(read(grid + "TileDefaults"), "tileRadius-ccRj1GA"), "->getActiveTileCornerRadius(", "->getInactiveTileCornerRadius(")
-# Haptics are issued at the grid action and brightness callbacks, after gesture recognition.
+# SystemUI owns the interaction, state change and vibration, including slider velocity.
 tile_haptics = "com.android.systemui.haptics.msdl.qs.TileHapticsViewModel"
 check(body(read(tile_haptics), "setTileInteractionState"), "->tileInteractionState:", "->setValue(")
-check(body(read(tile_haptics + "$onActivated$2"), "emit"), "->playToken(", "->resetStates$1()V")
+check(body(read(tile_haptics + "$special$$inlined$transform$1$1"), "emit"),
+      "getCanPlayToggleHaptics(", "->TOGGLE_ON:", "->TOGGLE_OFF:")
+check(body(read(tile_haptics + "$onActivated$2"), "emit"), "->SWITCH_ON:", "->SWITCH_OFF:",
+      "->LONG_PRESS:", "->playToken(", "->resetStates$1()V")
 check(body(read(grid + "TileKt$$ExternalSyntheticLambda1"), "invoke"), "->CLICKED:", "->toggleClick()V")
 check(body(read(grid + "TileKt$$ExternalSyntheticLambda18"), "invoke"), "->LONG_CLICKED:", "->settingsClick(")
 check(body(read(grid + "TileKt$$ExternalSyntheticLambda19"), "invoke"), "->CLICKED:", "->mainClick(")
@@ -324,6 +338,12 @@ check(body(slider_haptics, "normalize"), "->getStart()", "->getEndInclusive()", 
 tracker = read("com.android.systemui.haptics.slider.SliderStateTracker")
 check(body(tracker, "executeOnState"), "->onProgress(F)V")
 check(body(tracker, "executeOnBookend"), "->onUpperBookend()V", "->onLowerBookend()V")
+feedback = read("com.android.systemui.haptics.slider.SliderHapticFeedbackProvider")
+check(body(feedback, "onProgress"), "->getTrackedVelocity()", "->scaleOnDragTexture(FF)F",
+      "->dragTextureLastProgress:", "->DRAG_INDICATOR_CONTINUOUS:")
+for edge in ("Lower", "Upper"):
+    check(body(feedback, "on" + edge + "Bookend"), "->hasVibratedAt" + edge + "Bookend:",
+          "->getTrackedVelocity()", "->scaleOnEdgeCollision(F)F", "->DRAG_THRESHOLD_INDICATOR_LIMIT:")
 # Both startup hooks reach the same idempotent post-onCreate registration with the correct receiver.
 entry = hook_file.with_name("ModuleEntry.java").read_text()
 for part, expected in [('"native-panels:application"', "attachSystemUi(c.getArg(0))"),
