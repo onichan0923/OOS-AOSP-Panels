@@ -20,8 +20,8 @@
     <string name="modes">サイレント モード</string>
     <string name="bluetooth">Bluetooth デバイス</string>
     <string name="media">メディア出力</string>
-    <string name="channels">通知カテゴリ</string>
-    <string name="channels_desc">通知を長押ししてカテゴリを管理</string>
+    <string name="channels">AOSP の通知コントロール</string>
+    <string name="channels_desc">通知を長押しして通知方法や会話ごとの設定を変更</string>
     <string name="flashlight">ライトの明るさ</string>
     <string name="ime">AOSP 入力方法の選択</string>
     <string name="app_info_open">アプリ情報の「開く」ボタン</string>
@@ -126,7 +126,7 @@
     <string name="status_header">SystemUI：接続済み\n依存関係グラフ：%1$s</string>
     <string name="available">取得済み</string>
     <string name="missing">未取得</string>
-    <string name="status_hooks">Wi-Fi：%1$s\n詳細パネル：%2$s\nメディア：%3$s\nOOS 設定への移動：%4$s\nモバイル回線の切り替え：%5$s\nサイレント モード：%6$s\n通知カテゴリ：%7$s\nライトの明るさ：%8$s\nプライバシー インジケーター：%9$s\nユーザーの切り替え：%10$s</string>
+    <string name="status_hooks">Wi-Fi：%1$s\n詳細パネル：%2$s\nメディア：%3$s\nOOS 設定への移動：%4$s\nモバイル回線の切り替え：%5$s\nサイレント モード：%6$s\nAOSP の通知コントロール：%7$s\nライトの明るさ：%8$s\nプライバシー インジケーター：%9$s\nユーザーの切り替え：%10$s</string>
     <string name="last_result">直近の結果：%1$s</string>
     <string name="wifi_pause">モバイル回線：Wi-Fi 自動接続の一時停止をリクエストしました</string>
     <string name="wifi_create_error">WifiPickerTracker を作成できませんでした</string>
@@ -141,8 +141,8 @@
     <string name="ime_save_error">元の入力方法の選択画面の設定を保存できませんでした</string>
     <string name="ime_write_error">入力方法の選択画面の設定を書き込めませんでした</string>
     <string name="ime_verify_error">入力方法の選択画面の設定が反映されませんでした</string>
-    <string name="haptic_error">通知カテゴリ：触覚フィードバックに失敗しました（%1$s）</string>
-    <string name="channels_open">通知カテゴリ：編集画面を開きました</string>
+    <string name="haptic_error">AOSP の通知コントロール：触覚フィードバックに失敗しました（%1$s）</string>
+    <string name="channels_open">AOSP の通知コントロール：編集画面を開きました</string>
     <string name="wifi_settings">設定：OOS の Wi-Fi 一覧を開きました</string>
     <string name="network_settings">設定：OOS のネットワーク詳細を開きました</string>
     <string name="modes_thread">モード画面はメインスレッドで開いてください</string>

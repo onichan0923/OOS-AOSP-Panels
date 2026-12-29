@@ -21,6 +21,7 @@ import java.util.Arrays;
 
 /** Opens inline controls or, on older ROMs, the channel editor after OOS approves the menu. */
 final class ChannelPanel {
+  private static final int USER_ALL = -1;
   private static final String ROW = "com.android.systemui.statusbar.notification.row.";
   static final String MENUS = "com.oplus.systemui.notification.row.menupanel.";
   private static final String MENU = MENUS + "OplusNotificationPopupMenuImpl";
@@ -126,7 +127,7 @@ final class ChannelPanel {
   }
 
   String report() {
-    return "Notification channels: hook=" + hook + " enabled=" + r.enabled("channels")
+    return "hook=" + hook + " enabled=" + r.enabled("channels")
         + " presses=" + presses + " last=" + last + installError
         + (overlay == null ? "" : " overlay=" + overlay.stage);
   }
@@ -164,15 +165,19 @@ final class ChannelPanel {
   private boolean show(View row) throws Throwable {
     if (!row.isAttachedToWindow()) return skip("detached");
     if ((Boolean) Reflect.get(row, "mShowingPublic")) return skip("redacted");
-    if ((Boolean) Reflect.call(row, "isSummaryWithChildren")) return skip("summary");
+    boolean summary = (Boolean) Reflect.call(row, "isSummaryWithChildren");
     Object entry = Reflect.call(row, "getEntry");
-    if (entry == null || !(Boolean) Reflect.get(entry, "mBlockable")) return skip("restricted");
+    if (entry == null) return skip("missing entry");
+    if (summary && NotificationControls.controller(row, entry) == null) return skip("summary");
     StatusBarNotification sbn = (StatusBarNotification) Reflect.call(entry, "getSbn");
     NotificationChannel channel = (NotificationChannel) Reflect.call(entry, "getChannel");
     if (sbn == null || channel == null) return skip("missing channel");
-    int uid = (Integer) Reflect.call(sbn, "getUid");
+    int uid = sbn.getUid();
     String pkg = sbn.getPackageName();
-    UserHandle user = sbn.getUser();
+    // SystemUI resolves USER_ALL posts against the system user. Keep the original
+    // SBN intact so the native controls can restrict settings for secondary users.
+    boolean allUsers = sbn.getUserId() == USER_ALL;
+    UserHandle user = allUsers ? UserHandle.getUserHandleForUid(0) : sbn.getUser();
     if (uid < 0 || !UserHandle.getUserHandleForUid(uid).equals(user)) return skip("user mismatch");
     Context context = (Context) Reflect.invoke(
         Reflect.method(Context.class, "createContextAsUser", UserHandle.class, int.class),
@@ -192,17 +197,16 @@ final class ChannelPanel {
     NotificationControls.Request request = null;
     String fallback = "unavailable";
     try {
-      request = controls.prepare(guts, row, entry);
+      request = controls.prepare(guts, row, entry, summary);
     } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
       fallback = unavailable.getClass().getSimpleName();
     }
-    if (request != null) {
-      // openGuts owns falsing, profile checks, haptics, height and dismissal.
-      // A refusal must never fall through to the less restrictive dialog.
-      if (!request.show(row)) return skip("declined");
-      last = "inline-" + request.type();
-      return true;
-    }
+    // A refusal must never fall through to the less restrictive dialog.
+    if (request != null) return openInline(row, request);
+    if (summary) return skip("summary");
+    // NotificationInfo binds isBlockable() itself. The legacy editor has no
+    // equivalent restricted mode and must never edit an all-users notification.
+    if (allUsers || !(Boolean) Reflect.get(entry, "mBlockable")) return skip("restricted");
     Object editor = newEditor();
     Class<?> listener = r.type(ROW + "NotificationInfo$OnSettingsClickListener");
     Method settings = Reflect.method(guts.getClass(), "startAppNotificationSettingsActivity",
@@ -232,6 +236,21 @@ final class ChannelPanel {
     dialog.show();
     active = new WeakReference<>(dialog);
     last = "editor-" + fallback;
+    longPressFeedback(row);
+    r.note(R.string.channels_open);
+    return true;
+  }
+
+  boolean openInline(View row, NotificationControls.Request request) throws Throwable {
+    if (!request.show(row)) return skip("declined");
+    // RowController plays MSDLToken.LONG_PRESS. The direct openGuts call
+    // only provides feedback when the row itself enables it.
+    if (!request.controller() && !row.isHapticFeedbackEnabled()) longPressFeedback(row);
+    last = (request.controller() ? "controller-" : "inline-") + request.type();
+    return true;
+  }
+
+  private void longPressFeedback(View row) {
     // The OEM popup performs (LONG_PRESS, FLAG_IGNORE_VIEW_SETTING) on this same row.
     try {
       row.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS,
@@ -239,7 +258,5 @@ final class ChannelPanel {
     } catch (RuntimeException error) {
       r.note(R.string.haptic_error, error.getClass().getSimpleName());
     }
-    r.note(R.string.channels_open);
-    return true;
   }
 }

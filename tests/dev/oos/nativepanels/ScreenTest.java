@@ -846,6 +846,7 @@ public class ScreenTest {
       assertTrue(report.contains(ctx.getString(R.string.status_header, ctx.getString(R.string.available))));
       assertTrue(report.contains(ctx.getString(R.string.wifi_count, 7)));
       assertTrue(report.contains(ctx.getString(R.string.home_battery)));
+      assertTrue(report.contains(ctx.getString(R.string.channels) + ": hook="));
       assertTrue(report.contains(ctx.getString(R.string.ime_status, ctx.getString(R.string.unreadable))));
     }
   }
@@ -865,7 +866,8 @@ public class ScreenTest {
       assertNotNull(findText(decor, "隱私指示器"));
       assertNotNull(findText(decor, "AOSP 輸入法選單"));
       assertEquals("AOSP 輸入法選單 · 開啟選單", decor.findViewWithTag("preview_ime").getContentDescription());
-      assertNotNull(findText(decor, "長按通知管理通知頻道"));
+      assertNotNull(findText(decor, "AOSP 通知控制"));
+      assertNotNull(findText(decor, "長按通知即可調整提醒方式或對話設定"));
       assertNull(findText(decor, "OOS  /  ANDROID"));
       View restart = decor.findViewWithTag("restart_ui");
       assertEquals("重啟系統介面", restart.getContentDescription());

@@ -32,6 +32,18 @@ menus = "com.oplus.systemui.notification.row.menupanel."
 menu = menus + "OplusNotificationPopupMenuImpl"
 press = body(read(menu + "$init$1"), "onLongPress")
 check(press, "->tryShowPopupMenu(")
+row_init = body(read(rows + "ExpandableNotificationRowController"), "init")
+check(row_init, "->setLongPressListener(", "OplusNotificationPopupMenu;->init(")
+assert row_init.index("->setLongPressListener(") < row_init.index("OplusNotificationPopupMenu;->init(")
+check(body(read(menu), "init"), "->setLongPressListener(")
+check(read(rows + "ExpandableNotificationRow"), " mLongPressListener:", " mIsBundle:Z")
+check(read(rows + "ExpandableNotificationRow$LongPressListener"), " onLongPress(")
+listener = re.search(r"new-instance \w+, L([\w/]+/ExpandableNotificationRowController\$[^;]+);"
+                     r"(?:(?!new-instance).)*?->setLongPressListener\(", row_init, re.S)
+assert listener, "Missing SystemUI long press listener before the vendor menu"
+system_press = body(read(listener[1].replace("/", ".")), "onLongPress")
+check(system_press, "MSDLToken;->LONG_PRESS:", "->playToken(", "->mIsSummaryWithChildren:",
+      "->mExpandClickListener:", "->openGuts(")
 popup = body(read(menu), "tryShowPopupMenu")
 check(popup, "->isNoPopmenuByPkg(")
 if "->overlayMenuSession:" in popup:
@@ -79,6 +91,15 @@ check(body(read(rows + "NotificationGutsManager"), "startAppNotificationSettings
 guts = read(rows + "NotificationGutsManager")
 check(guts, " mListContainer:", " openGuts(Landroid/view/View;IILcom/android/systemui/plugins/statusbar/NotificationMenuRowPlugin$MenuItem;)Z")
 check(body(guts, "openGutsInternal"), "->isLockscreenPublicMode(", "->performHapticFeedback(", "->bindGuts(")
+check(body(guts, "initializeNotificationInfo"), "->isBlockable()Z", "->ALL:Landroid/os/UserHandle;")
+check(body(read(rows + "NotificationInfo"), "bindInlineControls"), "->mIsNonblockable:Z")
+check(body(read(rows + "NotificationGuts"), "onDraw"), "->mBackground:Landroid/graphics/drawable/Drawable;")
+check(body(read(rows + "NotificationGuts"), "setGutsContent"), "->removeAllViews()", "->addView(")
+check(body(read(rows + "ActivatableNotificationView"), "applyRoundnessAndInvalidate"),
+      "->mBackgroundNormal:", "->getTopCornerRadius()", "->getBottomCornerRadius()", "->setRadius(")
+background = read(rows + "NotificationBackgroundView")
+check(body(background, "setRadius"), "->mCornerRadii:[F")
+check(body(background, "getBaseBackgroundLayer"), "->getDrawable(I)")
 check(body(guts, "bindGuts"), "->initializeNotificationInfo(", "->initializePartialConversationNotificationInfo(",
       "->initializeConversationNotificationInfo(", "->initializeBundledNotificationInfo(")
 check(read(rows + "ExpandableNotificationRow"), " mGutsStub:", " getProvider()", " getEntryAdapter()")

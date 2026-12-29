@@ -22,8 +22,8 @@
     <string name="modes">Do Not Disturb</string>
     <string name="bluetooth">Bluetooth devices</string>
     <string name="media">Media output</string>
-    <string name="channels">Notification channels</string>
-    <string name="channels_desc">Long-press a notification to manage its channels</string>
+    <string name="channels">AOSP notification controls</string>
+    <string name="channels_desc">Long-press a notification to adjust alerts or conversation settings</string>
     <string name="flashlight">Flashlight brightness</string>
     <string name="ime">AOSP keyboard picker</string>
     <string name="app_info_open">“Open” button in App info</string>
@@ -128,7 +128,7 @@
     <string name="status_header">SystemUI: connected\nDependency graph: %1$s</string>
     <string name="available">Available</string>
     <string name="missing">Unavailable</string>
-    <string name="status_hooks">Wi-Fi shortcut: %1$s\nDetail panels: %2$s\nMedia: %3$s\nOOS settings links: %4$s\nMobile data switching: %5$s\nDo Not Disturb: %6$s\nNotification channels: %7$s\nFlashlight brightness: %8$s\nPrivacy indicator: %9$s\nUser switcher: %10$s</string>
+    <string name="status_hooks">Wi-Fi shortcut: %1$s\nDetail panels: %2$s\nMedia: %3$s\nOOS settings links: %4$s\nMobile data switching: %5$s\nDo Not Disturb: %6$s\nAOSP notification controls: %7$s\nFlashlight brightness: %8$s\nPrivacy indicator: %9$s\nUser switcher: %10$s</string>
     <string name="last_result">Latest result: %1$s</string>
     <string name="wifi_pause">Mobile data: requested a pause in Wi-Fi auto-connect</string>
     <string name="wifi_create_error">Could not create WifiPickerTracker</string>
@@ -143,8 +143,8 @@
     <string name="ime_save_error">Could not save the previous keyboard picker setting</string>
     <string name="ime_write_error">Could not write the keyboard picker setting</string>
     <string name="ime_verify_error">The keyboard picker setting did not take effect</string>
-    <string name="haptic_error">Notification channels: haptic feedback failed (%1$s)</string>
-    <string name="channels_open">Notification channels: opened the channel editor</string>
+    <string name="haptic_error">AOSP notification controls: haptic feedback failed (%1$s)</string>
+    <string name="channels_open">AOSP notification controls: opened the channel editor</string>
     <string name="wifi_settings">Settings: opened the OOS Wi-Fi list</string>
     <string name="network_settings">Settings: opened OOS network details</string>
     <string name="modes_thread">The modes panel must open on the main thread</string>

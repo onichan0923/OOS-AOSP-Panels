@@ -19,8 +19,8 @@
     <string name="modes">勿扰模式</string>
     <string name="bluetooth">蓝牙设备</string>
     <string name="media">媒体输出</string>
-    <string name="channels">通知渠道</string>
-    <string name="channels_desc">长按通知管理通知类别</string>
+    <string name="channels">原生通知控制</string>
+    <string name="channels_desc">长按通知即可调整提醒方式或对话设置</string>
     <string name="flashlight">手电筒亮度</string>
     <string name="ime">原生输入法菜单</string>
     <string name="app_info_open">应用详情页的“打开”按钮</string>
@@ -125,7 +125,7 @@
     <string name="status_header">SystemUI 通道：已连接\n依赖图：%1$s</string>
     <string name="available">已获取</string>
     <string name="missing">未获取</string>
-    <string name="status_hooks">Wi-Fi 入口：%1$s\n详情面板：%2$s\n媒体：%3$s\nOOS 设置跳转：%4$s\n移动网络切换：%5$s\n勿扰模式入口：%6$s\n通知渠道入口：%7$s\n手电筒亮度入口：%8$s\n隐私指示器入口：%9$s\n用户切换入口：%10$s</string>
+    <string name="status_hooks">Wi-Fi 入口：%1$s\n详情面板：%2$s\n媒体：%3$s\nOOS 设置跳转：%4$s\n移动网络切换：%5$s\n勿扰模式入口：%6$s\n原生通知控制：%7$s\n手电筒亮度入口：%8$s\n隐私指示器入口：%9$s\n用户切换入口：%10$s</string>
     <string name="last_result">最近结果：%1$s</string>
     <string name="wifi_pause">移动网络：已请求暂停 Wi-Fi 自动连接</string>
     <string name="wifi_create_error">无法创建 WifiPickerTracker</string>
@@ -140,8 +140,8 @@
     <string name="ime_save_error">无法保存原有输入法菜单设置</string>
     <string name="ime_write_error">无法写入输入法菜单设置</string>
     <string name="ime_verify_error">输入法菜单设置未生效</string>
-    <string name="haptic_error">通知渠道：触感反馈失败 %1$s</string>
-    <string name="channels_open">通知渠道：已打开原生渠道编辑器</string>
+    <string name="haptic_error">原生通知控制：触感反馈失败 %1$s</string>
+    <string name="channels_open">原生通知控制：已打开原生渠道编辑器</string>
     <string name="wifi_settings">设置跳转：OOS Wi-Fi 列表</string>
     <string name="network_settings">设置跳转：OOS 所选网络详情</string>
     <string name="modes_thread">模式面板必须在主线程打开</string>

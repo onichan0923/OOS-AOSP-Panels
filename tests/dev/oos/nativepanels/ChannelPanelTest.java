@@ -4,9 +4,16 @@ import static org.junit.Assert.*;
 
 import android.app.Application;
 import android.app.KeyguardManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Parcel;
+import android.os.UserHandle;
+import android.service.notification.StatusBarNotification;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import io.github.libxposed.api.XposedInterface;
 import java.lang.reflect.Method;
@@ -45,7 +52,7 @@ public class ChannelPanelTest {
   }
 
   static final class Guts {
-    final View row = new Row();
+    final Row row = new Row();
     final Object item = new Object();
     int calls;
     boolean openGuts(View source, int x, int y, Object selected) {
@@ -60,10 +67,43 @@ public class ChannelPanelTest {
   @Test public void inlineRequestUsesTheSystemEntryPointOnceAndPreservesRefusal() throws Throwable {
     var manager = new Guts();
     Method open = Reflect.method(Guts.class, "openGuts", View.class, int.class, int.class, Object.class);
-    var request = new NotificationControls.Request(manager, open, manager.item, 42, 27, "NotificationInfo");
+    var request = new NotificationControls.Request(manager, open, manager.item, 42, 27, "NotificationInfo", false);
     assertTrue(request.show(manager.row));
     assertFalse(request.show(manager.row));
     assertEquals(2, manager.calls);
+  }
+
+  @Test public void nativeListenerIsScopedToItsRowAndEntryAndHandlesItsOwnHaptics() throws Throwable {
+    var manager = new Guts();
+    Method press = Reflect.method(Guts.class, "openGuts", View.class, int.class, int.class, Object.class);
+    var entry = new Object();
+    manager.row.setHapticFeedbackEnabled(false);
+    NotificationControls.remember(manager.row, entry, manager, press);
+    assertNull(NotificationControls.controller(new Row(), entry));
+    assertNull(NotificationControls.controller(manager.row, new Object()));
+    var saved = NotificationControls.controller(manager.row, entry);
+    var request = new NotificationControls.Request(saved.listener(), saved.press(), manager.item, 42, 27, "group", true);
+    try (var host = new TestSystemUiReceiver()) {
+      assertTrue(host.runtime.channels.openInline(manager.row, request));
+      assertEquals(1, manager.calls);
+      assertEquals(0, manager.row.haptics);
+      assertTrue(host.runtime.channels.report().contains("last=controller-group"));
+    }
+  }
+
+  @Test public void onlySuccessfulDirectOpensOnMutedRowsNeedFallbackFeedback() throws Throwable {
+    try (var host = new TestSystemUiReceiver()) {
+      for (boolean enabled : new boolean[] {false, true}) {
+        var manager = new Guts();
+        manager.row.setHapticFeedbackEnabled(enabled);
+        Method open = Reflect.method(Guts.class, "openGuts", View.class, int.class, int.class, Object.class);
+        var request = new NotificationControls.Request(manager, open, manager.item, 42, 27, "NotificationInfo", false);
+        assertTrue(host.runtime.channels.openInline(manager.row, request));
+        assertEquals(enabled ? 0 : 1, manager.row.haptics);
+        assertFalse(host.runtime.channels.openInline(manager.row, request));
+        assertEquals(enabled ? 0 : 1, manager.row.haptics);
+      }
+    }
   }
 
   static class Menu {
@@ -135,14 +175,68 @@ public class ChannelPanelTest {
 
   static class Row extends View {
     boolean mShowingPublic, summary, stale;
-    int entryReads;
+    Object entry;
+    int entryReads, haptics;
     Row() { super(RuntimeEnvironment.getApplication()); }
+    @Override public boolean performHapticFeedback(int effect, int flags) {
+      assertEquals(HapticFeedbackConstants.LONG_PRESS, effect);
+      assertEquals(HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING, flags);
+      haptics++;
+      return true;
+    }
     @Override public boolean isAttachedToWindow() { return true; }
     boolean isSummaryWithChildren() { return summary; }
     Object getEntry() {
       entryReads++;
       if (stale) throw new IllegalStateException("stale notification");
-      return new Object() { final boolean mBlockable = false; };
+      return entry;
+    }
+  }
+
+  static final class Entry {
+    final boolean mBlockable;
+    final StatusBarNotification sbn;
+    Entry(boolean blockable, UserHandle user) {
+      mBlockable = blockable;
+      Application app = RuntimeEnvironment.getApplication();
+      sbn = new StatusBarNotification(app.getPackageName(), app.getPackageName(), 1, null,
+          app.getApplicationInfo().uid, 0, 0, new Notification(), user, 0);
+    }
+    StatusBarNotification getSbn() { return sbn; }
+    NotificationChannel getChannel() {
+      return new NotificationChannel("test", "test", NotificationManager.IMPORTANCE_DEFAULT);
+    }
+  }
+
+  @Test public void restrictedPostsReachInlineControlsButNeverTheStandaloneEditor() throws Exception {
+    try (var host = new TestSystemUiReceiver()) {
+      host.preferences.edit().putBoolean("channels", true).apply();
+      var provider = new Object() {
+        int requests;
+        final Object mListContainer = null; // This ROM cannot open inline controls.
+        Object get() { requests++; return this; }
+      };
+      host.runtime.graph = new Object() { final Object notificationGutsManagerProvider = provider; };
+      ChannelPanel panel = host.runtime.channels;
+      Row row = new Row();
+      row.entry = new Entry(false, android.os.Process.myUserHandle());
+      assertFalse(panel.tryShow(row));
+      assertTrue(panel.report(), panel.report().contains("last=restricted"));
+      assertEquals(1, provider.requests);
+
+      Parcel parcel = Parcel.obtain();
+      parcel.writeInt(-1); // UserHandle.ALL
+      parcel.setDataPosition(0);
+      row.entry = new Entry(true, new UserHandle(parcel));
+      parcel.recycle();
+      assertFalse(panel.tryShow(row));
+      assertTrue(panel.report(), panel.report().contains("last=restricted"));
+      assertEquals(2, provider.requests);
+
+      row.entry = new Entry(false, UserHandle.getUserHandleForUid(1000000));
+      assertFalse(panel.tryShow(row));
+      assertTrue(panel.report(), panel.report().contains("last=user mismatch"));
+      assertEquals(2, provider.requests);
     }
   }
 
@@ -161,11 +255,13 @@ public class ChannelPanelTest {
       row.mShowingPublic = true;
       assertFalse(panel.tryShow(row));
       assertTrue(panel.report().contains("last=redacted"));
+      assertEquals(0, row.entryReads);
       row.mShowingPublic = false;
       row.summary = true;
+      row.entry = new Object();
       assertFalse(panel.tryShow(row));
       assertTrue(panel.report().contains("last=summary"));
-      assertEquals(0, row.entryReads);
+      assertEquals(1, row.entryReads);
     }
   }
 
@@ -189,7 +285,7 @@ public class ChannelPanelTest {
     assertTrue(prefs.getBoolean("channels", false));
     row.stale = false;
     assertFalse(runtime.channels.tryShow(row));
-    assertTrue(runtime.channels.report().contains("last=restricted"));
+    assertTrue(runtime.channels.report().contains("last=missing entry"));
     assertEquals(2, row.entryReads);
   }
 }

@@ -19,7 +19,11 @@ final class DiagnosticReport {
       out.append(context.getString(R.string.status_header, context.getString(
           data.getBoolean("graph") ? R.string.available : R.string.missing))).append('\n');
       out.append(format(context, R.string.status_hooks, data.getJSONArray("hooks"))).append('\n');
-      for (String key : new String[] {"channels", "clipboard", "toasts", "overflow"})
+      String controls = data.getString("channels");
+      String oldLabel = "Notification channels: ";
+      if (controls.startsWith(oldLabel)) controls = controls.substring(oldLabel.length());
+      out.append(context.getString(R.string.channels)).append(": ").append(controls).append('\n');
+      for (String key : new String[] {"clipboard", "toasts", "overflow"})
         out.append(data.getString(key)).append('\n');
       if (data.has("credentials")) out.append(context.getString(R.string.aosp_credential_bouncer))
           .append(": ").append(data.getString("credentials")).append('\n');

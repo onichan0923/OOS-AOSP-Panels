@@ -13,6 +13,9 @@ import java.util.WeakHashMap;
 final class NotificationControls {
   private static final String ROW = "com.android.systemui.statusbar.notification.row.";
   private static final String ITEM = "com.android.systemui.plugins.statusbar.NotificationMenuRowPlugin$MenuItem";
+  // Keep the listener with its row. A process-wide map of listeners would retain
+  // the controllers and their views, even with weak keys.
+  private static final int PRESS_TAG = 0x7e000000 | View.generateViewId();
   private final PanelRuntime runtime;
   private final WeakHashMap<View, Press> origins = new WeakHashMap<>();
 
@@ -26,6 +29,25 @@ final class NotificationControls {
   }
 
   void install(Class<?> menu, Class<?> row) {
+    try {
+      Method init = menu.getDeclaredMethod("init", row.getMethod("getEntry").getReturnType(), row);
+      Field listener = Reflect.field(row, "mLongPressListener");
+      Method press = Reflect.method(listener.getType(), "onLongPress", row, int.class, int.class, runtime.type(ITEM));
+      // RowController installs the AOSP listener just before OPlus replaces it.
+      // Leave OPlus in charge of the gesture and its asynchronous policy checks.
+      runtime.module.hook(init).setId("native-panels:notification-controller")
+          .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
+            View source = (View) chain.getArg(1);
+            Object original = listener.get(source);
+            if (original != null && original.getClass().getName().startsWith(ROW + "ExpandableNotificationRowController$"))
+              remember(source, chain.getArg(0), original, press);
+            else if (source.getTag(PRESS_TAG) instanceof ControllerPress previous && previous.entry.get() != chain.getArg(0))
+              source.setTag(PRESS_TAG, null);
+            return chain.proceed();
+          });
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+      // The direct NotificationGutsManager path is still usable.
+    }
     try {
       // The posted popup action no longer carries the touch coordinates.
       Method press = runtime.type(menu.getName() + "$init$1").getDeclaredMethod(
@@ -41,6 +63,17 @@ final class NotificationControls {
     } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
       // Older versions can still open from the center of the row.
     }
+  }
+
+  record ControllerPress(WeakReference<Object> entry, Object listener, Method press) {}
+
+  static void remember(View row, Object entry, Object listener, Method press) {
+    row.setTag(PRESS_TAG, new ControllerPress(new WeakReference<>(entry), listener, press));
+  }
+
+  static ControllerPress controller(View row, Object entry) {
+    return row.getTag(PRESS_TAG) instanceof ControllerPress saved && entry != null && saved.entry.get() == entry
+        ? saved : null;
   }
 
   enum Kind {
@@ -61,25 +94,33 @@ final class NotificationControls {
     };
   }
 
-  record Request(Object manager, Method open, Object item, int x, int y, String type) {
+  record Request(Object receiver, Method open, Object item, int x, int y, String type, boolean controller) {
     boolean show(View row) throws Throwable {
-      return Boolean.TRUE.equals(Reflect.invoke(open, manager, row, x, y, item));
+      return Boolean.TRUE.equals(Reflect.invoke(open, receiver, row, x, y, item));
     }
   }
 
-  Request prepare(Object manager, View row, Object entry) throws Throwable {
+  Request prepare(Object manager, View row, Object entry, boolean summary) throws Throwable {
     Press press = origins.remove(row);
+    boolean located = press != null && press.matches(entry, row);
+    int x = located ? press.x : row.getWidth() / 2, y = located ? press.y : row.getHeight() / 2;
+    ControllerPress controller = controller(row, entry);
     // The posted reveal unconditionally calls mListContainer.onHeightChanged.
     if (Reflect.get(manager, "mListContainer") == null
         || (Reflect.call(row, "getGuts") == null && Reflect.get(row, "mGutsStub") == null)) return null;
     Object adapter = Reflect.call(row, "getEntryAdapter");
     if (adapter == null || Reflect.call(adapter, "getRanking") == null) return null;
     Class<?> contract = runtime.type(ITEM);
-    Method open = Reflect.method(manager.getClass(), "openGuts", View.class, int.class, int.class, contract);
     Object provider = Reflect.call(row, "getProvider");
     Context context = row.getContext();
     Object item = provider == null ? null : Reflect.invoke(
         Reflect.method(provider.getClass(), "getLongpressMenuItem", Context.class), provider, context);
+    // The original listener expands ordinary summaries without opening controls
+    // for the summary's channel. Never send them directly to the guts manager.
+    if (summary && !(Boolean) Reflect.get(row, "mIsBundle")) {
+      return controller != null && contract.isInstance(item)
+          ? new Request(controller.listener, controller.press, item, x, y, "group", true) : null;
+    }
     Object content = item == null ? null : Reflect.call(item, "getGutsContent");
     // Preserve special items already selected by NotificationMenuRow (bundled,
     // promoted, bridged). OPlus substitutes a popup item for the three common cases.
@@ -100,9 +141,11 @@ final class NotificationControls {
         || !(runtime.type(Kind.NORMAL.type).isInstance(view) || runtime.type(Kind.PARTIAL.type).isInstance(view)
         || runtime.type(Kind.CONVERSATION.type).isInstance(view))) return null;
     isolateEditor(view);
-    boolean located = press != null && press.matches(entry, row);
-    return new Request(manager, open, item, located ? press.x : row.getWidth() / 2,
-        located ? press.y : row.getHeight() / 2, view.getClass().getSimpleName());
+    NotificationControlCorners.bind(view);
+    String type = view.getClass().getSimpleName();
+    if (controller != null) return new Request(controller.listener, controller.press, item, x, y, type, true);
+    Method open = Reflect.method(manager.getClass(), "openGuts", View.class, int.class, int.class, contract);
+    return new Request(manager, open, item, x, y, type, false);
   }
 
   private void isolateEditor(View content) throws Throwable {
