@@ -67,27 +67,33 @@ public class ChannelPanelTest {
   @Test public void inlineRequestUsesTheSystemEntryPointOnceAndPreservesRefusal() throws Throwable {
     var manager = new Guts();
     Method open = Reflect.method(Guts.class, "openGuts", View.class, int.class, int.class, Object.class);
-    var request = new NotificationControls.Request(manager, open, manager.item, 42, 27, "NotificationInfo", false);
+    var request = new NotificationControls.Request(manager, open, manager.item, 42, 27, "NotificationInfo");
     assertTrue(request.show(manager.row));
     assertFalse(request.show(manager.row));
     assertEquals(2, manager.calls);
   }
 
-  @Test public void nativeListenerIsScopedToItsRowAndEntryAndHandlesItsOwnHaptics() throws Throwable {
-    var manager = new Guts();
-    Method press = Reflect.method(Guts.class, "openGuts", View.class, int.class, int.class, Object.class);
-    var entry = new Object();
-    manager.row.setHapticFeedbackEnabled(false);
-    NotificationControls.remember(manager.row, entry, manager, press);
-    assertNull(NotificationControls.controller(new Row(), entry));
-    assertNull(NotificationControls.controller(manager.row, new Object()));
-    var saved = NotificationControls.controller(manager.row, entry);
-    var request = new NotificationControls.Request(saved.listener(), saved.press(), manager.item, 42, 27, "group", true);
+  @Test public void groupUsesTheCurrentExpandActionAndOneOplusLongPress() throws Exception {
     try (var host = new TestSystemUiReceiver()) {
-      assertTrue(host.runtime.channels.openInline(manager.row, request));
-      assertEquals(1, manager.calls);
-      assertEquals(0, manager.row.haptics);
-      assertTrue(host.runtime.channels.report().contains("last=controller-group"));
+      host.preferences.edit().putBoolean("channels", true).apply();
+      Row row = new Row();
+      row.summary = true;
+      row.entry = new Entry(false, android.os.Process.myUserHandle());
+      int[] expansions = {0};
+      row.mExpandClickListener = source -> {
+        assertSame(row, source);
+        expansions[0]++;
+      };
+      for (boolean enabled : new boolean[] {false, true}) {
+        row.setHapticFeedbackEnabled(enabled);
+        assertTrue(host.runtime.channels.tryShow(row));
+        assertTrue(host.runtime.channels.report().contains("last=expand-group"));
+      }
+      assertEquals(2, expansions[0]);
+      assertEquals(2, row.haptics);
+      row.mExpandClickListener = null;
+      assertFalse(host.runtime.channels.tryShow(row));
+      assertEquals(2, row.haptics);
     }
   }
 
@@ -97,7 +103,7 @@ public class ChannelPanelTest {
         var manager = new Guts();
         manager.row.setHapticFeedbackEnabled(enabled);
         Method open = Reflect.method(Guts.class, "openGuts", View.class, int.class, int.class, Object.class);
-        var request = new NotificationControls.Request(manager, open, manager.item, 42, 27, "NotificationInfo", false);
+        var request = new NotificationControls.Request(manager, open, manager.item, 42, 27, "NotificationInfo");
         assertTrue(host.runtime.channels.openInline(manager.row, request));
         assertEquals(enabled ? 0 : 1, manager.row.haptics);
         assertFalse(host.runtime.channels.openInline(manager.row, request));
@@ -174,7 +180,8 @@ public class ChannelPanelTest {
   }
 
   static class Row extends View {
-    boolean mShowingPublic, summary, stale;
+    boolean mShowingPublic, summary, stale, mIsBundle;
+    View.OnClickListener mExpandClickListener;
     Object entry;
     int entryReads, haptics;
     Row() { super(RuntimeEnvironment.getApplication()); }
@@ -258,7 +265,7 @@ public class ChannelPanelTest {
       assertEquals(0, row.entryReads);
       row.mShowingPublic = false;
       row.summary = true;
-      row.entry = new Object();
+      row.entry = new Entry(true, android.os.Process.myUserHandle());
       assertFalse(panel.tryShow(row));
       assertTrue(panel.report().contains("last=summary"));
       assertEquals(1, row.entryReads);

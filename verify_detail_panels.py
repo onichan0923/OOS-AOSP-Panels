@@ -36,13 +36,14 @@ row_init = body(read(rows + "ExpandableNotificationRowController"), "init")
 check(row_init, "->setLongPressListener(", "OplusNotificationPopupMenu;->init(")
 assert row_init.index("->setLongPressListener(") < row_init.index("OplusNotificationPopupMenu;->init(")
 check(body(read(menu), "init"), "->setLongPressListener(")
-check(read(rows + "ExpandableNotificationRow"), " mLongPressListener:", " mIsBundle:Z")
+check(read(rows + "ExpandableNotificationRow"), " mExpandClickListener:", " mIsBundle:Z")
+check(body(read(rows + "ExpandableNotificationRow"), "initialize"), "->setHapticFeedbackEnabled(Z)V")
 check(read(rows + "ExpandableNotificationRow$LongPressListener"), " onLongPress(")
 listener = re.search(r"new-instance \w+, L([\w/]+/ExpandableNotificationRowController\$[^;]+);"
                      r"(?:(?!new-instance).)*?->setLongPressListener\(", row_init, re.S)
 assert listener, "Missing SystemUI long press listener before the vendor menu"
 system_press = body(read(listener[1].replace("/", ".")), "onLongPress")
-check(system_press, "MSDLToken;->LONG_PRESS:", "->playToken(", "->mIsSummaryWithChildren:",
+check(system_press, "MSDLToken;->LONG_PRESS:", "->playToken(", "->mIsSummaryWithChildren:", "->mIsBundle:",
       "->mExpandClickListener:", "->openGuts(")
 popup = body(read(menu), "tryShowPopupMenu")
 check(popup, "->isNoPopmenuByPkg(")
@@ -351,7 +352,18 @@ check(body(read(grid + "TileKt$$ExternalSyntheticLambda18"), "invoke"), "->LONG_
 check(body(read(grid + "TileKt$$ExternalSyntheticLambda19"), "invoke"), "->CLICKED:", "->mainClick(")
 check(body(read(grid + "TileKt"), "Tile"), '"TileHapticsViewModel"', "->rememberViewModel(")
 check(body(read(slider_pkg), "BrightnessSlider"), '"SliderHapticsViewModel"', "->rememberViewModel(")
-check(body(read(slider_pkg + "$$ExternalSyntheticLambda9"), "invoke"), "SliderHapticsViewModel$Factory;->create(")
+slider_path = "Lcom/android/systemui/haptics/slider/"
+check(body(read(slider_pkg + "$$ExternalSyntheticLambda9"), "invoke"), "SliderHapticsViewModel$Factory;->create(",
+      slider_path + "SliderHapticFeedbackConfig;" + slider_path + "SeekableSliderTrackerConfig;)")
+config = read("com.android.systemui.haptics.slider.SliderHapticFeedbackConfig")
+check(config, " copy(FFFFFFFIFIFFFF" + slider_path + "SliderHapticFeedbackFilter;)")
+# Several adjacent arguments have identical types. Check the field order used by copy as well.
+params = ("velocityInterpolatorFactor progressInterpolatorFactor progressBasedDragMinScale progressBasedDragMaxScale "
+          "additionalVelocityMaxBump deltaMillisForDragInterval deltaProgressForDragThreshold numberOfLowTicks "
+          "maxVelocityToScale velocityAxis upperBookendScale lowerBookendScale exponent sliderStepSize filter").split()
+for index, field in enumerate(params, 1):
+    check(config, " get" + field[0].upper() + field[1:] + "()")
+    check(body(config, "<init>"), f"p{index}, p0, {slider_path}SliderHapticFeedbackConfig;->{field}:")
 check(body(read(slider_pkg + "$$ExternalSyntheticLambda13"), "invoke"), "->onValueChange(F)V")
 check(body(read(slider_pkg + "$$ExternalSyntheticLambda14"), "invoke"), "->onValueChangeEnded()V")
 slider_haptics = read("com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel")

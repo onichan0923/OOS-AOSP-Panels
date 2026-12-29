@@ -168,7 +168,6 @@ final class ChannelPanel {
     boolean summary = (Boolean) Reflect.call(row, "isSummaryWithChildren");
     Object entry = Reflect.call(row, "getEntry");
     if (entry == null) return skip("missing entry");
-    if (summary && NotificationControls.controller(row, entry) == null) return skip("summary");
     StatusBarNotification sbn = (StatusBarNotification) Reflect.call(entry, "getSbn");
     NotificationChannel channel = (NotificationChannel) Reflect.call(entry, "getChannel");
     if (sbn == null || channel == null) return skip("missing channel");
@@ -193,11 +192,21 @@ final class ChannelPanel {
     if (info.uid != uid) return skip("uid mismatch");
     Dialog previous = active.get();
     if (previous != null && previous.isShowing()) return true;
+    // Use the same two actions as RowController without its extra MSDL long press.
+    // An ordinary summary expands the group. Bundles have their own inline controls.
+    if (summary && !(Boolean) Reflect.get(row, "mIsBundle")) {
+      if (!(Reflect.get(row, "mExpandClickListener") instanceof View.OnClickListener expand))
+        return skip("summary");
+      expand.onClick(row);
+      longPressFeedback(row);
+      last = "expand-group";
+      return true;
+    }
     Object guts = r.provider("notificationGutsManagerProvider");
     NotificationControls.Request request = null;
     String fallback = "unavailable";
     try {
-      request = controls.prepare(guts, row, entry, summary);
+      request = controls.prepare(guts, row, entry);
     } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
       fallback = unavailable.getClass().getSimpleName();
     }
@@ -243,10 +252,10 @@ final class ChannelPanel {
 
   boolean openInline(View row, NotificationControls.Request request) throws Throwable {
     if (!request.show(row)) return skip("declined");
-    // RowController plays MSDLToken.LONG_PRESS. The direct openGuts call
-    // only provides feedback when the row itself enables it.
-    if (!request.controller() && !row.isHapticFeedbackEnabled()) longPressFeedback(row);
-    last = (request.controller() ? "controller-" : "inline-") + request.type();
+    // openGuts requests LONG_PRESS itself on rows with View haptics enabled.
+    // OPlus normally mutes the View and requests feedback when its popup opens.
+    if (!row.isHapticFeedbackEnabled()) longPressFeedback(row);
+    last = "inline-" + request.type();
     return true;
   }
 

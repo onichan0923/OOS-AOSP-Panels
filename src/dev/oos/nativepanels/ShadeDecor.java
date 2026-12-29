@@ -37,6 +37,7 @@ import java.util.Locale;
 final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
   final FrameLayout frame;
   final BrightnessPreview preview;
+  final BrightnessHaptics brightnessHaptics = new BrightnessHaptics();
   final boolean hasAutomaticBrightness;
   Object buttonFactory, headerFactory;
   private FrameLayout headerHost;
@@ -672,7 +673,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
         + " iconGroup=" + (statusIcons == null ? "none" : statusIcons.status()) + " estimate=" + estimate.status()
         + " brightnessInSlider=" + buttons.keySet().stream().anyMatch(View::isAttachedToWindow) + " brightnessObserver=" + (resolver != null)
         + " inlineDragStarts=" + dragStarts + " previews=" + preview.shown + " previewActive=" + preview.visible() + " mirrorClears=" + mirrorClears
-        + " haptics=SystemUI";
+        + " haptics=SystemUI sliderHaptics=" + brightnessHaptics.status();
   }
 
   void setOpen(boolean value, boolean restricted) {

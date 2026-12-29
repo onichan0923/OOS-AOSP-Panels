@@ -430,20 +430,21 @@ final class ShadeLayout {
         .getMethod("AndroidView", one, modifier, one, composer, int.class, int.class);
     TileColorReader tileColors = tileColorReader(composer);
     Object unit = runtime.type("kotlin.Unit").getField("INSTANCE").get(null);
+    Class<?> hapticsFactory = runtime.type("com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel$Factory");
     Method track = sliders.getDeclaredMethod("BrightnessSlider", int.class, runtime.type("kotlin.ranges.IntRange"),
         one, runtime.type("kotlin.jvm.functions.Function3"), runtime.type("com.android.systemui.util.policy.PolicyRestriction"),
-        one, one, one, boolean.class, modifier, boolean.class, runtime.type("kotlin.jvm.functions.Function0"),
-        runtime.type("com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel$Factory"),
+        one, one, one, boolean.class, modifier, boolean.class, runtime.type("kotlin.jvm.functions.Function0"), hapticsFactory,
         runtime.type("com.android.systemui.brightness.ui.compose.BrightnessSliderDimensions"), composer,
         int.class, int.class, int.class);
     runtime.module.hook(track).setId("native-panels:brightness-box-controls").intercept(chain -> {
       ShadeDecor owner = brightnessBox.get();
-      if (owner == null || !owner.hasAutomaticBrightness) return chain.proceed();
+      if (owner == null) return chain.proceed();
       Object[] args = chain.getArgs().toArray();
-      boolean insertButton = buttonSpace.reserve(args);
+      owner.brightnessHaptics.apply(hapticsFactory, args);
+      boolean insertButton = owner.hasAutomaticBrightness && buttonSpace.reserve(args);
       brightnessBox.remove();
       try {
-        if (!insertButton) return chain.proceed();
+        if (!insertButton) return chain.proceed(args);
         if (owner.buttonFactory == null) {
           owner.buttonFactory = Proxy.newProxyInstance(one.getClassLoader(), new Class<?>[]{one}, (proxy, m, values) ->
               switch (m.getName()) {
