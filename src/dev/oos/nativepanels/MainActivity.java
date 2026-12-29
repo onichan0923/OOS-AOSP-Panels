@@ -436,11 +436,13 @@ public final class MainActivity extends AppCompatActivity {
       if (entry.summary == 0) continue;
       LinearLayout line = row();
       line.setMinimumHeight(dp(72));
-      line.setPaddingRelative(dp(18), dp(12), dp(16), dp(12));
-      line.addView(icon(entry.icon, color(androidx.appcompat.R.attr.colorPrimary)),
-          new LinearLayout.LayoutParams(dp(26), dp(26)));
+      line.setPaddingRelative(dp(16), dp(12), dp(16), dp(12));
+      ImageView symbol = icon(entry.icon, getColor(entry.iconColor));
+      symbol.setBackground(iconCircle(getColor(entry.iconBackground)));
+      symbol.setPadding(dp(8), dp(8), dp(8), dp(8));
+      line.addView(symbol, new LinearLayout.LayoutParams(dp(40), dp(40)));
       LinearLayout labels = column();
-      labels.setPaddingRelative(dp(16), 0, dp(8), 0);
+      labels.setPaddingRelative(dp(12), 0, dp(8), 0);
       MaterialTextView name = label(getString(entry.title), 17, true);
       wrapText(name);
       labels.addView(name);
@@ -725,12 +727,7 @@ public final class MainActivity extends AppCompatActivity {
         || AppInfoOpenSettingsProvider.KEY.equals(key) || CombinedQsSettings.SHARE_SHEET.equals(key);
     ImageView symbol = icon(iconRes, color(plainIcon ? com.google.android.material.R.attr.colorOnSurfaceVariant
         : com.google.android.material.R.attr.colorOnPrimaryContainer));
-    if (!plainIcon) {
-      GradientDrawable circle = new GradientDrawable();
-      circle.setShape(GradientDrawable.OVAL);
-      circle.setColor(color(com.google.android.material.R.attr.colorPrimaryContainer));
-      symbol.setBackground(circle);
-    }
+    if (!plainIcon) symbol.setBackground(iconCircle(color(com.google.android.material.R.attr.colorPrimaryContainer)));
     if (!compact) symbol.setPadding(dp(7), dp(7), dp(7), dp(7));
     row.addView(symbol, new LinearLayout.LayoutParams(iconSize, iconSize));
   }
@@ -1546,6 +1543,13 @@ public final class MainActivity extends AppCompatActivity {
     c.setCardElevation(0);
     c.setStrokeWidth(0);
     return c;
+  }
+
+  private static GradientDrawable iconCircle(int color) {
+    GradientDrawable circle = new GradientDrawable();
+    circle.setShape(GradientDrawable.OVAL);
+    circle.setColor(color);
+    return circle;
   }
 
   private ImageView icon(int res, int tint) {

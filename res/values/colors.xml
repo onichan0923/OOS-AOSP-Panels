@@ -1,3 +1,15 @@
 <resources>
     <color name="launcher_background">#386A55</color>
+
+    <!-- Match the category icon tones in Android 17 Settings. -->
+    <color name="home_blue_icon">@color/m3_ref_palette_blue_variant30</color>
+    <color name="home_blue_background">@color/m3_ref_palette_blue_variant90</color>
+    <color name="home_pink_icon">@color/m3_ref_palette_pink30</color>
+    <color name="home_pink_background">@color/m3_ref_palette_pink90</color>
+    <color name="home_green_icon">@color/m3_ref_palette_green30</color>
+    <color name="home_green_background">@color/m3_ref_palette_green90</color>
+    <color name="home_grey_icon">@color/m3_ref_palette_grey30</color>
+    <color name="home_grey_background">@color/m3_ref_palette_grey90</color>
+    <color name="home_orange_icon">@color/m3_ref_palette_orange30</color>
+    <color name="home_orange_background">@color/m3_ref_palette_orange90</color>
 </resources>

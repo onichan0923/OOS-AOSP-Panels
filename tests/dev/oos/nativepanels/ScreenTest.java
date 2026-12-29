@@ -7,10 +7,12 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.text.LineBreakConfig;
 import android.text.Layout;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
@@ -1031,6 +1033,7 @@ public class ScreenTest {
       assertEquals("重啟系統介面", restart.getContentDescription());
       assertEquals(0, ((ViewGroup)restart.getParent()).indexOfChild(restart));
       capture(decor, dark ? "home-dark.png" : "home-light.png");
+      assertCategoryIcons(decor, dark);
       Field scrollField = MainActivity.class.getDeclaredField("scroll");
       scrollField.setAccessible(true);
       ScrollView scroll = (ScrollView) scrollField.get(activity);
@@ -1073,6 +1076,31 @@ public class ScreenTest {
           activity.getWindow().getDecorView(),
           dark ? "diagnostics-dark.png" : "diagnostics-light.png");
     }
+  }
+
+  private void assertCategoryIcons(View root, boolean dark) {
+    float density = root.getResources().getDisplayMetrics().density;
+    var backgrounds = new java.util.HashSet<Integer>();
+    for (SettingsPage page : SettingsPage.values()) {
+      if (page.summary == 0) continue;
+      MaterialCardView card = root.findViewWithTag(page);
+      ViewGroup row = (ViewGroup)card.getChildAt(0);
+      ImageView icon = (ImageView)row.getChildAt(0);
+      assertEquals(Math.round(40 * density), icon.getWidth());
+      assertEquals(icon.getWidth(), icon.getHeight());
+      assertEquals(24 * density, icon.getWidth() - icon.getPaddingLeft() - icon.getPaddingRight(), 1f);
+      GradientDrawable circle = (GradientDrawable)icon.getBackground();
+      assertEquals(GradientDrawable.OVAL, circle.getShape());
+      int background = circle.getColor().getDefaultColor();
+      int foreground = icon.getImageTintList().getDefaultColor();
+      assertTrue(page.name(), androidx.core.graphics.ColorUtils.calculateContrast(foreground, background) >= 4.5);
+      backgrounds.add(background);
+      if (page == SettingsPage.QUICK) {
+        assertEquals(icon.getContext().getColor(dark ? com.google.android.material.R.color.m3_ref_palette_blue_variant80
+            : com.google.android.material.R.color.m3_ref_palette_blue_variant90), background);
+      }
+    }
+    assertEquals(5, backgrounds.size());
   }
 
   private MaterialCardView itemFor(View v) {
