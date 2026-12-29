@@ -52,7 +52,6 @@
     <string name="permission_scope_failed">設定が完了していません。「設定を続ける」で再試行するか、LSPosed でこのモジュールの対象に「権限コントローラ」を選んでから、この画面に戻り、スイッチを一度オフにしてからオンにしてください。</string>
     <string name="permission_scope_unavailable">LSPosed に接続できていません。このモジュールを有効にしてから、アプリを開き直してください。それでも接続できない場合は、モジュールの対象に「権限コントローラ」を手動で選び、端末を再起動してください。</string>
     <string name="permission_scope_root_pending">設定を反映しています。root 管理アプリの案内が表示されたら、このモジュールの root 権限を許可してください。</string>
-    <string name="permission_scope_ready">次の権限リクエストから適用されます。</string>
     <string name="permission_scope_root_denied">root 権限が許可されていません。root 管理アプリでこのモジュールを許可し、「権限コントローラを再起動」をタップしてください。端末を再起動して反映することもできます。</string>
     <string name="permission_scope_root_timeout">root 権限の許可、または設定の反映がタイムアウトしました。root 管理アプリでこのモジュールが許可されていることを確認し、「権限コントローラを再起動」をタップしてください。端末を再起動して反映することもできます。</string>
     <string name="permission_scope_root_failed">設定を自動で反映できませんでした。このモジュールに root 権限を許可してから、「権限コントローラを再起動」をタップしてください。端末を再起動して反映することもできます。</string>
@@ -202,7 +201,6 @@
     <string name="bluetooth_scope_failed">設定が完了していません。「設定を続ける」で再試行するか、LSPosed でこのモジュールの対象に「設定」と「ワイヤレス設定」を選んでから、この画面に戻り、スイッチを一度オフにしてからオンにしてください。</string>
     <string name="bluetooth_scope_unavailable">LSPosed に接続できていません。このモジュールを有効にして、アプリを開き直してください。対象に「設定」と「ワイヤレス設定」を手動で選び、端末を再起動して反映することもできます。</string>
     <string name="bluetooth_scope_root_pending">設定アプリに反映しています。root の案内が表示されたら許可してください。Bluetooth 接続は維持されます。</string>
-    <string name="bluetooth_scope_ready">デバイスの詳細を開き直してください。</string>
     <string name="bluetooth_scope_root_denied">root 権限が許可されていません。root 管理アプリでこのモジュールを許可し、「設定とワイヤレス設定を再起動」をタップしてください。端末を再起動して反映することもできます。</string>
     <string name="bluetooth_scope_root_timeout">設定の反映がタイムアウトしました。root 権限を確認して「設定とワイヤレス設定を再起動」をタップするか、端末を再起動してください。</string>
     <string name="bluetooth_scope_root_failed">自動で反映できませんでした。root 権限を確認して「設定とワイヤレス設定を再起動」をタップするか、端末を再起動してください。</string>

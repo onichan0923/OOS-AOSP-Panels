@@ -378,6 +378,7 @@ public class PermissionDialogScopeTest {
       assertEquals(1, service.requests.size());
       service.approve(0);
       ShadowLooper.idleMainLooper();
+      assertEquals(View.VISIBLE, status(recreated).getVisibility());
       assertEquals(recreated.getString(R.string.permission_scope_root_pending),
           status(recreated).getText().toString());
       assertEquals(oldActivity.getString(R.string.permission_scope_requesting),
@@ -389,8 +390,8 @@ public class PermissionDialogScopeTest {
       assertEquals(1, restarter.jobs.size());
       restarter.finish(0, RootRestart.Result.REQUESTED);
       ShadowLooper.idleMainLooper();
-      assertEquals(controller.get().getString(R.string.permission_scope_ready),
-          status(controller.get()).getText().toString());
+      assertEquals(View.GONE, status(controller.get()).getVisibility());
+      assertEquals(View.GONE, restart(controller.get()).getVisibility());
       assertEquals(recreated.getString(R.string.permission_scope_root_pending),
           previousStatus.getText().toString());
     }
@@ -454,8 +455,7 @@ public class PermissionDialogScopeTest {
       assertEquals(2, restarter.jobs.size());
       restarter.finish(1, RootRestart.Result.NOT_RUNNING);
       ShadowLooper.idleMainLooper();
-      assertEquals(activity.getString(R.string.permission_scope_ready),
-          status(activity).getText().toString());
+      assertEquals(View.GONE, status(activity).getVisibility());
       assertEquals(View.GONE, restart(activity).getVisibility());
     }
   }

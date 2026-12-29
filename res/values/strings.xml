@@ -54,7 +54,6 @@
     <string name="permission_scope_failed">Setup is not complete. Tap Continue setup to retry, or select Permission Controller in this module’s scope in LSPosed, then return here and turn this switch off and on again to apply.</string>
     <string name="permission_scope_unavailable">LSPosed is not connected. Enable this module, then reopen this app. If it still cannot connect, select Permission Controller in the module’s scope manually and restart your phone.</string>
     <string name="permission_scope_root_pending">Applying the change. If your root manager shows a prompt, allow this module to use root access.</string>
-    <string name="permission_scope_ready">Ready for the next permission request.</string>
     <string name="permission_scope_root_denied">Root access has not been granted. Allow this module in your root manager, then tap Restart controller. You can also restart your phone to apply the change.</string>
     <string name="permission_scope_root_timeout">Waiting for root access or applying the change took too long. Check that your root manager allows this module, then tap Restart controller. You can also restart your phone to apply the change.</string>
     <string name="permission_scope_root_failed">The change could not be applied automatically. Check that this module has root access, then tap Restart controller. You can also restart your phone to apply the change.</string>
@@ -204,7 +203,6 @@
     <string name="bluetooth_scope_failed">Setup is not complete. Tap Continue setup to retry, or select Settings and Wireless Settings in this module’s scope in LSPosed, then return here and turn this switch off and on again to apply.</string>
     <string name="bluetooth_scope_unavailable">LSPosed is not connected. Enable this module and reopen this app. You can also select Settings and Wireless Settings in its scope manually, then restart your phone.</string>
     <string name="bluetooth_scope_root_pending">Applying the change to Settings. Allow root access if prompted. Bluetooth connections will stay active.</string>
-    <string name="bluetooth_scope_ready">Reopen Bluetooth device details to see the change.</string>
     <string name="bluetooth_scope_root_denied">Root access has not been granted. Allow this module in your root manager, then tap Restart settings apps. You can also restart your phone to apply the change.</string>
     <string name="bluetooth_scope_root_timeout">Applying the change took too long. Check that root access is allowed, then tap Restart settings apps, or restart your phone.</string>
     <string name="bluetooth_scope_root_failed">The change could not be applied automatically. Check root access and tap Restart settings apps, or restart your phone.</string>

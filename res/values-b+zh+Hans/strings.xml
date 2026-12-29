@@ -51,7 +51,6 @@
     <string name="permission_scope_failed">尚未完成设置。点“继续设置”重试，或到 LSPosed 中此模块的作用域勾选“权限控制器”，再回来关闭并重新打开此开关以应用。</string>
     <string name="permission_scope_unavailable">尚未连上 LSPosed。请启用此模块，再重新打开本 App。如果仍无法连接，可手动勾选“权限控制器”作用域后重启手机。</string>
     <string name="permission_scope_root_pending">正在应用设置。如果 root 管理器弹出提示，请允许本模块获取 root 权限。</string>
-    <string name="permission_scope_ready">下次请求权限时生效。</string>
     <string name="permission_scope_root_denied">尚未获取 root 权限。请在 root 管理器允许本模块，再点“重启权限控制器”。也可以重启手机，让设置生效。</string>
     <string name="permission_scope_root_timeout">等待 root 授权或应用设置超时。请确认 root 管理器已允许本模块，再点“重启权限控制器”。也可以重启手机，让设置生效。</string>
     <string name="permission_scope_root_failed">未能自动应用。请确认本模块已获取 root 权限，再点“重启权限控制器”。也可以重启手机，让设置生效。</string>
@@ -201,7 +200,6 @@
     <string name="bluetooth_scope_failed">尚未完成设置。点“继续设置”重试，或到 LSPosed 中此模块的作用域勾选“设置”与“无线设置”，再回来关闭并重新打开此开关以应用。</string>
     <string name="bluetooth_scope_unavailable">尚未连上 LSPosed。请启用此模块，再重新打开本 App。也可以手动勾选“设置”与“无线设置”作用域后重启手机。</string>
     <string name="bluetooth_scope_root_pending">正在应用到设置 App。如果 root 管理器弹出提示，请允许授权。蓝牙连接会保持。</string>
-    <string name="bluetooth_scope_ready">重新打开蓝牙设备详情即可。</string>
     <string name="bluetooth_scope_root_denied">尚未获取 root 权限。请在 root 管理器允许本模块，再点“重启设置与无线设置”。也可以重启手机应用。</string>
     <string name="bluetooth_scope_root_timeout">应用设置超时。请确认已允许 root 授权，再点“重启设置与无线设置”，或重启手机应用。</string>
     <string name="bluetooth_scope_root_failed">未能自动应用。请确认 root 授权后点“重启设置与无线设置”，或重启手机应用。</string>

@@ -273,6 +273,7 @@ public class BluetoothDetailsScopeTest {
       assertEquals(1, service.requests.size());
       service.approve(0, List.of(SETTINGS, WIRELESS));
       ShadowLooper.idleMainLooper();
+      assertEquals(View.VISIBLE, status(recreated).getVisibility());
       assertEquals(recreated.getString(R.string.bluetooth_scope_root_pending), status(recreated).getText().toString());
       assertEquals(old.getString(R.string.bluetooth_scope_requesting), oldStatus.getText().toString());
       controller.recreate();
@@ -280,7 +281,8 @@ public class BluetoothDetailsScopeTest {
       assertEquals(1, restarter.jobs.size());
       restarter.finish(0, RootRestart.Result.REQUESTED);
       ShadowLooper.idleMainLooper();
-      assertEquals(controller.get().getString(R.string.bluetooth_scope_ready), status(controller.get()).getText().toString());
+      assertEquals(View.GONE, status(controller.get()).getVisibility());
+      assertEquals(View.GONE, restart(controller.get()).getVisibility());
     }
   }
 

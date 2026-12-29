@@ -987,11 +987,10 @@ public final class MainActivity extends AppCompatActivity {
       case FAILED -> R.string.permission_scope_failed;
       case UNAVAILABLE -> R.string.permission_scope_unavailable;
       case ROOT_PENDING -> R.string.permission_scope_root_pending;
-      case READY -> R.string.permission_scope_ready;
       case ROOT_DENIED -> R.string.permission_scope_root_denied;
       case ROOT_TIMEOUT -> R.string.permission_scope_root_timeout;
       case ROOT_FAILED -> R.string.permission_scope_root_failed;
-      case OFF, ADDED -> 0;
+      case OFF, ADDED, READY -> 0;
     };
     permissionScopeStatus.setVisibility(message == 0 ? View.GONE : View.VISIBLE);
     if (message != 0) permissionScopeStatus.setText(message);
@@ -1008,11 +1007,10 @@ public final class MainActivity extends AppCompatActivity {
       case FAILED -> R.string.bluetooth_scope_failed;
       case UNAVAILABLE -> R.string.bluetooth_scope_unavailable;
       case ROOT_PENDING -> R.string.bluetooth_scope_root_pending;
-      case READY -> R.string.bluetooth_scope_ready;
       case ROOT_DENIED -> R.string.bluetooth_scope_root_denied;
       case ROOT_TIMEOUT -> R.string.bluetooth_scope_root_timeout;
       case ROOT_FAILED -> R.string.bluetooth_scope_root_failed;
-      case OFF, ADDED -> 0;
+      case OFF, ADDED, READY -> 0;
     };
     bluetoothScopeStatus.setVisibility(message == 0 ? View.GONE : View.VISIBLE);
     if (message != 0) bluetoothScopeStatus.setText(message);
