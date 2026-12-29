@@ -3,6 +3,7 @@ package dev.oos.nativepanels;
 import android.content.Context;
 import android.view.MotionEvent;
 import android.view.View;
+import android.widget.RelativeLayout;
 import android.widget.ViewFlipper;
 import io.github.libxposed.api.XposedInterface;
 import java.lang.ref.WeakReference;
@@ -21,13 +22,16 @@ final class AospFingerprintPrompt {
   private final WeakHashMap<Object, WeakReference<Request>> requests = new WeakHashMap<>();
   private Method reinflate, supported, allowed;
   private Object fingerprint, fingerSwitch;
-  private boolean installed;
+  private boolean installed, gestures;
   private int prompts, switches;
   private String last = "idle";
+  private String appearance = "idle";
 
   AospFingerprintPrompt(AospCredentialBouncer owner) { this.owner = owner; }
 
-  String report() { return " fpPrompt=" + installed + "/" + prompts + "/" + switches + "/" + last; }
+  String report() {
+    return " fpPrompt=" + installed + "/" + prompts + "/" + switches + "/" + last + " fpView=" + appearance;
+  }
 
   void install(PanelRuntime runtime, Class<?> inflated) {
     try {
@@ -92,6 +96,7 @@ final class AospFingerprintPrompt {
           });
       runtime.module.deoptimize(ext.getDeclaredMethod("access$onClickEvent", ext, MotionEvent.class));
       runtime.module.deoptimize(ext.getDeclaredMethod("access$onFling", ext, float.class, float.class));
+      gestures = true;
     } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
       last = installed ? "system-gestures" : "unsupported";
     }
@@ -209,6 +214,33 @@ final class AospFingerprintPrompt {
     return current.mode == mode;
   }
 
+  boolean ownsPage(Object key, Object mode) {
+    Request current = request(key);
+    return current != null && !current.credentials && mode != null && current.mode == mode
+        && Boolean.TRUE.equals(owner.choice());
+  }
+
+  void attach(Object key, Object input, RelativeLayout page, Context context, AospBouncerSurface surface) {
+    Request current = request(key);
+    try {
+      if (current == null || !current.matches(input) || Reflect.get(input, "mView") != page) return;
+      // Do not initialize OOS's lazy switcher while its input controller is
+      // still being constructed. Read the state after SystemUI attaches it.
+      Method switcher = Reflect.method(input.getClass(), "getSwitcher");
+      Method biometric = Reflect.method(switcher.getReturnType(), "isStateBiometric");
+      AospBouncerSurface.Binding background = surface.binding(page, context);
+      if (background == null) return;
+      AospFingerprintView view = new AospFingerprintView(page, background, () -> {
+        if (request(key) != current || !Boolean.TRUE.equals(owner.choice())) return false;
+        if (current.queued || current.credentials) return true;
+        try { return Boolean.TRUE.equals(biometric.invoke(switcher.invoke(input))); }
+        catch (ReflectiveOperationException | RuntimeException unavailable) { return false; }
+      });
+      current.appearance = new WeakReference<>(view);
+      appearance = view.attach(context, gestures && current.show != null);
+    } catch (Exception | LinkageError unavailable) { appearance = "system"; }
+  }
+
   Request biometric(Object input) {
     if (requests.isEmpty() || !Boolean.TRUE.equals(owner.choice())) return null;
     try {
@@ -228,6 +260,7 @@ final class AospFingerprintPrompt {
     final WeakReference<Object> action;
     final View root;
     Object mode;
+    WeakReference<AospFingerprintView> appearance;
     boolean credentials, queued;
 
     Request(Object host, Object key, Object action, Object manager, int user, Object show, View root) {
@@ -274,6 +307,8 @@ final class AospFingerprintPrompt {
       try {
         if (!active(input) || !state(input, tap)) return;
         credentials = true;
+        AospFingerprintView view = appearance == null ? null : appearance.get();
+        if (view != null) view.switchingToCredentials();
         reinflate.invoke(host, show);
         switches++;
         last = tap ? "tap" : "swipe";

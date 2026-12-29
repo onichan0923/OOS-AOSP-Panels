@@ -134,25 +134,25 @@ public class AospCredentialMotionTest {
     icon.setLongClickable(true);
     icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
     icon.setTransitionAlpha(.75f);
-    AospBouncerSurface.LockIcon.hide(icon);
-    AospBouncerSurface.LockIcon.hide(icon);
+    AospBouncerSurface.HiddenControl.hide(icon);
+    AospBouncerSurface.HiddenControl.hide(icon);
     icon.setAlpha(.4f);
-    AospBouncerSurface.LockIcon.release(icon);
+    AospBouncerSurface.HiddenControl.release(icon);
     assertEquals(0, icon.getTransitionAlpha(), 0);
     assertFalse(icon.isClickable());
     assertFalse(icon.isLongClickable());
     assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, icon.getImportantForAccessibility());
     icon.setVisibility(View.INVISIBLE);
-    AospBouncerSurface.LockIcon.release(icon);
+    AospBouncerSurface.HiddenControl.release(icon);
     assertEquals(View.INVISIBLE, icon.getVisibility());
     assertEquals(.4f, icon.getAlpha(), 0);
     assertEquals(.75f, icon.getTransitionAlpha(), 0);
     assertTrue(icon.isClickable());
     assertTrue(icon.isLongClickable());
     assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES, icon.getImportantForAccessibility());
-    AospBouncerSurface.LockIcon.hide(icon);
+    AospBouncerSurface.HiddenControl.hide(icon);
     icon.setTransitionAlpha(.3f);
-    AospBouncerSurface.LockIcon.release(icon);
+    AospBouncerSurface.HiddenControl.release(icon);
     assertEquals(.3f, icon.getTransitionAlpha(), 0);
   }
 

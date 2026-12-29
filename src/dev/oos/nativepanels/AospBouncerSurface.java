@@ -65,14 +65,14 @@ final class AospBouncerSurface {
       if (icon == next) return;
       clear();
       icon = next;
-      LockIcon.hide(next);
+      HiddenControl.hide(next);
       next.addOnAttachStateChangeListener(this);
     }
 
     void clear() {
       if (icon == null) return;
       icon.removeOnAttachStateChangeListener(this);
-      LockIcon.release(icon);
+      HiddenControl.release(icon);
       icon = null;
     }
 
@@ -81,11 +81,15 @@ final class AospBouncerSurface {
   }
 
   void attach(View screen) {
-    Context context = screen.getContext();
+    Binding binding = binding(screen, screen.getContext());
+    if (binding != null) binding.listen();
+  }
+
+  Binding binding(View screen, Context context) {
     int outer = context.getResources().getIdentifier("keyguard_bouncer_container", "id", Protocol.TARGET);
     int content = context.getResources().getIdentifier("keyguard_security_container", "id", Protocol.TARGET);
     Integer color = color(context);
-    if (color != null) new Binding(screen, outer, content, color).listen();
+    return color == null ? null : new Binding(screen, outer, content, color);
   }
 
   private Integer color(Context context) {
@@ -130,32 +134,35 @@ final class AospBouncerSurface {
     return content;
   }
 
-  // The OPlus lock is a sibling of the bouncer, shared by every flipper page.
-  // Keep its controller's own alpha, visibility and animation state intact.
-  static final class LockIcon {
-    private static final WeakHashMap<View, LockIcon> hidden = new WeakHashMap<>();
+  // Temporarily hide the shared lock or OEM password shortcut without
+  // interrupting the controller's own alpha and visibility animations.
+  static final class HiddenControl {
+    private static final WeakHashMap<View, HiddenControl> hidden = new WeakHashMap<>();
     private final float alpha;
     private final int accessibility;
     private final boolean clickable, longClickable;
+    private final int focusable;
     private int users;
 
-    private LockIcon(View view) {
+    private HiddenControl(View view) {
       alpha = view.getTransitionAlpha();
       accessibility = view.getImportantForAccessibility();
       clickable = view.isClickable();
       longClickable = view.isLongClickable();
+      focusable = view.getFocusable();
     }
 
     static void hide(View view) {
-      if (hidden.computeIfAbsent(view, LockIcon::new).users++ != 0) return;
+      if (hidden.computeIfAbsent(view, HiddenControl::new).users++ != 0) return;
       view.setTransitionAlpha(0f);
       view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
       view.setClickable(false);
       view.setLongClickable(false);
+      view.setFocusable(View.NOT_FOCUSABLE);
     }
 
     static void release(View view) {
-      LockIcon state = hidden.get(view);
+      HiddenControl state = hidden.get(view);
       if (state == null || --state.users > 0) return;
       hidden.remove(view);
       if (view.getTransitionAlpha() == 0f) view.setTransitionAlpha(state.alpha);
@@ -163,6 +170,7 @@ final class AospBouncerSurface {
         view.setImportantForAccessibility(state.accessibility);
       if (state.clickable) view.setClickable(true);
       if (state.longClickable) view.setLongClickable(true);
+      if (view.getFocusable() == View.NOT_FOCUSABLE) view.setFocusable(state.focusable);
     }
   }
 
@@ -172,6 +180,7 @@ final class AospBouncerSurface {
     private final Surface surface;
     private final Surface transparent = new Surface(0);
     private View host, content, lockIcon;
+    private ViewFlipper replacement;
     private boolean iconHidden;
     private ViewTreeObserver observer;
 
@@ -185,6 +194,13 @@ final class AospBouncerSurface {
     void listen() {
       screen.addOnAttachStateChangeListener(this);
       if (screen.isAttachedToWindow()) onViewAttachedToWindow(screen);
+    }
+
+    // reinflateViewFlipper removes the prompt before its asynchronous replacement
+    // exists. Keep just the outer scrim and lock state during the empty frames.
+    void switchingToCredentials() {
+      if (host != null && host != screen && screen.getParent() instanceof ViewFlipper flipper
+          && flipper.getCurrentView() == screen) replacement = flipper;
     }
 
     @Override public void onViewAttachedToWindow(View view) {
@@ -215,7 +231,7 @@ final class AospBouncerSurface {
         restore();
       } else {
         if (lockIcon != null && !iconHidden) {
-          LockIcon.hide(lockIcon);
+          HiddenControl.hide(lockIcon);
           iconHidden = true;
         }
         surface.apply(host);
@@ -227,7 +243,7 @@ final class AospBouncerSurface {
     // A SIM view can reuse the same flipper. Never leave the credential scrim behind.
     private void restore() {
       if (iconHidden) {
-        LockIcon.release(lockIcon);
+        HiddenControl.release(lockIcon);
         iconHidden = false;
       }
       transparent.restore(content);
@@ -236,11 +252,45 @@ final class AospBouncerSurface {
 
     @Override public void onViewDetachedFromWindow(View view) {
       if (observer != null && observer.isAlive()) observer.removeOnGlobalLayoutListener(this);
-      restore();
       observer = null;
+      if (replacement != null && replacement.isAttachedToWindow()) {
+        new Handoff(replacement).start();
+        replacement = null;
+      } else clear();
+    }
+
+    private void clear() {
+      restore();
       host = null;
       content = null;
       lockIcon = null;
+    }
+
+    private final class Handoff implements ViewTreeObserver.OnPreDrawListener, Runnable {
+      final ViewFlipper flipper;
+      final ViewTreeObserver tree;
+
+      Handoff(ViewFlipper flipper) {
+        this.flipper = flipper;
+        tree = flipper.getViewTreeObserver();
+      }
+
+      void start() {
+        tree.addOnPreDrawListener(this);
+        // Also clean up if a cancelled or failed inflation stops drawing.
+        flipper.postDelayed(this, 500);
+      }
+
+      @Override public boolean onPreDraw() {
+        if (!flipper.isShown() || flipper.getCurrentView() != null) run();
+        return true;
+      }
+
+      @Override public void run() {
+        if (tree.isAlive()) tree.removeOnPreDrawListener(this);
+        flipper.removeCallbacks(this);
+        clear();
+      }
     }
   }
 }

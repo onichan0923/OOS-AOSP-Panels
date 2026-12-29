@@ -187,6 +187,13 @@ final class AospCredentialBouncer {
               messages.attach(screen);
               layoutUpdates++;
             } catch (ReflectiveOperationException | RuntimeException unavailable) { problem = "native constraints unavailable"; }
+          } else if (result != null && index >= 0 && input instanceof android.widget.RelativeLayout screen
+              && screen.getParent() instanceof android.widget.ViewFlipper parent
+              && fingerprintPrompt.ownsPage(chain.getArg(2), securityMode)) {
+            try {
+              Context themed = nativeContext(parent.getContext(), parent);
+              fingerprintPrompt.attach(chain.getArg(2), result, screen, themed, surface);
+            } catch (RuntimeException | LinkageError unavailable) { /* Keep the original prompt. */ }
           }
           return result;
         });
@@ -240,10 +247,7 @@ final class AospCredentialBouncer {
     runtime.module.hook(select).setId("native-panels:credential-native-inflate")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
           if (!ready || !Boolean.TRUE.equals(enabled)) return chain.proceed();
-          if (fingerprintPrompt.useSystemPage(chain.getArg(1), chain.getArg(0))) {
-            surface.entering.clear();
-            return chain.proceed();
-          }
+          if (fingerprintPrompt.useSystemPage(chain.getArg(1), chain.getArg(0))) return chain.proceed();
           if (fixedPinIndex(chain.getArg(0)) >= 0) {
             Context host;
             Object parent;
