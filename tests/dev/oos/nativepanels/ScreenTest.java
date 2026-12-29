@@ -516,6 +516,7 @@ public class ScreenTest {
       var bounds = new android.graphics.RectF(0, 0, card.getWidth(), card.getHeight());
       float density = root.getResources().getDisplayMetrics().density;
       assertEquals(28 * density, bottom.getCornerSize(bounds), .5f);
+      assertRippleClipped((View)channels.getParent(), "last row");
       assertEquals(View.GONE, itemFor(toggle).getVisibility());
       assertFalse(toggle.isEnabled());
 
@@ -524,6 +525,7 @@ public class ScreenTest {
       assertTrue(toggle.isShown() && toggle.isEnabled());
       assertFalse(toggle.isChecked());
       assertEquals(4 * density, card.getShapeAppearanceModel().getBottomLeftCornerSize().getCornerSize(bounds), .5f);
+      assertRippleClipped((View)channels.getParent(), "middle row");
       View icon = settingIcon(toggle);
       View peer = settingIcon(channels);
       assertNull(icon.getBackground());
@@ -545,6 +547,7 @@ public class ScreenTest {
       assertEquals(View.GONE, itemFor(toggle).getVisibility());
       assertFalse(toggle.isEnabled());
       assertEquals(bottom, card.getShapeAppearanceModel().getBottomLeftCornerSize());
+      assertRippleClipped((View)channels.getParent(), "last row again");
       assertTrue(host.runtime.enabled(Protocol.OPLUS_HAPTICS));
 
       qs.performClick();
@@ -1170,6 +1173,52 @@ public class ScreenTest {
       root.findViewWithTag("combined_qs").performClick();
       settlePage();
       assertFalse(root.findViewWithTag("quick_restart").isShown());
+    }
+  }
+
+  @Test @Config(qualifiers = "ja-rJP-w411dp-h891dp-night-xhdpi")
+  public void pressedRowsFollowTheCardCorners() throws Exception {
+    try (var host = new TestSystemUiReceiver();
+         var controller = Robolectric.buildActivity(MainActivity.class)) {
+      assertTrue(CombinedQsSettings.setEnabled(controller.get(), CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, true));
+      controller.setup().visible();
+      View root = controller.get().getWindow().getDecorView();
+      settlePage();
+      openPage(root, SettingsPage.LOCK);
+      for (String key : new String[]{CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER,
+          Protocol.LOCK_CAPSULE_COLORS, Protocol.LOCK_CAPSULE_TEXT}) {
+        View row = (View)root.findViewWithTag(key).getParent();
+        assertRippleClipped(row, key);
+      }
+      View first = (View)root.findViewWithTag(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER).getParent();
+      MaterialCardView card = itemFor(first);
+      card.setShapeAppearanceModel(card.getShapeAppearanceModel().withCornerSize(
+          28 * root.getResources().getDisplayMetrics().density));
+      assertRippleClipped(first, "standalone");
+    }
+  }
+
+  private void assertRippleClipped(View row, String name) {
+    MaterialCardView card = itemFor(row);
+    assertTrue(name, row.getBackground() instanceof android.graphics.drawable.RippleDrawable);
+    Bitmap idle = drawShape(card);
+    // Model a fully expanded ripple without relying on hardware animation timing.
+    var background = row.getBackground();
+    row.setBackgroundColor(0x33ffffff);
+    Bitmap pressed = drawShape(card);
+    row.setBackground(background);
+
+    // At 5dp from each edge the 28dp corners must stay clear and the 4dp corners must fill.
+    int inset = Math.round(5 * row.getResources().getDisplayMetrics().density);
+    assertNotEquals(name, idle.getPixel(inset, idle.getHeight() / 2),
+        pressed.getPixel(inset, idle.getHeight() / 2));
+    for (int x : new int[]{0, inset, idle.getWidth() - 1 - inset, idle.getWidth() - 1}) {
+      for (int y : new int[]{0, inset, idle.getHeight() - 1 - inset, idle.getHeight() - 1}) {
+        int before = idle.getPixel(x, y);
+        int after = pressed.getPixel(x, y);
+        if (Color.alpha(before) == 0) assertEquals(name, 0, Color.alpha(after));
+        else if (Color.alpha(before) == 255) assertNotEquals(name, before, after);
+      }
     }
   }
 

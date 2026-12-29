@@ -1535,7 +1535,7 @@ public final class MainActivity extends AppCompatActivity {
   }
 
   private MaterialCardView card(int background, int radius) {
-    MaterialCardView c = new MaterialCardView(this);
+    MaterialCardView c = new SettingsCard(this);
     c.setCardBackgroundColor(background);
     c.setRadius(dp(radius));
     c.setCardElevation(0);
