@@ -31,10 +31,43 @@ final class AospPasswordIme {
       if (!Boolean.TRUE.equals(Reflect.method(monitor.getClass(), "useOplusBiometricUnlock").invoke(monitor))) return;
       if (!(Reflect.get(controller, "mPasswordEntry") instanceof EditText entry)
           || !(Reflect.get(window, "mWindowRootView") instanceof View root)) return;
-      Binding binding = new Binding(screen, entry, root, window, Reflect.get(window, "mCurrentState"));
+      Binding binding = new Binding(screen, entry, root, window, Reflect.get(window, "mCurrentState"), manager);
       screen.addOnAttachStateChangeListener(binding);
       if (screen.isAttachedToWindow()) binding.onViewAttachedToWindow(screen);
     } catch (Exception | LinkageError unavailable) { last = "unsupported"; }
+  }
+
+  /** PasswordBouncer's IME threshold translated to the legacy panel's reversed expansion. */
+  private static final class Entrance {
+    final Object manager;
+    Field tracking;
+    Object expansion;
+    Method value;
+    boolean swipe;
+
+    Entrance(Object manager) {
+      this.manager = manager;
+      try {
+        tracking = Reflect.field(manager.getClass(), "mTracking");
+        Object interactor = Reflect.get(manager, "mPrimaryBouncerInteractor");
+        Object repository = Reflect.get(interactor, "repository");
+        expansion = Reflect.method(repository.getClass(), "getPanelExpansionAmount").invoke(repository);
+        if (expansion != null) value = Reflect.method(expansion.getClass(), "getValue");
+      } catch (Exception unavailable) { /* Fall back to window focus on other builds. */ }
+    }
+
+    boolean ready() {
+      if (value == null) return true;
+      try {
+        boolean dragging = tracking.getBoolean(manager);
+        swipe |= dragging;
+        float remaining = ((Number) value.invoke(expansion)).floatValue();
+        return !dragging && remaining <= (swipe ? 0f : .25f);
+      } catch (ReflectiveOperationException | RuntimeException unavailable) {
+        value = null;
+        return true;
+      }
+    }
   }
 
   private final class Binding implements View.OnAttachStateChangeListener,
@@ -44,17 +77,20 @@ final class AospPasswordIme {
     final Object window, state;
     final Field needsInput, showing;
     final Method apply;
+    final Entrance entrance;
     ViewTreeObserver observer;
     boolean watching, owned, posted, seen;
     int attempts;
     final Runnable show = this::showKeyboard;
 
-    Binding(View screen, EditText entry, View root, Object window, Object state) throws ReflectiveOperationException {
+    Binding(View screen, EditText entry, View root, Object window, Object state, Object manager)
+        throws ReflectiveOperationException {
       this.screen = screen;
       this.entry = entry;
       this.root = root;
       this.window = window;
       this.state = state;
+      entrance = new Entrance(manager);
       needsInput = Reflect.field(state.getClass(), "keyguardNeedsInput");
       showing = Reflect.field(state.getClass(), "bouncerShowing");
       apply = Reflect.method(window.getClass(), "apply", state.getClass());
@@ -95,6 +131,7 @@ final class AospPasswordIme {
           if (posted) entry.removeCallbacks(show);
           posted = false;
         } else if (!needsInput.getBoolean(state)) {
+          entrance.ready(); // Remember a swipe even if it ends before focus arrives.
           owned = true;
           needsInput.setBoolean(state, true);
           apply.invoke(window, state);
@@ -103,7 +140,7 @@ final class AospPasswordIme {
           // Let WindowManager accept the new flags before requesting the IME.
           screen.postInvalidateOnAnimation();
         } else if (owned && !seen && !keyboardVisible() && !posted && attempts == 0
-            && ready() && entry.requestFocus()) {
+            && entrance.ready() && ready() && entry.requestFocus()) {
           // Wait until ViewRoot has processed both the focus and the new window flags.
           posted = entry.post(show);
         }
@@ -134,7 +171,8 @@ final class AospPasswordIme {
       posted = false;
       try {
         if (!watching || !owned || seen || !current() || exiting.test(screen) || !showing.getBoolean(state)
-            || !needsInput.getBoolean(state) || keyboardVisible() || !ready() || !entry.isFocused()) return;
+            || !needsInput.getBoolean(state) || keyboardVisible() || !entrance.ready()
+            || !ready() || !entry.isFocused()) return;
         attempts++;
         // Use the focused editor's input connection. A show() on the shade alone can
         // be ignored while SystemUI is still switching the window's IME target.
@@ -156,6 +194,7 @@ final class AospPasswordIme {
     }
 
     private void restore() {
+      entrance.swipe = false;
       if (!owned) return;
       entry.removeCallbacks(show);
       owned = posted = seen = false;

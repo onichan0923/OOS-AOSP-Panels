@@ -2,7 +2,9 @@ package dev.oos.nativepanels;
 
 import android.view.View;
 import android.view.ViewTreeObserver;
+import android.view.WindowInsets;
 import android.widget.RelativeLayout;
+import android.widget.ViewFlipper;
 import java.lang.ref.WeakReference;
 import java.util.WeakHashMap;
 
@@ -19,7 +21,9 @@ final class AospCredentialLayout {
     centerContainer(screen, container);
     if (messages == null) return;
     View entry = find(screen, pattern ? "lockPatternView" : "row0");
-    Placement placement = new Placement(screen, container, messages, entry, pattern);
+    Placement placement = new Placement(screen, container, messages, entry, pattern,
+        pattern ? entry : find(screen, "key1"), pattern ? entry : find(screen, "key0"),
+        find(screen, "keyguard_selector_fade_container"));
     placements.put(screen, placement);
     screen.addOnAttachStateChangeListener(placement);
     if (screen.isAttachedToWindow()) placement.onViewAttachedToWindow(screen);
@@ -50,35 +54,72 @@ final class AospCredentialLayout {
     return id == 0 ? null : root.findViewById(id);
   }
 
-  static final class Placement implements View.OnAttachStateChangeListener, ViewTreeObserver.OnGlobalLayoutListener {
-    private final WeakReference<View> screen, topRow;
-    private final Shift keyboard, messages;
+  // Measure in layout coordinates, excluding temporary entrance and Back transforms.
+  static int availableHeight(View panel, int bottom) {
+    View root = panel.getRootView();
+    int available = root.getHeight() - bottom;
+    for (View view = panel; view != root && view.getParent() instanceof View parent; view = parent)
+      available -= view.getTop() - parent.getScrollY();
+    return Math.min(panel.getHeight(), available);
+  }
+
+  static final class Placement implements View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
+    private final WeakReference<View> screen, first, last;
+    private final Shift keyboard, messages, entry, actions;
+    private final AospActionEntrance entrance = new AospActionEntrance();
     private final boolean pattern;
     private Shift external;
+    private boolean searched;
     private ViewTreeObserver observer;
 
-    Placement(View screen, View container, View messages, View topRow, boolean pattern) {
+    Placement(View screen, View container, View messages, View topRow, boolean pattern,
+        View first, View last, View actions) {
       this.pattern = pattern;
-      this.screen = new WeakReference<>(screen); this.topRow = new WeakReference<>(topRow);
+      this.screen = new WeakReference<>(screen);
+      this.first = new WeakReference<>(first); this.last = new WeakReference<>(last);
+      entry = new Shift(topRow); this.actions = new Shift(actions);
       keyboard = new Shift(container); this.messages = new Shift(messages);
     }
 
     @Override public void onViewAttachedToWindow(View view) {
-      if (observer != null && observer.isAlive()) observer.removeOnGlobalLayoutListener(this);
-      observer = view.getViewTreeObserver(); observer.addOnGlobalLayoutListener(this);
-      refresh();
+      if (observer != null && observer.isAlive()) observer.removeOnPreDrawListener(this);
+      observer = view.getViewTreeObserver(); observer.addOnPreDrawListener(this);
     }
 
     @Override public void onViewDetachedFromWindow(View view) {
-      if (observer != null && observer.isAlive()) observer.removeOnGlobalLayoutListener(this);
-      observer = null; restore();
+      if (observer != null && observer.isAlive()) observer.removeOnPreDrawListener(this);
+      observer = null; restore(); external = null; searched = false;
     }
 
-    @Override public void onGlobalLayout() { refresh(); }
+    @Override public boolean onPreDraw() { refresh(); return true; }
 
     void refresh() {
-      View root = screen.get(), row = topRow.get(), message = messages.view.get();
-      if (root == null || !root.isShown()) { restore(); return; }
+      View root = screen.get(), row = entry.view.get(), message = messages.view.get();
+      if (root == null || !root.isShown()
+          || (root.getParent() instanceof ViewFlipper flipper && flipper.getCurrentView() != root)) {
+        restore(); return;
+      }
+      if (!searched) {
+        searched = true;
+        View outside = find(root.getRootView(), "keyguard_message_area_container");
+        if (outside != null && !inside(outside, root)) external = new Shift(outside);
+      }
+      View panel = keyboard.view.get(), start = first.get(), end = last.get(), action = actions.view.get();
+      if (panel != null && message != null && row != null && start != null && end != null && action != null
+          && message.getParent() == panel && row.getParent() == panel && start.getParent() == panel
+          && end.getParent() == panel && action.getParent() == panel && action.getHeight() > 0
+          && start.getHeight() > 0 && end.getHeight() > 0 && end.getBottom() > start.getTop()) {
+        WindowInsets insets = root.getRootWindowInsets();
+        int nav = insets == null ? 0 : insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
+        int height = availableHeight(panel, nav);
+        if (height > 0) {
+          if (observer != null) entrance.show(action);
+          place(panel, height, message, row, start, end, action);
+          return;
+        }
+      }
+      // Unknown OEM layouts may only expose the original row and heading.
+      entry.restore(); actions.restore(); entrance.reset(action);
       float density = root.getResources().getDisplayMetrics().density;
       float down = Math.round(95 * density), up = Math.round(64 * density);
       // Keep the entry row clear of the heading on short or landscape windows.
@@ -94,11 +135,46 @@ final class AospCredentialLayout {
       // This group is inside the keyboard container: compensate its upward
       // movement so the heading and its secondary prompt move down together.
       messages.apply(up + down);
-      if (external == null) {
-        View outside = find(root.getRootView(), "keyguard_message_area_container");
-        if (outside != null && !inside(outside, root)) external = new Shift(outside);
-      }
       if (external != null) external.apply(down);
+    }
+
+    private void place(View panel, int height, View message, View row, View start, View end, View action) {
+      float dp = row.getResources().getDisplayMetrics().density;
+      int pad = end.getBottom() - start.getTop();
+      int available = Math.max(0, height - message.getHeight() - action.getHeight());
+      int output = pattern ? 0 : Math.min(row.getHeight(), Math.round(30 * dp));
+      int top, input, buttons, outputTop;
+      if (action.getWidth() > 0 && end.getWidth() > 0
+          && (action.getRight() <= end.getLeft() || end.getRight() <= action.getLeft())) {
+        int margin = Math.min(Math.round(48 * dp), Math.max(0, available - output) / 2);
+        top = margin;
+        input = Math.max(0, (height - pad) / 2);
+        buttons = height - margin - action.getHeight();
+        outputTop = Math.max(top + message.getHeight(), Math.min((height - output) / 2, buttons - output));
+      } else {
+        // Collapse the spacers before moving any input under another control.
+        int room = Math.max(0, available - pad - output);
+        top = Math.min(Math.round(92 * dp), room);
+        int spare = room - top;
+        int gap = Math.min(Math.round(32 * dp), spare / 2);
+        int bottom = Math.min(Math.round(48 * dp), spare - gap);
+        int maxGap = Math.round((row.getRootView().getHeight() >= 900 * dp ? 96 : 64) * dp);
+        buttons = height - bottom - action.getHeight();
+        input = buttons - gap - pad;
+        outputTop = top + message.getHeight() + Math.min(maxGap, spare - gap - bottom);
+      }
+      // Move all keys together. SystemUI remains free to animate individual keys.
+      // The non-clipping panel can draw its heading above its own top, but
+      // the emergency action must stay within the parent's touch bounds.
+      int shift = Math.max(buttons + action.getHeight() - panel.getHeight(), input - start.getTop());
+      keyboard.apply(shift);
+      messages.apply(top - message.getTop() - shift);
+      if (!pattern) {
+        int inset = Math.max(0, (row.getHeight() - row.getPaddingBottom() - output) / 2);
+        entry.apply(outputTop - row.getTop() - inset - shift);
+      }
+      actions.apply(buttons - action.getTop() - shift + entrance.offset(action));
+      if (external != null) external.apply(top - message.getTop());
     }
 
     private static boolean inside(View child, View ancestor) {
@@ -108,7 +184,9 @@ final class AospCredentialLayout {
     }
 
     private void restore() {
-      keyboard.restore(); messages.restore(); if (external != null) external.restore();
+      entrance.reset(actions.view.get());
+      entry.restore(); actions.restore(); keyboard.restore(); messages.restore();
+      if (external != null) external.restore();
     }
   }
 
@@ -119,7 +197,7 @@ final class AospCredentialLayout {
     Shift(View view) {
       this.view = new WeakReference<>(view);
       Shift previous = shiftOwners.get(view);
-      baseline = previous == null ? view.getTranslationY() : previous.baseline;
+      baseline = view == null ? 0 : previous == null ? view.getTranslationY() : previous.baseline;
     }
     void apply(float offset) {
       View target = view.get(); if (target == null) return;

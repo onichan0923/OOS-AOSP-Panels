@@ -24,6 +24,11 @@ public class AospPasswordImeTest {
   static final class Host {
     final Host mKeyguardViewController = this, mNotificationShadeWindowController = this;
     final Host mCurrentState = this, mKeyguardUpdateMonitor = this;
+    final Host mPrimaryBouncerInteractor = this, repository = this;
+    boolean mTracking;
+    float remaining;
+    Host getPanelExpansionAmount() { return this; }
+    float getValue() { return remaining; }
     View mWindowRootView;
     EditText mPasswordEntry;
     boolean bouncerShowing, keyguardNeedsInput, oplus = true, fail;
@@ -102,6 +107,36 @@ public class AospPasswordImeTest {
     shadowOf(Looper.getMainLooper()).idle();
     assertTrue(shadowOf(manager).isSoftInputVisible());
     assertTrue(ime.report(), ime.report().contains("requested/2/2/1"));
+  }
+
+  @Test public void swipeWaitsUntilSettledWhileProgrammaticEntryAllowsTheLastQuarter() {
+    host.bouncerShowing = host.mTracking = true;
+    host.remaining = .6f;
+    ime.attach(screen, host);
+    frame();
+    assertTrue(host.keyguardNeedsInput);
+    host.mTracking = false;
+    host.remaining = .2f;
+    frame();
+    shadowOf(Looper.getMainLooper()).idle();
+    assertFalse(shadowOf(manager).isSoftInputVisible());
+    host.remaining = 0f;
+    frame();
+    shadowOf(Looper.getMainLooper()).idle();
+    assertTrue(shadowOf(manager).isSoftInputVisible());
+    host.bouncerShowing = false;
+    frame();
+    manager.hideSoftInputFromWindow(host.mPasswordEntry.getWindowToken(), 0);
+    host.bouncerShowing = true;
+    host.remaining = .26f;
+    frame();
+    frame();
+    shadowOf(Looper.getMainLooper()).idle();
+    assertFalse(shadowOf(manager).isSoftInputVisible());
+    host.remaining = .25f;
+    frame();
+    shadowOf(Looper.getMainLooper()).idle();
+    assertTrue(shadowOf(manager).isSoftInputVisible());
   }
 
   @Test public void retriesOnlyOnceWhenTheWindowNeverReportsAVisibleKeyboard() {

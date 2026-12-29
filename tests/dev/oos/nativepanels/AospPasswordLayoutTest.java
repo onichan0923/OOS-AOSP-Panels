@@ -97,9 +97,24 @@ public class AospPasswordLayoutTest {
     row.layout(475, 202, 755, 258);
     layout.place(180, 411);
     assertEquals(475, row.getX(), 0);
-    assertEquals(90, row.getY() + row.getHeight() / 2f, 0);
-    assertTrue(message.getY() + message.getHeight() <= actions.getY());
+    assertEquals(615, message.getX() + message.getWidth() / 2f, 0);
+    assertEquals(22, message.getY(), 0);
+    assertEquals(102, row.getY(), 0);
     assertEquals(156, actions.getY() + actions.getHeight(), 0);
+    layout.place(104, 411);
+    assertEquals(0, message.getTranslationX(), 0);
+    assertEquals(56, actions.getY(), 0);
+    assertEquals(52, row.getY() + row.getHeight() / 2f, 0);
+    actions.layout(420, 302, 820, 350);
+    row.layout(65, 202, 345, 258);
+    message.layout(420, 0, 820, 56);
+    layout.place(120, 411);
+    assertEquals(205, message.getX() + message.getWidth() / 2f, 0);
+    assertEquals(120, row.getY() + row.getHeight(), 0);
+    actions.layout(0, 845, 411, 893);
+    message.layout(0, 0, 411, 56);
+    layout.place(905, 905);
+    assertEquals(0, message.getTranslationX(), 0);
   }
 
   private static WindowInsets frameInsets(int bottom) {
@@ -108,9 +123,21 @@ public class AospPasswordLayoutTest {
         .setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, 24)).build();
   }
 
-  @Test public void systemAnimationDrivesBothDirectionsEvenWhenRootAlreadyReportsTheEnd() {
+  @Test public void systemAnimationDrivesBothDirectionsEvenWhenRootAlreadyReportsTheEnd() throws Exception {
     layout.onViewAttachedToWindow(screen);
     layout.onPreDraw();
+    var clock = (android.animation.ValueAnimator) Reflect.get(Reflect.get(layout, "entrance"), "clock");
+    assertEquals(583, clock.getDuration());
+    clock.setCurrentPlayTime(120);
+    layout.onPreDraw();
+    assertEquals(0, actions.getAlpha(), 0);
+    assertEquals(905 - 24 - 48 - 48 + 80, actions.getY(), 0);
+    clock.setCurrentPlayTime(300);
+    layout.onPreDraw();
+    assertTrue(actions.getAlpha() > 0 && actions.getAlpha() < 1);
+    clock.end();
+    layout.onPreDraw();
+    assertEquals(1, actions.getAlpha(), 0);
     float initial = actions.getY();
     WindowInsetsAnimation show = new WindowInsetsAnimation(WindowInsets.Type.ime(), null, 300);
     screen.dispatchWindowInsetsAnimationPrepare(show);

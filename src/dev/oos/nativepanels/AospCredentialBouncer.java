@@ -131,6 +131,12 @@ final class AospCredentialBouncer {
     AospBouncerSurface surface = new AospBouncerSurface(runtime);
     AospPinShapes pinShapes = new AospPinShapes();
     pinShapes.install(runtime);
+    AospPinMotion pinMotion = new AospPinMotion();
+    pinMotion.install(runtime);
+    AospPatternMotion patternMotion = new AospPatternMotion();
+    patternMotion.install(runtime);
+    AospBouncerMessages messages = new AospBouncerMessages();
+    messages.install(runtime);
     autoConfirm.install(runtime);
     back.install(runtime);
     // Install the factory guard first. Until a verified native selection, it is inert.
@@ -161,9 +167,11 @@ final class AospCredentialBouncer {
             int split = resources.getIdentifier("update_bouncer_constraints", "bool", Protocol.TARGET);
             boolean landscape = resources.getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
             try {
+              if (index == 0) patternMotion.attach(screen);
               if (index == 2) {
                 autoConfirm.track(result, runtime.enabled(Protocol.PIN_AUTO_CONFIRM));
                 pinShapes.attach(screen);
+                pinMotion.attach(screen);
               }
               if (fixedPinIndex(securityMode) >= 0)
                 updateConstraints.invoke(input, landscape && split != 0 && resources.getBoolean(split));
@@ -173,6 +181,7 @@ final class AospCredentialBouncer {
                 AospPasswordLayout.attach(screen);
               } else layout.attach(screen, index == 0);
               surface.attach(screen);
+              messages.attach(screen);
               layoutUpdates++;
             } catch (ReflectiveOperationException | RuntimeException unavailable) { problem = "native constraints unavailable"; }
           }

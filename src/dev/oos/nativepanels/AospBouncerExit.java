@@ -96,6 +96,8 @@ final class AospBouncerExit extends AnimatorListenerAdapter {
     restored = true;
     content.setTranslationY(y);
     content.setAlpha(alpha);
+    content.setScaleX(1f);
+    content.setScaleY(1f);
     background.setAlpha(255);
   }
 

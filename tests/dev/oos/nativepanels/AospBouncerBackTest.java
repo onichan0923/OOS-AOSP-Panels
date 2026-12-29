@@ -273,12 +273,21 @@ public class AospBouncerBackTest {
     assertEquals(OnBackInvokedDispatcher.PRIORITY_OVERLAY, host.window.priority);
     callback.onBackStarted(new BackEvent(0, 10, 0f, BackEvent.EDGE_LEFT));
     callback.onBackProgressed(new BackEvent(20, 10, .4f, BackEvent.EDGE_LEFT));
+    assertTrue(content.getScaleX() > .8f && content.getScaleX() < .92f);
+    assertEquals(content.getScaleY(), content.getScaleX(), 0);
+    assertEquals(1f, outer.getScaleX(), 0);
     callback.onBackCancelled();
+    assertEquals(1f, content.getScaleX(), 0);
+    assertEquals(1f, content.getScaleY(), 0);
     assertEquals(0, host.requests);
     assertEquals(0, host.keyboardHides);
     assertFalse(back.exiting(screen));
+    callback.onBackStarted(new BackEvent(100, 10, 0f, BackEvent.EDGE_RIGHT));
+    callback.onBackProgressed(new BackEvent(20, 10, 1f, BackEvent.EDGE_RIGHT));
+    assertEquals(.8f, content.getScaleX(), .001f);
     callback.onBackInvoked();
     assertTrue(back.exiting(screen));
+    assertEquals(.8f, content.getScaleY(), .001f);
     var exit = runningExit();
     exit.frame(.6f);
     assertEquals(0f, content.getAlpha(), 0f);
@@ -291,6 +300,8 @@ public class AospBouncerBackTest {
     assertEquals(1, host.hidden);
     assertFalse(host.fullyShowing);
     exit.cancel();
+    assertEquals(1f, content.getScaleX(), 0);
+    assertEquals(1f, content.getScaleY(), 0);
     assertEquals(255, outer.getBackground().getAlpha());
   }
 

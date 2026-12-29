@@ -11,6 +11,7 @@ import java.util.List;
 final class AospPasswordLayout extends WindowInsetsAnimation.Callback
     implements View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
   private final View screen, panel, message, row, actions;
+  private final AospActionEntrance entrance = new AospActionEntrance();
   private ViewTreeObserver observer;
   private WindowInsetsAnimation keyboard;
   private int bottom = -1;
@@ -47,6 +48,7 @@ final class AospPasswordLayout extends WindowInsetsAnimation.Callback
 
   @Override public void onViewDetachedFromWindow(View view) {
     screen.setWindowInsetsAnimationCallback(null);
+    entrance.reset(actions);
     keyboard = null;
     bottom = -1;
     if (observer != null && observer.isAlive()) observer.removeOnPreDrawListener(this);
@@ -88,16 +90,15 @@ final class AospPasswordLayout extends WindowInsetsAnimation.Callback
 
   private void position() {
     if (!screen.isShown() || !(screen.getParent() instanceof ViewFlipper flipper)
-        || flipper.getCurrentView() != screen || row.getHeight() == 0) return;
+        || flipper.getCurrentView() != screen || row.getHeight() == 0) {
+      entrance.reset(actions);
+      return;
+    }
+    if (observer != null) entrance.show(actions);
     // OPlus consumes the keyboard inset without padding the security container. Use
     // the window boundary, allowing for a parent that has already resized or scrolled.
     if (keyboard == null) bottom = bottomInset(screen.getRootWindowInsets());
-    View root = screen.getRootView();
-    int available = root.getHeight() - bottom;
-    for (View view = panel; view != root && view.getParent() instanceof View parent; view = parent)
-      available -= view.getTop() - parent.getScrollY();
-    // Ignore ancestor translations and scales so predictive Back still moves the whole page.
-    place(Math.min(panel.getHeight(), available), root.getHeight());
+    place(AospCredentialLayout.availableHeight(panel, bottom), screen.getRootView().getHeight());
   }
 
   void place(int height, int windowHeight) {
@@ -105,12 +106,24 @@ final class AospPasswordLayout extends WindowInsetsAnimation.Callback
     float dp = panel.getResources().getDisplayMetrics().density;
     int text = message.getHeight(), field = row.getHeight(), buttons = actions.getHeight();
     int top, input, action;
-    if (actions.getRight() <= row.getLeft() || row.getRight() <= actions.getLeft()) {
-      // Keep the ROM's two landscape panes. Only move controls on the vertical axis.
-      action = Math.max(0, height - buttons - Math.round(24 * dp));
-      input = Math.max(0, (height - field) / 2);
-      top = Math.max(0, (action - text) / 2);
+    boolean split = actions.getWidth() > 0 && row.getWidth() > 0
+        && (actions.getRight() <= row.getLeft() || row.getRight() <= actions.getLeft());
+    if (split) {
+      // BouncerContent.SplitLayout puts the prompt and editor in the same pane.
+      // Use the actual row center so mirrored and one-handed panes work too.
+      int gap = Math.min(Math.round(24 * dp), Math.max(0, height - text - field));
+      // If even zero spacing would overlap, use the free space above the action.
+      boolean fits = height >= text + field;
+      View pane = fits ? row : actions;
+      int offset = Math.round((pane.getLeft() + pane.getRight() - message.getLeft() - message.getRight()) / 2f);
+      if (message.getTranslationX() != offset) message.setTranslationX(offset);
+      int footer = Math.round(24 * dp);
+      if (!fits) footer = Math.min(footer, Math.max(0, height - buttons - text));
+      action = Math.max(0, height - buttons - footer);
+      top = Math.max(0, (height - text - gap - field) / 2);
+      input = fits ? top + text + gap : Math.max(0, (height - field) / 2);
     } else {
+      if (message.getTranslationX() != 0) message.setTranslationX(0);
       // The password variant gives the upper column 55% of the visible height.
       // Collapse the dynamic spacers before allowing the field to cover an action.
       int lockSpace = Math.round(80 * dp), actionGap = Math.round(32 * dp);
@@ -127,7 +140,7 @@ final class AospPasswordLayout extends WindowInsetsAnimation.Callback
     }
     move(message, top);
     move(row, input);
-    move(actions, action);
+    move(actions, action + entrance.offset(actions));
   }
 
   private static void move(View view, int top) {

@@ -6,6 +6,7 @@ import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.animation.PathInterpolator;
 import android.widget.ViewFlipper;
 import android.window.BackEvent;
 import android.window.OnBackAnimationCallback;
@@ -75,6 +76,8 @@ final class AospBouncerBack {
     private ViewTreeObserver observer;
     private OnBackInvokedDispatcher dispatcher;
     private OnBackAnimationCallback preview;
+    private final PathInterpolator predictive = new PathInterpolator(.1f, .1f, 0f, 1f);
+    private View previewContent;
     private Object manager;
 
     WindowBack(View screen) { this.screen = screen; }
@@ -117,11 +120,13 @@ final class AospBouncerBack {
       edge.bind(screen);
     }
 
-    // Keep the security container's predictive scale and cancel animation.
+    // Keep the security container's gesture lifecycle. The Scene preview scales
+    // just the content to 80%, with the scrim covering the entire window.
     // Only a committed gesture asks the manager to return to the keyguard.
     @Override public void onBackStarted(BackEvent event) {
       try {
         if (manager == null || cancelable(manager) != screen) return;
+        previewContent = AospBouncerSurface.animatedContent(screen);
         Object delegate = Reflect.call(Reflect.get(manager, "mPrimaryBouncerView"), "getDelegate");
         if (Reflect.call(delegate, "getBackCallback") instanceof OnBackAnimationCallback callback) {
           preview = callback;
@@ -132,12 +137,25 @@ final class AospBouncerBack {
 
     @Override public void onBackProgressed(BackEvent event) {
       if (preview != null) preview.onBackProgressed(event);
+      if (previewContent != null && previewContent == AospBouncerSurface.animatedContent(screen)) {
+        float scale = 1f - .2f * predictive.getInterpolation(event.getProgress());
+        previewContent.setScaleX(scale);
+        previewContent.setScaleY(scale);
+      }
+    }
+
+    private void endPreview() {
+      if (previewContent == null) return;
+      previewContent.setScaleX(1f);
+      previewContent.setScaleY(1f);
+      previewContent = null;
     }
 
     @Override public void onBackCancelled() {
       OnBackAnimationCallback callback = preview;
       preview = null;
       if (callback != null) callback.onBackCancelled();
+      endPreview();
     }
 
     @Override public void onBackInvoked() {
@@ -150,6 +168,9 @@ final class AospBouncerBack {
         if (committed) callback.onBackInvoked();
         else callback.onBackCancelled();
       }
+      // Preserve the preview through the content fade. The exit restores the
+      // shared container before another credential view can use it.
+      if (committed && exiting(screen)) previewContent = null;
       release();
     }
 

@@ -176,7 +176,7 @@ public class AospCredentialLayoutTest {
   @Test public void patternHeadingClearsTheWholeGridEvenWithAShortWindow() {
     try (Fixture f = new Fixture()) {
       f.row.layout(0, 200, 500, 700);
-      var placement = new AospCredentialLayout.Placement(f.pin, f.keyboard, f.messages, f.row, true);
+      var placement = new AospCredentialLayout.Placement(f.pin, f.keyboard, f.messages, f.row, true, f.row, f.row, null);
       placement.refresh();
       float headingBottom = f.messages.getBottom() + f.keyboard.getTranslationY() + f.messages.getTranslationY();
       assertEquals(f.row.getTop() + f.keyboard.getTranslationY() - 8, headingBottom, 0);
@@ -211,6 +211,66 @@ public class AospCredentialLayoutTest {
     }
   }
 
+  @Test public void pinCollapsesItsSpacersBeforeMovingControlsTogether() {
+    try (Fixture f = new Fixture()) {
+      f.pin.getRootView().layout(0, 0, 500, 1200);
+      f.pin.layout(0, 0, 500, 1000);
+      f.keyboard.layout(0, 0, 500, 1000);
+      View first = new View(f.activity.get()), action = new View(f.activity.get());
+      f.keyboard.addView(first);
+      f.keyboard.addView(action);
+      f.messages.layout(0, 0, 500, 56);
+      f.row.layout(0, 240, 500, 280);
+      first.layout(30, 500, 110, 580);
+      f.key.layout(210, 800, 290, 880);
+      action.layout(0, 920, 500, 968);
+      var placement = new AospCredentialLayout.Placement(f.pin, f.keyboard, f.messages, f.row,
+          false, first, f.key, action);
+      placement.refresh();
+      assertEquals(92, f.keyboard.getY() + f.messages.getY(), 0);
+      assertEquals(92 + 56 + 96, f.keyboard.getY() + f.row.getY() + 5, 0);
+      assertEquals(1000 - 48 - 48, f.keyboard.getY() + action.getY(), 0);
+      assertEquals(32, action.getY() - f.key.getBottom(), 0);
+      for (int height = 514; height <= 900; height += 7) {
+        int start = height - 450;
+        f.keyboard.setBottom(height);
+        first.layout(30, start, 110, start + 80);
+        f.key.layout(210, start + 300, 290, start + 380);
+        action.layout(0, height - 60, 500, height - 12);
+        placement.refresh();
+        assertTrue(f.keyboard.getY() + f.messages.getY() >= 0);
+        assertTrue(f.row.getY() + 5 >= f.messages.getY() + 56);
+        assertTrue(first.getTop() >= f.row.getY() + 35);
+        assertTrue(action.getY() >= f.key.getBottom());
+        assertTrue(f.keyboard.getY() + action.getY() + 48 <= height);
+      }
+      placement.onViewDetachedFromWindow(f.pin);
+      assertEquals(0, action.getTranslationY(), 0);
+      assertEquals(0, f.row.getTranslationY(), 0);
+    }
+  }
+
+  @Test public void splitPatternCentersTheWholeGridIndependentlyOfTheOtherPane() {
+    try (Fixture f = new Fixture()) {
+      f.pin.getRootView().layout(0, 0, 900, 500);
+      f.pin.layout(0, 0, 900, 400);
+      f.keyboard.layout(0, 0, 900, 400);
+      View action = new View(f.activity.get());
+      f.keyboard.addView(action);
+      f.messages.layout(0, 0, 450, 56);
+      f.row.layout(500, 20, 850, 370);
+      action.layout(0, 340, 450, 388);
+      var placement = new AospCredentialLayout.Placement(f.pin, f.keyboard, f.messages, f.row,
+          true, f.row, f.row, action);
+      placement.refresh();
+      assertEquals(25, f.keyboard.getY() + f.row.getTop(), 0);
+      assertEquals(48, f.keyboard.getY() + f.messages.getY(), 0);
+      assertEquals(400 - 48, f.keyboard.getY() + action.getY() + 48, 0);
+      assertEquals(0, f.row.getTranslationY(), 0);
+      placement.onViewDetachedFromWindow(f.pin);
+    }
+  }
+
   private static final class Fixture implements AutoCloseable {
     final ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).setup().visible();
     final FrameLayout pin = new FrameLayout(activity.get()), keyboard = new FrameLayout(activity.get());
@@ -221,7 +281,7 @@ public class AospCredentialLayoutTest {
       keyboard.addView(messages); keyboard.addView(row); keyboard.addView(key);
       pin.layout(0, 0, 500, 1000); keyboard.layout(0, 0, 500, 1000);
       messages.layout(0, 0, 500, 100); row.layout(0, 350, 500, 400); key.layout(100, 500, 350, 750);
-      placement = new AospCredentialLayout.Placement(pin, keyboard, messages, row, false);
+      placement = new AospCredentialLayout.Placement(pin, keyboard, messages, row, false, null, null, null);
       assertTrue(pin.isShown());
     }
     @Override public void close() { placement.onViewDetachedFromWindow(pin); activity.pause().stop().destroy(); }
