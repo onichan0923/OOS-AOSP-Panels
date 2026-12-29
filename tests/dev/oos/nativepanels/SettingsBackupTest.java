@@ -165,6 +165,21 @@ public class SettingsBackupTest {
     assertThrows(IOException.class, () -> parse(old.replace("estimate\":false", "estimate\":123")));
   }
 
+  @Test public void oldShapesIncludePresetsAndNewBackupsRetainAnOptOut() throws Exception {
+    String key = CombinedQsSettings.LAUNCHER_PRESETS;
+    String json = document();
+    String old = json.replace("\"" + key + "\": true,", "");
+    assertNotEquals(json, old);
+    assertTrue(parse(old).getBoolean(key));
+    assertTrue(CombinedQsSettings.setEnabled(app, key, false));
+    Bundle saved = parse(document());
+    assertTrue(SettingsBackup.saveLocal(app, parse(old)));
+    assertTrue(CombinedQsSettings.enabled(app, key));
+    assertTrue(SettingsBackup.saveLocal(app, saved));
+    assertFalse(CombinedQsSettings.enabled(app, key));
+    assertEquals(LauncherIconShape.CIRCLE, LauncherIconShape.read(app));
+  }
+
   @Test public void oldBackupNeverGrantsFrameworkMaskAndNewBackupCanRestoreIt() throws Exception {
     String json = document();
     String key = CombinedQsSettings.SYSTEM_ICON_MASK;

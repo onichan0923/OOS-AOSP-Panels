@@ -82,6 +82,8 @@ final class SettingsBackup {
         copy.putBoolean(AppInfoOpenSettingsProvider.KEY, false);
       if (!copy.containsKey(CombinedQsSettings.SHARE_SHEET))
         copy.putBoolean(CombinedQsSettings.SHARE_SHEET, false);
+      if (!copy.containsKey(CombinedQsSettings.LAUNCHER_PRESETS))
+        copy.putBoolean(CombinedQsSettings.LAUNCHER_PRESETS, true);
       // A v1 backup made before framework masks only opted in to the launcher.
       if (!copy.containsKey(CombinedQsSettings.SYSTEM_ICON_MASK)
           || LauncherIconShape.SYSTEM.name().equals(copy.getString(SHAPE)))

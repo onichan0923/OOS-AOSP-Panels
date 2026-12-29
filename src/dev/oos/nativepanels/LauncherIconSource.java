@@ -26,12 +26,13 @@ final class LauncherIconSource {
   private static final ComponentName DIALER = ComponentName.unflattenFromString("com.android.contacts/.DialtactsActivityAlias");
   private final File choices;
   private final ThreadLocal<OverrideIcon> drawing = new ThreadLocal<>();
-  private record OverrideIcon(ComponentName component, Drawable drawable, Path mask, Resources resources) {}
+  // A load can cross a preference change. Keep the path and its scope in the same snapshot.
+  private record Mask(LauncherIconShape shape, Path path, boolean includePresets) {}
+  private record OverrideIcon(ComponentName component, Drawable drawable, Mask mask, Resources resources) {}
   private OplusIconMask uxMask;
   interface Presets { boolean matches(Resources resources, ComponentName component) throws ReflectiveOperationException; }
   private Presets presets;
-  private volatile Path mask;
-  private LauncherIconShape shape = LauncherIconShape.SYSTEM;
+  private volatile Mask mask = new Mask(LauncherIconShape.SYSTEM, null, true);
   private record Target(UserHandle user, ComponentName component) {}
   private volatile String palette;
   private volatile Set<Target> evictions;
@@ -39,19 +40,26 @@ final class LauncherIconSource {
   LauncherIconSource(File choices) { this(choices, null); }
   LauncherIconSource(File choices, Presets presets) { this.choices = choices; this.presets = presets; }
 
-  LauncherIconShape shape() { return shape; }
+  LauncherIconShape shape() { return mask.shape; }
 
-  void initialShape(LauncherIconShape next) {
-    mask = next.mask();
-    shape = next;
+  String bitmapKey() {
+    Mask current = mask;
+    if (current.shape == LauncherIconShape.SYSTEM) return current.shape.cacheKey();
+    // Keep existing cache entries for users who already shaped preset icons.
+    return current.shape.cacheKey() + (current.includePresets ? "_ux_mask" : "_ux_mask_no_presets");
   }
 
-  boolean setShape(LauncherIconShape next) {
-    if (shape == next) return false;
+  void initialShape(LauncherIconShape next, boolean includePresets) {
+    mask = new Mask(next, next.mask(), includePresets);
+  }
+
+  boolean setShape(LauncherIconShape next, boolean includePresets) {
+    if (mask.shape == next && (next == LauncherIconShape.SYSTEM || mask.includePresets == includePresets))
+      return false;
     // OPlus retains the source drawable separately from Launcher3's bitmap cache.
     // Evict only on a live change, not on every cold start with the same mask.
     evictions = new HashSet<>();
-    initialShape(next);
+    initialShape(next, includePresets);
     return true;
   }
 
@@ -130,25 +138,33 @@ final class LauncherIconSource {
     return chain.proceed();
   }
 
+  private boolean isPreset(OverrideIcon current) {
+    if (presets == null || current.component == null || current.resources == null || current.drawable != null)
+      return false;
+    try {
+      return presets.matches(current.resources, current.component) && !choiceFile(current.component).isFile();
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+      return false;
+    }
+  }
+
   Object renderIcon(XposedInterface.Chain chain) throws Throwable {
     OverrideIcon current = drawing.get();
-    if (current == null || current.mask == null) return chain.proceed();
+    if (current == null || current.mask.path == null) return chain.proceed();
+    Path path = current.mask.path;
     if (!(chain.getArg(0) instanceof AdaptiveIconDrawable icon)) {
       Object rendered = chain.proceed();
-      if (presets != null && current.component != null && current.resources != null && current.drawable == null
-          && chain.getArg(0) instanceof BitmapDrawable && rendered instanceof Bitmap bitmap) {
-        try {
-          if (presets.matches(current.resources, current.component) && !choiceFile(current.component).isFile())
-            return OplusIconMask.clipPreset(bitmap, current.mask);
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
-          // Keep the launcher's own bitmap on unrecognized themes or firmware.
-        }
+      if (current.mask.includePresets && chain.getArg(0) instanceof BitmapDrawable
+          && rendered instanceof Bitmap bitmap && isPreset(current)) {
+        try { return OplusIconMask.clipPreset(bitmap, path); }
+        catch (RuntimeException | LinkageError unavailable) { /* Keep the launcher's bitmap. */ }
       }
       return rendered;
     }
+    if (!current.mask.includePresets && isPreset(current)) return chain.proceed();
     Drawable shaped = uxMask == null || current.resources == null ? null
-        : uxMask.copy(icon, current.resources, current.mask);
-    if (shaped == null) shaped = LauncherIconMask.apply(icon, current.mask);
+        : uxMask.copy(icon, current.resources, path);
+    if (shaped == null) shaped = LauncherIconMask.apply(icon, path);
     if (shaped == icon) return chain.proceed();
     Object[] args = chain.getArgs().toArray();
     args[0] = shaped;
@@ -177,10 +193,10 @@ final class LauncherIconSource {
       }
     }
     OverrideIcon previous = drawing.get();
-    Path currentMask = mask;
-    if (previous == null && replacement == null && currentMask == null) return chain.proceed();
+    Mask currentMask = mask;
+    if (previous == null && replacement == null && currentMask.path == null) return chain.proceed();
     drawing.set(new OverrideIcon(component, replacement, currentMask,
-        context == null || currentMask == null ? null : context.getResources()));
+        context == null || currentMask.path == null ? null : context.getResources()));
     try { return chain.proceed(); }
     finally {
       if (previous == null) drawing.remove();

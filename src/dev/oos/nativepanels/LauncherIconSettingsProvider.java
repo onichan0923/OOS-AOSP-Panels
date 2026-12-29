@@ -9,6 +9,8 @@ public final class LauncherIconSettingsProvider extends OptionalHostSettingsProv
 
   @Override public Bundle call(String method, String arg, Bundle extras) {
     Bundle result = super.call(method, arg, extras);
+    result.putBoolean(CombinedQsSettings.LAUNCHER_PRESETS,
+        CombinedQsSettings.enabled(getContext(), CombinedQsSettings.LAUNCHER_PRESETS));
     result.putString(CombinedQsSettings.LAUNCHER_SHAPE, LauncherIconShape.read(getContext()).name());
     return result;
   }

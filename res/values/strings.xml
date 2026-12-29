@@ -205,6 +205,7 @@
     <string name="launcher_icons">Refresh icon pack colors</string>
     <string name="launcher_icons_desc">Match system colors and light or dark mode, including custom icons</string>
     <string name="launcher_shape">Home screen icon shape</string>
+    <string name="launcher_presets">Also apply to default OPlus icons</string>
     <string name="system_icon_mask">Also apply to system icons</string>
     <string name="framework_scope_requesting">Approve System Framework in the LSPosed scope request.</string>
     <string name="framework_scope_setup">Tap Continue setup or select System Framework in LSPosed, then restart your phone.</string>

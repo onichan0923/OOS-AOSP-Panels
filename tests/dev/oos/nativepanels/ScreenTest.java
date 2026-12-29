@@ -689,11 +689,14 @@ public class ScreenTest {
         View root = c.get().getWindow().getDecorView();
         MaterialSwitch parent = root.findViewWithTag(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER);
         MaterialSwitch option = root.findViewWithTag(Protocol.PIN_AUTO_CONFIRM);
-        assertSame(itemFor(parent), itemFor(option));
+        assertNotSame(itemFor(parent), itemFor(option));
+        assertNotNull(settingIcon(option).getBackground());
+        assertFalse(option.isEnabled());
         assertFalse(option.isShown());
         parent.performClick();
         ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
         assertTrue(option.isShown());
+        assertEquals(settingIcon(parent).getWidth(), settingIcon(option).getWidth());
         assertTrue(option.isEnabled());
         assertFalse(option.isChecked());
         option.performClick();
@@ -1015,6 +1018,7 @@ public class ScreenTest {
          var controller = Robolectric.buildActivity(MainActivity.class)) {
       host.runtime.channelsHook = true;
       host.preferences.edit().putBoolean("channels", true).apply();
+      assertTrue(CombinedQsSettings.setEnabled(controller.get(), CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, true));
       controller.setup().visible();
       ShadowLooper.idleMainLooper();
       MainActivity activity = controller.get();
@@ -1023,10 +1027,11 @@ public class ScreenTest {
       String[][] groups = {
           {"combined_qs", CombinedQsSettings.HOME_BATTERY, "channels", Protocol.OPLUS_HAPTICS},
           {"internet", "modes", "bluetooth", "media", "users", "privacy", "flashlight"},
-          {CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, Protocol.LOCK_OVERFLOW, Protocol.LOCK_CAPSULE_COLORS, Protocol.LOCK_CAPSULE_TEXT},
+          {CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, Protocol.PIN_AUTO_CONFIRM, Protocol.LOCK_OVERFLOW,
+              Protocol.LOCK_CAPSULE_COLORS, Protocol.LOCK_CAPSULE_TEXT},
           {Protocol.CLIPBOARD, CombinedQsSettings.SCREENSHOT, Protocol.CLIPBOARD_TOAST},
           {CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, AppInfoOpenSettingsProvider.KEY,
-              CombinedQsSettings.BLUETOOTH_DETAILS, "ime",
+              CombinedQsSettings.BLUETOOTH_DETAILS, "ime", CombinedQsSettings.LAUNCHER_SHAPE,
               CombinedQsSettings.LAUNCHER_ICONS}
       };
       int[] position = new int[2];
@@ -1036,8 +1041,8 @@ public class ScreenTest {
         assertEquals(group.length, list.getChildCount());
         for (int i = 0; i < group.length; i++) {
           String key = group[i];
-          MaterialSwitch control = root.findViewWithTag(key);
-          assertSwitchLabel(control);
+          View control = root.findViewWithTag(key);
+          if (!CombinedQsSettings.LAUNCHER_SHAPE.equals(key)) assertSwitchLabel((MaterialSwitch)control);
           MaterialCardView card = itemFor(control);
           assertSame(key, card, list.getChildAt(i));
           card.getLocationInWindow(position);
@@ -1056,9 +1061,16 @@ public class ScreenTest {
       MaterialSwitch palette = root.findViewWithTag(CombinedQsSettings.LAUNCHER_ICONS);
       View shape = root.findViewWithTag(CombinedQsSettings.LAUNCHER_SHAPE);
       assertFalse(palette.isChecked());
+      assertNull(settingIcon(palette).getBackground());
+      MaterialSwitch presets = root.findViewWithTag(CombinedQsSettings.LAUNCHER_PRESETS);
+      assertFalse(presets.isShown());
+      assertNull(settingIcon(presets).getBackground());
       assertTrue(shape.isShown() && shape.isClickable());
       MaterialCardView launcher = itemFor(palette);
-      assertSame(launcher, itemFor(shape));
+      assertNotSame(launcher, itemFor(shape));
+      assertNotNull(((ViewGroup)shape).getChildAt(0).getBackground());
+      assertSame(itemFor(shape), itemFor(presets));
+      assertSame(itemFor(shape), itemFor(root.findViewWithTag(CombinedQsSettings.SYSTEM_ICON_MASK)));
       assertSame(launcher, itemFor(root.findViewWithTag("launcher_scope_status")));
       assertSame(launcher, itemFor(root.findViewWithTag("launcher_scope_retry")));
       View about = findText(root, activity.getString(R.string.section_about));
@@ -1112,8 +1124,8 @@ public class ScreenTest {
     String[] settings = {"combined_qs", CombinedQsSettings.HOME_BATTERY, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER,
         CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, AppInfoOpenSettingsProvider.KEY,
         CombinedQsSettings.BLUETOOTH_DETAILS,
-        CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.SYSTEM_ICON_MASK, CombinedQsSettings.SCREENSHOT,
-        CombinedQsSettings.HIDE_MIND_SPACE, CombinedQsSettings.SHOW_DELETE};
+        CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.LAUNCHER_PRESETS, CombinedQsSettings.SYSTEM_ICON_MASK,
+        CombinedQsSettings.SCREENSHOT, CombinedQsSettings.HIDE_MIND_SPACE, CombinedQsSettings.SHOW_DELETE};
     for (String key : Protocol.KEYS) assertTrue(key, decor.findViewWithTag(key) instanceof MaterialSwitch);
     for (String key : settings) assertTrue(key, decor.findViewWithTag(key) instanceof MaterialSwitch);
     assertEquals(Protocol.KEYS.length + settings.length, countSwitches(decor));

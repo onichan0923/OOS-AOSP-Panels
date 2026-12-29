@@ -375,8 +375,11 @@ public final class MainActivity extends AppCompatActivity {
 
     LinearLayout notifications = section(page, R.string.section_notifications);
     feature(notifications, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, R.string.aosp_credential_bouncer,
-        R.string.aosp_credential_bouncer_desc, R.drawable.ic_privacy,
-        new Option(Protocol.PIN_AUTO_CONFIRM, R.string.pin_auto_confirm, R.drawable.ic_pin, R.string.pin_auto_confirm_desc));
+        R.string.aosp_credential_bouncer_desc, R.drawable.ic_privacy);
+    MaterialCardView pin = feature(notifications, Protocol.PIN_AUTO_CONFIRM, R.string.pin_auto_confirm,
+        R.string.pin_auto_confirm_desc, R.drawable.ic_pin);
+    groups.add(new ExpandableSettings(pin,
+        () -> CombinedQsSettings.enabled(this, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER)));
     feature(notifications, Protocol.LOCK_OVERFLOW, R.string.lock_overflow,
         R.string.lock_overflow_desc, R.drawable.ic_notification_pill);
     feature(notifications, Protocol.LOCK_CAPSULE_COLORS, R.string.lock_capsule_colors, 0,
@@ -397,6 +400,7 @@ public final class MainActivity extends AppCompatActivity {
     feature(system, CombinedQsSettings.BLUETOOTH_DETAILS, R.string.bluetooth_details,
         R.string.bluetooth_details_desc, R.drawable.ic_bluetooth);
     feature(system, "ime", R.string.ime, 0, R.drawable.ic_keyboard);
+    addLauncherShape(system);
     feature(system, CombinedQsSettings.LAUNCHER_ICONS, R.string.launcher_icons,
         R.string.launcher_icons_desc, R.drawable.ic_refresh);
 
@@ -496,9 +500,7 @@ public final class MainActivity extends AppCompatActivity {
     addItem(list, button);
   }
 
-  private record Option(String key, int title, int icon, int description) {
-    Option(String key, int title, int icon) { this(key, title, icon, 0); }
-  }
+  private record Option(String key, int title, int icon) {}
 
   private static String preferenceKey(String key) {
     return "combined_qs".equals(key) ? CombinedQsSettings.QUERY : key;
@@ -509,13 +511,11 @@ public final class MainActivity extends AppCompatActivity {
     LinearLayout body = column();
     addFeatureRow(body, key, titleId, description, iconRes, false);
     if (Protocol.LOCK_OVERFLOW.equals(key)) addNotificationTest(body);
-    // Shape and palette share the launcher restart action, but either can be used alone.
-    if (CombinedQsSettings.LAUNCHER_ICONS.equals(key)) addLauncherShape(body);
     if (options.length > 0) {
       LinearLayout children = column();
       body.addView(children, new LinearLayout.LayoutParams(-1, -2));
       for (Option option : options)
-        addFeatureRow(children, option.key(), option.title(), option.description(), option.icon(), true);
+        addFeatureRow(children, option.key(), option.title(), 0, option.icon(), true);
       groups.add(new ExpandableSettings(children, () -> CombinedQsSettings.enabled(this, preferenceKey(key))));
     }
     String scope = switch (key) {
@@ -544,18 +544,7 @@ public final class MainActivity extends AppCompatActivity {
     labelArea.setMinimumHeight(dp(compact ? 56 : 64));
     // Centre 24dp icons in the same 36dp column as the main icons.
     labelArea.setPaddingRelative(dp(compact ? 22 : 16), dp(10), dp(12), dp(10));
-    int iconSize = dp(compact ? 24 : 36);
-    boolean plainIcon = compact || Protocol.OPLUS_HAPTICS.equals(key);
-    ImageView symbol = icon(iconRes, color(plainIcon ? com.google.android.material.R.attr.colorOnSurfaceVariant
-        : com.google.android.material.R.attr.colorOnPrimaryContainer));
-    if (!plainIcon) {
-      GradientDrawable circle = new GradientDrawable();
-      circle.setShape(GradientDrawable.OVAL);
-      circle.setColor(color(com.google.android.material.R.attr.colorPrimaryContainer));
-      symbol.setBackground(circle);
-    }
-    if (!compact) symbol.setPadding(dp(7), dp(7), dp(7), dp(7));
-    labelArea.addView(symbol, new LinearLayout.LayoutParams(iconSize, iconSize));
+    addFeatureIcon(labelArea, key, iconRes, compact);
     String title = getString(titleId);
     LinearLayout titles = column();
     titles.setPaddingRelative(dp(compact ? 18 : 12), 0, 0, 0);
@@ -609,21 +598,39 @@ public final class MainActivity extends AppCompatActivity {
     body.addView(line);
   }
 
-  private void addLauncherShape(LinearLayout body) {
+  private ImageView addFeatureIcon(LinearLayout row, String key, int iconRes, boolean compact) {
+    int iconSize = dp(compact ? 24 : 36);
+    // Reserve the filled icon container for AOSP features, including conditional rows like PIN.
+    boolean plainIcon = compact || Protocol.OPLUS_HAPTICS.equals(key) || CombinedQsSettings.LAUNCHER_ICONS.equals(key);
+    ImageView symbol = icon(iconRes, color(plainIcon ? com.google.android.material.R.attr.colorOnSurfaceVariant
+        : com.google.android.material.R.attr.colorOnPrimaryContainer));
+    if (!plainIcon) {
+      GradientDrawable circle = new GradientDrawable();
+      circle.setShape(GradientDrawable.OVAL);
+      circle.setColor(color(com.google.android.material.R.attr.colorPrimaryContainer));
+      symbol.setBackground(circle);
+    }
+    if (!compact) symbol.setPadding(dp(7), dp(7), dp(7), dp(7));
+    row.addView(symbol, new LinearLayout.LayoutParams(iconSize, iconSize));
+    return symbol;
+  }
+
+  private void addLauncherShape(LinearLayout list) {
+    LinearLayout body = column();
     featureNames.put(CombinedQsSettings.LAUNCHER_SHAPE, R.string.launcher_shape);
     String[] labels = getResources().getStringArray(R.array.launcher_shapes);
     LinearLayout line = row();
     line.setTag(CombinedQsSettings.LAUNCHER_SHAPE);
     line.setMinimumHeight(dp(64));
-    line.setPaddingRelative(dp(22), dp(8), dp(20), dp(8));
-    ImageView preview = new ImageView(this);
-    line.addView(preview, new LinearLayout.LayoutParams(dp(24), dp(24)));
+    line.setPaddingRelative(dp(16), dp(10), dp(20), dp(10));
+    ImageView preview = addFeatureIcon(line, CombinedQsSettings.LAUNCHER_SHAPE, 0, false);
     LinearLayout text = column();
-    text.setPaddingRelative(dp(18), 0, dp(8), 0);
-    MaterialTextView title = label(getString(R.string.launcher_shape), 16, false);
+    text.setPaddingRelative(dp(12), 0, dp(8), 0);
+    MaterialTextView title = label(getString(R.string.launcher_shape), 16, true);
     wrapText(title);
     text.addView(title);
     MaterialTextView value = supportingText("");
+    value.setPadding(0, dp(3), 0, 0);
     text.addView(value);
     line.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
     line.addView(icon(R.drawable.ic_chevron_end, color(com.google.android.material.R.attr.colorOnSurfaceVariant)),
@@ -652,29 +659,27 @@ public final class MainActivity extends AppCompatActivity {
     });
     ripple(line);
     body.addView(line);
-    LinearLayout global = column();
-    addFeatureRow(global, CombinedQsSettings.SYSTEM_ICON_MASK, R.string.system_icon_mask, 0,
+    LinearLayout options = column();
+    addFeatureRow(options, CombinedQsSettings.LAUNCHER_PRESETS, R.string.launcher_presets, 0,
+        R.drawable.ic_apps, true);
+    addFeatureRow(options, CombinedQsSettings.SYSTEM_ICON_MASK, R.string.system_icon_mask, 0,
         R.drawable.ic_baseline_devices_24, true);
-    addScopeControls(global, "framework");
-    body.addView(global, new LinearLayout.LayoutParams(-1, -2));
-    groups.add(new ExpandableSettings(global, () -> LauncherIconShape.read(this) != LauncherIconShape.SYSTEM));
+    addScopeControls(options, "framework");
+    body.addView(options, new LinearLayout.LayoutParams(-1, -2));
+    groups.add(new ExpandableSettings(options, () -> LauncherIconShape.read(this) != LauncherIconShape.SYSTEM));
+    addItem(list, body);
   }
 
   private Drawable shapePreview(LauncherIconShape shape) {
-    int tint = color(androidx.appcompat.R.attr.colorPrimary);
     Path path = shape.mask();
-    if (path == null) {
-      Drawable system = getDrawable(R.drawable.ic_combined_qs).mutate();
-      system.setTint(tint);
-      return system;
-    }
+    if (path == null) return getDrawable(R.drawable.ic_combined_qs);
     int size = dp(24);
     Bitmap thumbnail = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
     Canvas canvas = new Canvas(thumbnail);
     float scale = size / LauncherIconShape.SIZE;
     canvas.scale(scale, scale);
     Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    fill.setColor(tint);
+    fill.setColor(android.graphics.Color.WHITE);
     canvas.drawPath(path, fill);
     return new BitmapDrawable(getResources(), thumbnail);
   }
@@ -776,7 +781,8 @@ public final class MainActivity extends AppCompatActivity {
     else if (CombinedQsSettings.BLUETOOTH_DETAILS.equals(key)) bluetoothDetailsScope.request();
     else if (CombinedQsSettings.SHARE_SHEET.equals(key)) shareScope.request();
     else if (AppInfoOpenSettingsProvider.KEY.equals(key)) appInfoScope.request();
-    else if (CombinedQsSettings.LAUNCHER_ICONS.equals(key)) launcherScope.request();
+    else if (CombinedQsSettings.LAUNCHER_ICONS.equals(key) || CombinedQsSettings.LAUNCHER_PRESETS.equals(key))
+      launcherScope.request();
     else if (CombinedQsSettings.SYSTEM_ICON_MASK.equals(key)) {
       frameworkScope.request();
       recheckMaskAfterChange();
@@ -968,6 +974,8 @@ public final class MainActivity extends AppCompatActivity {
       if (active && !saved) return R.string.state_via_qs;
       return active ? R.string.state_active : R.string.disabled_label;
     }
+    if (CombinedQsSettings.LAUNCHER_PRESETS.equals(key) && LauncherIconShape.read(this) == LauncherIconShape.SYSTEM)
+      return R.string.disabled_label;
     boolean enabled = CombinedQsSettings.LAUNCHER_SHAPE.equals(key)
         ? LauncherIconShape.read(this) != LauncherIconShape.SYSTEM : switchValue(key, CombinedQsSettings.enabled(this, key));
     if (!enabled || (CombinedQsSettings.screenshotOption(key)
@@ -984,7 +992,8 @@ public final class MainActivity extends AppCompatActivity {
       case CombinedQsSettings.SHARE_SHEET -> shareScope.state();
       case AppInfoOpenSettingsProvider.KEY -> appInfoScope.state();
       case CombinedQsSettings.BLUETOOTH_DETAILS -> bluetoothDetailsScope.state();
-      case CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.LAUNCHER_SHAPE -> launcherScope.state();
+      case CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.LAUNCHER_SHAPE,
+          CombinedQsSettings.LAUNCHER_PRESETS -> launcherScope.state();
       default -> screenshotScope.state();
     };
     return switch (scope) {
@@ -1365,7 +1374,7 @@ public final class MainActivity extends AppCompatActivity {
     for (SettingRow item : settings) {
       String key = item.key();
       MaterialSwitch toggle = item.toggle();
-      if (CombinedQsSettings.SYSTEM_ICON_MASK.equals(key)) {
+      if (CombinedQsSettings.SYSTEM_ICON_MASK.equals(key) || CombinedQsSettings.LAUNCHER_PRESETS.equals(key)) {
         item.setEnabled(LauncherIconShape.read(this) != LauncherIconShape.SYSTEM);
         toggle.setChecked(CombinedQsSettings.enabled(this, key));
       } else if (CombinedQsSettings.screenshotOption(key)) {
@@ -1380,6 +1389,8 @@ public final class MainActivity extends AppCompatActivity {
         // An unavailable hook can still be turned off if the host confirms it was enabled.
         item.setEnabled(connected && !pendingSettings.contains(key)
             && (combined || !Protocol.qsOption(key))
+            && (!Protocol.PIN_AUTO_CONFIRM.equals(key)
+                || CombinedQsSettings.enabled(this, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER))
             && (!Protocol.OPLUS_HAPTICS.equals(key) || hasHapticsTarget())
             && (availableFeatures.getBoolean(key) || (stored && !"ime".equals(key))));
       }

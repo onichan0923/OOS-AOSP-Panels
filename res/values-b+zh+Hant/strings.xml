@@ -202,6 +202,7 @@
     <string name="launcher_icons">更新圖標包配色</string>
     <string name="launcher_icons_desc">隨主題色和深淺模式更新，也套用至個別指定的圖示</string>
     <string name="launcher_shape">桌面圖示形狀</string>
+    <string name="launcher_presets">也套用到歐加預設圖示</string>
     <string name="system_icon_mask">也套用到系統圖示</string>
     <string name="framework_scope_requesting">請在 LSPosed 的作用域請求中允許「系統框架」。</string>
     <string name="framework_scope_setup">點選「繼續設定」，或在 LSPosed 中勾選「系統框架」，然後重新啟動手機。</string>

@@ -174,7 +174,7 @@
     <string name="home_battery">AOSP バッテリーアイコン</string>
     <string name="clipboard_overlay">AOSP クリップボードのプレビュー</string>
     <string name="clipboard_sync_toast">「アプリサービス」と「Windows にリンク」の貼り付け通知を非表示</string>
-    <string name="lock_capsule_colors">ロック画面下部の通知カプセルの背景をテーマに合わせた単色にする</string>
+    <string name="lock_capsule_colors">ロック画面下部の通知カプセルの背景をテーマ色にする</string>
     <string name="lock_capsule_text">ロック画面のカプセルの文字サイズを統一する</string>
     <string name="aosp_credential_bouncer">AOSP ロック解除画面</string>
     <string name="pin_auto_confirm">PIN を自動確認</string>
@@ -203,6 +203,7 @@
     <string name="launcher_icons">アイコンパックの配色を更新</string>
     <string name="launcher_icons_desc">配色やダークモードの変更を個別指定のアイコンにも反映</string>
     <string name="launcher_shape">ホーム画面のアイコンの形</string>
+    <string name="launcher_presets">OPlus の標準アイコンにも適用</string>
     <string name="system_icon_mask">システムアイコンにも適用</string>
     <string name="framework_scope_requesting">LSPosed のスコープ要求で「システムフレームワーク」を許可してください。</string>
     <string name="framework_scope_setup">「設定を続ける」をタップするか、LSPosed で「システムフレームワーク」を選択し、端末を再起動してください。</string>

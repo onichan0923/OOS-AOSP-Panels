@@ -17,8 +17,8 @@ final class SettingsPublisher implements XposedServiceHelper.OnServiceListener,
       CombinedQsSettings.QUERY, CombinedQsSettings.HOME_BATTERY, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER,
       CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, AppInfoOpenSettingsProvider.KEY,
       CombinedQsSettings.BLUETOOTH_DETAILS,
-      CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.SYSTEM_ICON_MASK, CombinedQsSettings.SCREENSHOT,
-      CombinedQsSettings.HIDE_MIND_SPACE, CombinedQsSettings.SHOW_DELETE);
+      CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.LAUNCHER_PRESETS, CombinedQsSettings.SYSTEM_ICON_MASK,
+      CombinedQsSettings.SCREENSHOT, CombinedQsSettings.HIDE_MIND_SPACE, CombinedQsSettings.SHOW_DELETE);
   private final SharedPreferences local;
   private final Handler main = new Handler(Looper.getMainLooper());
   private XposedService current;

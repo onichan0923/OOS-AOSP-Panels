@@ -90,8 +90,10 @@ final class LauncherIconRefresh implements ComponentCallbacks {
     Method resume = loader.loadClass("com.android.launcher.Launcher").getDeclaredMethod("onResume");
     LauncherIconSource source = new LauncherIconSource(new File("/data/oplus/uxicons/choose"));
     // The model can start creating icons before the launcher's first onResume.
-    Bundle initial = HostPreferences.snapshot(HostPreferences.open(module), CombinedQsSettings.LAUNCHER_SHAPE);
-    if (initial != null) source.initialShape(LauncherIconShape.parse(initial.getString(CombinedQsSettings.LAUNCHER_SHAPE)));
+    Bundle initial = HostPreferences.snapshot(HostPreferences.open(module),
+        CombinedQsSettings.LAUNCHER_SHAPE, CombinedQsSettings.LAUNCHER_PRESETS);
+    if (initial != null) source.initialShape(LauncherIconShape.parse(initial.getString(CombinedQsSettings.LAUNCHER_SHAPE)),
+        includePresets(initial));
     source.install(module, loader, icons);
     module.hook(resume).setId("native-panels:launcher-icon-refresh").intercept(new XposedInterface.Hooker() {
       private LauncherIconRefresh watcher;
@@ -132,7 +134,8 @@ final class LauncherIconRefresh implements ComponentCallbacks {
   // SharedPreferences keeps weak listeners. Keep this one alive with the launcher hook.
   private final SharedPreferences.OnSharedPreferenceChangeListener remoteObserver = (preferences, key) -> {
     if (key == null || CombinedQsSettings.LAUNCHER_ICONS.equals(key)
-        || CombinedQsSettings.LAUNCHER_SHAPE.equals(key)) main.post(this::readSetting);
+        || CombinedQsSettings.LAUNCHER_SHAPE.equals(key) || CombinedQsSettings.LAUNCHER_PRESETS.equals(key))
+      main.post(this::readSetting);
   };
   private final ContentObserver settingObserver = new ContentObserver(main) {
     @Override public void onChange(boolean selfChange) { readSetting(); }
@@ -175,13 +178,14 @@ final class LauncherIconRefresh implements ComponentCallbacks {
     else readSetting();
   }
 
-  // Invalidate the previous renderer's bitmaps once, even when the preset is unchanged.
-  private static String bitmapKey(LauncherIconShape shape) {
-    return shape == LauncherIconShape.SYSTEM ? shape.cacheKey() : shape.cacheKey() + "_ux_mask";
+  private static boolean includePresets(Bundle setting) {
+    return setting.getBoolean(CombinedQsSettings.LAUNCHER_PRESETS, true);
   }
 
   void receiveChoice(Bundle setting) {
     if (setting == null || !(setting.get(CombinedQsSettings.LAUNCHER_ICONS) instanceof Boolean)
+        || (setting.containsKey(CombinedQsSettings.LAUNCHER_PRESETS)
+            && !(setting.get(CombinedQsSettings.LAUNCHER_PRESETS) instanceof Boolean))
         || !(setting.get(CombinedQsSettings.LAUNCHER_SHAPE) instanceof String name)
         || !LauncherIconShape.parse(name).name().equals(name)) return;
     liveChoice = new Bundle(setting);
@@ -190,12 +194,13 @@ final class LauncherIconRefresh implements ComponentCallbacks {
 
   private void readSetting() {
     Bundle setting = HostPreferences.read(remote, app, CombinedQsSettings.LAUNCHER_URI,
-        CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.LAUNCHER_SHAPE);
+        CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.LAUNCHER_SHAPE, CombinedQsSettings.LAUNCHER_PRESETS);
     // A delayed listener or a resume may still see the pre-broadcast values.
     if (liveChoice != null) {
       String shape = CombinedQsSettings.LAUNCHER_SHAPE, icons = CombinedQsSettings.LAUNCHER_ICONS;
       if (setting == null || !liveChoice.getString(shape).equals(setting.getString(shape))
-          || liveChoice.getBoolean(icons) != setting.getBoolean(icons)) {
+          || liveChoice.getBoolean(icons) != setting.getBoolean(icons)
+          || includePresets(liveChoice) != includePresets(setting)) {
         schedule();
         return;
       }
@@ -213,8 +218,8 @@ final class LauncherIconRefresh implements ComponentCallbacks {
       LauncherIconShape next = LauncherIconShape.parse(setting.getString(CombinedQsSettings.LAUNCHER_SHAPE));
       // Icons can be loaded before the first onResume. Compare both the in-memory source
       // and the persistent cache, including when the user resets while the launcher is dead.
-      shapeChanged |= source.setShape(next)
-          || !bitmapKey(next).equals(prefs.getString(LAST_SHAPE, LauncherIconShape.SYSTEM.cacheKey()));
+      shapeChanged |= source.setShape(next, includePresets(setting))
+          || !source.bitmapKey().equals(prefs.getString(LAST_SHAPE, LauncherIconShape.SYSTEM.cacheKey()));
       setEnabled(setting.getBoolean(CombinedQsSettings.LAUNCHER_ICONS));
       settingKnown = true;
     } catch (RuntimeException | LinkageError unavailable) {
@@ -262,7 +267,7 @@ final class LauncherIconRefresh implements ComponentCallbacks {
       if (signature == null && prefs.contains(LAST)) prefs.edit().remove(LAST).apply();
       if (!shapeChanged && (signature == null || signature.equals(prefs.getString(LAST, null)))) return;
       if (icons.reload()) {
-        prefs.edit().putString(LAST, signature).putString(LAST_SHAPE, bitmapKey(source.shape())).apply();
+        prefs.edit().putString(LAST, signature).putString(LAST_SHAPE, source.bitmapKey()).apply();
         shapeChanged = false;
       } else if (retries < 2) {
         // Callbacks may be unbound while returning home. Keep the request pending.

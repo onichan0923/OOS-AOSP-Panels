@@ -26,6 +26,7 @@ final class CombinedQsSettings {
   static final String LAUNCHER_PACKAGE = "com.android.launcher";
   static final String LAUNCHER_ICONS = "launcher_monet_icons";
   static final String LAUNCHER_SHAPE = "launcher_icon_shape";
+  static final String LAUNCHER_PRESETS = "launcher_shape_oplus_presets";
   static final String SYSTEM_ICON_MASK = "system_icon_mask";
   static boolean standalone(String key) {
     return HOME_BATTERY.equals(key) || AOSP_CREDENTIAL_BOUNCER.equals(key) || PERMISSION_DIALOG.equals(key)
@@ -51,13 +52,14 @@ final class CombinedQsSettings {
 
   static boolean read(SharedPreferences settings, String key) {
     // Keep the negative key in existing backups and host preferences. Mind Space is opt-in.
-    return settings.getBoolean(key, HIDE_MIND_SPACE.equals(key));
+    // Existing custom shapes already include the launcher's built-in OPlus icons.
+    return settings.getBoolean(key, HIDE_MIND_SPACE.equals(key) || LAUNCHER_PRESETS.equals(key));
   }
 
   static boolean setEnabled(Context context, String key, boolean enabled) {
     // Persist before a host process starts or creates its next dialog.
     boolean saved = settings(context).edit().putBoolean(key, enabled).commit();
-    if (saved && LAUNCHER_ICONS.equals(key)) {
+    if (saved && (LAUNCHER_ICONS.equals(key) || LAUNCHER_PRESETS.equals(key))) {
       notifyLauncher(context);
     }
     return saved;
@@ -66,10 +68,11 @@ final class CombinedQsSettings {
   static final String LAUNCHER_CHANGED = "dev.oos.nativepanels.LAUNCHER_ICONS_CHANGED";
 
   static void notifyLauncher(Context context) {
-    // Send both values together, even when LSPosed has not published its new snapshot yet.
+    // Send all launcher settings together, even when LSPosed has not published its new snapshot yet.
     Intent change = new Intent(LAUNCHER_CHANGED).setPackage(LAUNCHER_PACKAGE)
         .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY | Intent.FLAG_RECEIVER_FOREGROUND)
         .putExtra(LAUNCHER_ICONS, enabled(context, LAUNCHER_ICONS))
+        .putExtra(LAUNCHER_PRESETS, enabled(context, LAUNCHER_PRESETS))
         .putExtra(LAUNCHER_SHAPE, LauncherIconShape.read(context).name());
     try { context.sendBroadcast(change); }
     catch (RuntimeException unavailable) { /* Older hosts listen on the provider. */ }

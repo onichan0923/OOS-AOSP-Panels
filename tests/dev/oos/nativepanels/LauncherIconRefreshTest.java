@@ -226,6 +226,46 @@ public class LauncherIconRefreshTest {
     assertEquals(3, reloads);
   }
 
+  @Test public void presetChangeRefreshesTheSameShapeOnceAndSurvivesLatePreferencesAndColdStarts() {
+    pack = null;
+    String presets = CombinedQsSettings.LAUNCHER_PRESETS;
+    var remote = context.getSharedPreferences("test.remote", Context.MODE_PRIVATE);
+    remote.edit().putBoolean(CombinedQsSettings.LAUNCHER_ICONS, false)
+        .putString(CombinedQsSettings.LAUNCHER_SHAPE, "CIRCLE").commit();
+    assertTrue(LauncherIconShape.CIRCLE.save(context));
+    var framework = HostPreferencesTest.framework(XposedInterface.PROP_CAP_REMOTE, () -> remote);
+    watcher.resume(framework);
+    settle();
+    assertEquals(1, reloads);
+    assertTrue(CombinedQsSettings.setEnabled(context, presets, false));
+    var intent = shadowOf(RuntimeEnvironment.getApplication()).getBroadcastIntents().stream()
+        .filter(value -> CombinedQsSettings.LAUNCHER_CHANGED.equals(value.getAction())).reduce((a,b) -> b).orElseThrow();
+    assertFalse(intent.getBooleanExtra(presets, true));
+    watcher.receiveChoice(intent.getExtras());
+    settle();
+    assertEquals(2, reloads);
+    watcher.resume(framework);
+    settle();
+    assertEquals(2, reloads);
+    remote.edit().putBoolean(presets, false).commit();
+    settle();
+    assertEquals(2, reloads);
+    remote.edit().putBoolean(presets, true).commit();
+    settle();
+    assertEquals(3, reloads);
+    var offline = context.getSharedPreferences("test.offline", Context.MODE_PRIVATE);
+    offline.edit().putBoolean(CombinedQsSettings.LAUNCHER_ICONS, false).putBoolean(presets, false)
+        .putString(CombinedQsSettings.LAUNCHER_SHAPE, "CIRCLE").commit();
+    for (int n = 0; n < 2; n++) {
+      var cold = new LauncherIconSource(choices);
+      cold.initialShape(LauncherIconShape.CIRCLE, false);
+      new LauncherIconRefresh(context, icons, cold).resume(
+          HostPreferencesTest.framework(XposedInterface.PROP_CAP_REMOTE, () -> offline));
+      settle();
+      assertEquals(4, reloads);
+    }
+  }
+
   @Test public void signedChangeWinsOverDelayedRemotePreferencesAndRetriesAnUnboundModel() {
     pack = null;
     var remote = context.getSharedPreferences("test.remote", Context.MODE_PRIVATE);
@@ -260,11 +300,11 @@ public class LauncherIconRefreshTest {
     var component = new ComponentName("example.app", "Main");
     var render = chain(component, () -> null);
     evictions = 0;
-    source.initialShape(LauncherIconShape.SQUIRCLE);
+    source.initialShape(LauncherIconShape.SQUIRCLE, true);
     source.loadIcon(render, context, Process.myUserHandle(), component, clear);
     assertEquals(0, evictions);
     for (var shape : List.of(LauncherIconShape.COOKIE_7, LauncherIconShape.CIRCLE, LauncherIconShape.SYSTEM)) {
-      source.setShape(shape);
+      source.setShape(shape, true);
       for (int n = 0; n < 2; n++) source.loadIcon(render, context, Process.myUserHandle(), component, clear);
     }
     assertEquals(3, evictions);
@@ -278,7 +318,7 @@ public class LauncherIconRefreshTest {
     for (String old : List.of("COOKIE_4", "COOKIE_4_contour", "CIRCLE", "CIRCLE_native_bounds", "CIRCLE_ux_plate", "COOKIE_4_contour_native_bounds")) {
       LauncherIconShape shape = old.startsWith("COOKIE") ? LauncherIconShape.COOKIE_4 : LauncherIconShape.CIRCLE;
       cache.edit().putString("applied_icon_shape", old).commit();
-      source.setShape(shape);
+      source.setShape(shape, true);
       remote.edit().putBoolean(CombinedQsSettings.LAUNCHER_ICONS, false)
           .putString(CombinedQsSettings.LAUNCHER_SHAPE, shape.name()).commit();
       watcher.resume(framework);
@@ -310,12 +350,12 @@ public class LauncherIconRefreshTest {
     String key = CombinedQsSettings.LAUNCHER_SHAPE;
     remote.edit().putBoolean(CombinedQsSettings.LAUNCHER_ICONS, false).putString(key, "CIRCLE").commit();
     var framework = HostPreferencesTest.framework(XposedInterface.PROP_CAP_REMOTE, () -> remote);
-    source.setShape(LauncherIconShape.CIRCLE);
+    source.setShape(LauncherIconShape.CIRCLE, true);
     watcher.resume(framework);
     settle();
     assertEquals(1, reloads);
     var warm = new LauncherIconSource(choices);
-    warm.setShape(LauncherIconShape.CIRCLE);
+    warm.setShape(LauncherIconShape.CIRCLE, true);
     new LauncherIconRefresh(context, icons, warm).resume(framework);
     settle();
     assertEquals(1, reloads);
@@ -464,10 +504,12 @@ public class LauncherIconRefreshTest {
     String key = CombinedQsSettings.LAUNCHER_ICONS;
     assertTrue(CombinedQsSettings.setEnabled(context, key, true));
     assertTrue(LauncherIconShape.ROUNDED_SQUARE.save(context));
+    assertTrue(CombinedQsSettings.setEnabled(context, CombinedQsSettings.LAUNCHER_PRESETS, false));
     try {
       ShadowBinder.setCallingUid(info.applicationInfo.uid);
       var result = context.getContentResolver().call(CombinedQsSettings.LAUNCHER_URI, key, null, null);
       assertTrue(result.getBoolean(key));
+      assertFalse(result.getBoolean(CombinedQsSettings.LAUNCHER_PRESETS, true));
       assertEquals("ROUNDED_SQUARE", result.getString(CombinedQsSettings.LAUNCHER_SHAPE));
       assertThrows(IllegalArgumentException.class, () -> provider.call(CombinedQsSettings.BLUETOOTH_DETAILS, null, null));
       ShadowBinder.setCallingUid(10432);

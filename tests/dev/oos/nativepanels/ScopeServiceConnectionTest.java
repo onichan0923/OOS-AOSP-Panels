@@ -76,6 +76,7 @@ public class ScopeServiceConnectionTest {
         Map.entry(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, false),
         Map.entry(CombinedQsSettings.HOME_BATTERY, false), Map.entry(CombinedQsSettings.BLUETOOTH_DETAILS, false),
         Map.entry(CombinedQsSettings.PERMISSION_DIALOG, false), Map.entry(CombinedQsSettings.LAUNCHER_ICONS, false),
+        Map.entry(CombinedQsSettings.LAUNCHER_PRESETS, true),
         Map.entry(CombinedQsSettings.LAUNCHER_SHAPE, "SYSTEM"), Map.entry(CombinedQsSettings.SYSTEM_ICON_MASK, false),
         Map.entry(AppInfoOpenSettingsProvider.KEY, false),
         Map.entry(CombinedQsSettings.SHARE_SHEET, false)), first.values);
@@ -98,6 +99,8 @@ public class ScopeServiceConnectionTest {
     assertEquals(false, next.values.get(CombinedQsSettings.HIDE_MIND_SPACE));
     assertTrue(LauncherIconShape.SQUIRCLE.save(app));
     assertEquals("SQUIRCLE", next.values.get(CombinedQsSettings.LAUNCHER_SHAPE));
+    assertTrue(CombinedQsSettings.setEnabled(app, CombinedQsSettings.LAUNCHER_PRESETS, false));
+    assertEquals(false, next.values.get(CombinedQsSettings.LAUNCHER_PRESETS));
     assertTrue(CombinedQsSettings.setEnabled(app, CombinedQsSettings.SYSTEM_ICON_MASK, true));
     assertEquals(LauncherIconShape.SQUIRCLE, SystemIconMask.selection(next.values));
     assertTrue(LauncherIconShape.SYSTEM.save(app));

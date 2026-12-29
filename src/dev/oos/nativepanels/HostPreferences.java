@@ -29,6 +29,10 @@ final class HostPreferences {
           result.putString(key, LauncherIconShape.parse(values.get(key)).name());
           continue;
         }
+        if (CombinedQsSettings.LAUNCHER_PRESETS.equals(key) && !values.containsKey(key)) {
+          result.putBoolean(key, true);
+          continue;
+        }
         if (!(values.get(key) instanceof Boolean value)) return null;
         result.putBoolean(key, value);
       }
