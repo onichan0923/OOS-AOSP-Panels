@@ -1159,8 +1159,8 @@ public class ScreenTest {
           {CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, Protocol.PIN_AUTO_CONFIRM, Protocol.LOCK_OVERFLOW,
               Protocol.LOCK_CAPSULE_COLORS, Protocol.LOCK_CAPSULE_TEXT},
           {Protocol.CLIPBOARD, CombinedQsSettings.SCREENSHOT, Protocol.CLIPBOARD_TOAST},
-          {CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, CombinedQsSettings.BLUETOOTH_DETAILS,
-              "ime", AppInfoOpenSettingsProvider.KEY},
+          {CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.BLUETOOTH_DETAILS, "ime",
+              AppInfoOpenSettingsProvider.KEY, CombinedQsSettings.SHARE_SHEET},
           {CombinedQsSettings.LAUNCHER_SHAPE, CombinedQsSettings.LAUNCHER_ICONS}
       };
       int[] position = new int[2];
@@ -1193,10 +1193,10 @@ public class ScreenTest {
           assertEquals(key, (i == group.length - 1 ? 28 : 4) * density,
               shape.getBottomRightCornerSize().getCornerSize(bounds), .5f);
           if (i > 0) assertEquals(key, Math.round(density * 2), card.getTop() - list.getChildAt(i - 1).getBottom());
-          if (Protocol.oosPanel(key) || key.equals("ime") || AppInfoOpenSettingsProvider.KEY.equals(key))
+          boolean plainAction = AppInfoOpenSettingsProvider.KEY.equals(key) || CombinedQsSettings.SHARE_SHEET.equals(key);
+          if (Protocol.oosPanel(key) || key.equals("ime") || plainAction)
             assertTrue(card.findViewWithTag("preview_" + key).isClickable());
-          if (AppInfoOpenSettingsProvider.KEY.equals(key))
-            assertNull(settingIcon((MaterialSwitch)control).getBackground());
+          if (plainAction) assertNull(key, settingIcon((MaterialSwitch)control).getBackground());
         }
       }
       MaterialSwitch palette = root.findViewWithTag(CombinedQsSettings.LAUNCHER_ICONS);

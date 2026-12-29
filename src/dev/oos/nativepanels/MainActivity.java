@@ -534,11 +534,11 @@ public final class MainActivity extends AppCompatActivity {
   private void buildSystem(LinearLayout page) {
     LinearLayout system = list(page);
     feature(system, CombinedQsSettings.PERMISSION_DIALOG, R.string.permission_dialogs, 0, R.drawable.ic_privacy);
-    feature(system, CombinedQsSettings.SHARE_SHEET, R.string.share_sheet, 0, R.drawable.ic_screenshot_share);
     feature(system, CombinedQsSettings.BLUETOOTH_DETAILS, R.string.bluetooth_details,
         R.string.bluetooth_details_desc, R.drawable.ic_bluetooth);
     feature(system, "ime", R.string.ime, 0, R.drawable.ic_keyboard);
     feature(system, AppInfoOpenSettingsProvider.KEY, R.string.app_info_open, 0, R.drawable.ic_app_info);
+    feature(system, CombinedQsSettings.SHARE_SHEET, R.string.share_sheet, 0, R.drawable.ic_screenshot_share);
   }
 
   private void buildLauncher(LinearLayout page) {
@@ -721,8 +721,8 @@ public final class MainActivity extends AppCompatActivity {
   private void addFeatureIcon(LinearLayout row, String key, int iconRes, boolean compact) {
     int iconSize = dp(compact ? 24 : 36);
     // Reserve the filled icon container for AOSP features, including conditional rows like PIN.
-    boolean plainIcon = compact || Protocol.OPLUS_HAPTICS.equals(key)
-        || CombinedQsSettings.LAUNCHER_ICONS.equals(key) || AppInfoOpenSettingsProvider.KEY.equals(key);
+    boolean plainIcon = compact || Protocol.OPLUS_HAPTICS.equals(key) || CombinedQsSettings.LAUNCHER_ICONS.equals(key)
+        || AppInfoOpenSettingsProvider.KEY.equals(key) || CombinedQsSettings.SHARE_SHEET.equals(key);
     ImageView symbol = icon(iconRes, color(plainIcon ? com.google.android.material.R.attr.colorOnSurfaceVariant
         : com.google.android.material.R.attr.colorOnPrimaryContainer));
     if (!plainIcon) {
