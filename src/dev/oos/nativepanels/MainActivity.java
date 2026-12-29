@@ -348,7 +348,8 @@ public final class MainActivity extends AppCompatActivity {
     page.addView(stateCard);
     LinearLayout quick = section(page, R.string.section_quick);
     feature(quick, "combined_qs", R.string.combined_qs, R.string.combined_desc, R.drawable.ic_combined_qs,
-        new Option(Protocol.QS_CLOCK_SECONDS, R.string.qs_clock_seconds, R.drawable.ic_clock));
+        new Option(Protocol.QS_CLOCK_SECONDS, R.string.qs_clock_seconds, R.drawable.ic_clock),
+        new Option(Protocol.QS_HIDE_ESTIMATE, R.string.qs_hide_estimate, R.drawable.ic_battery));
     featureNames.put(Protocol.FOOTER, R.string.notification_footer);
     feature(quick, CombinedQsSettings.HOME_BATTERY, R.string.home_battery, 0, R.drawable.ic_battery);
 
@@ -366,7 +367,7 @@ public final class MainActivity extends AppCompatActivity {
     feature(panels, "flashlight", R.string.flashlight, 0, R.drawable.ic_flashlight);
 
     LinearLayout notifications = section(page, R.string.section_notifications);
-    feature(notifications, "channels", R.string.channels, R.string.channels_desc, R.drawable.ic_channels);
+    feature(notifications, "channels", R.string.channels_long_press, 0, R.drawable.ic_channels);
     feature(notifications, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, R.string.aosp_credential_bouncer,
         R.string.aosp_credential_bouncer_desc, R.drawable.ic_privacy,
         new Option(Protocol.PIN_AUTO_CONFIRM, R.string.pin_auto_confirm, R.drawable.ic_pin, R.string.pin_auto_confirm_desc));
@@ -379,11 +380,12 @@ public final class MainActivity extends AppCompatActivity {
     LinearLayout previews = section(page, R.string.section_previews);
     feature(previews, Protocol.CLIPBOARD, R.string.clipboard_overlay, 0, R.drawable.ic_copy);
     feature(previews, CombinedQsSettings.SCREENSHOT, R.string.screenshot_preview, 0, R.drawable.ic_screenshot,
-        new Option(CombinedQsSettings.HIDE_MIND_SPACE, R.string.screenshot_hide_mind_space, R.drawable.ic_bookmark_add),
+        new Option(CombinedQsSettings.HIDE_MIND_SPACE, R.string.screenshot_show_mind_space, R.drawable.ic_bookmark_add),
         new Option(CombinedQsSettings.SHOW_DELETE, R.string.screenshot_show_delete, R.drawable.ic_screenshot_delete));
     feature(previews, Protocol.CLIPBOARD_TOAST, R.string.clipboard_sync_toast, 0, R.drawable.ic_dnd);
 
     LinearLayout system = section(page, R.string.section_system);
+    feature(system, Protocol.OPLUS_HAPTICS, R.string.oplus_haptics, R.string.oplus_haptics_desc, R.drawable.ic_vibration);
     feature(system, CombinedQsSettings.PERMISSION_DIALOG, R.string.permission_dialogs, 0, R.drawable.ic_privacy);
     feature(system, CombinedQsSettings.SHARE_SHEET, R.string.share_sheet, 0, R.drawable.ic_screenshot_share);
     feature(system, AppInfoOpenSettingsProvider.KEY, R.string.app_info_open, 0, R.drawable.ic_app_info);
@@ -564,7 +566,7 @@ public final class MainActivity extends AppCompatActivity {
     MaterialSwitch toggle = new MaterialSwitch(this);
     toggle.setThumbIconResource(R.drawable.settings_switch_icon);
     toggle.setTag(key);
-    toggle.setOnCheckedChangeListener((button, checked) -> changeSetting(key, checked));
+    toggle.setOnCheckedChangeListener((button, checked) -> changeSetting(key, switchValue(key, checked)));
     settings.add(new SettingRow(key, toggle, preview ? null : line, dependent ? labelArea : null));
     if (preview) {
       toggle.setContentDescription(getString(R.string.replace_accessible, title));
@@ -739,6 +741,11 @@ public final class MainActivity extends AppCompatActivity {
       bluetoothScopeStatus = status;
       bluetoothScopeRetry = retry;
     }
+  }
+
+  // The Mind Space switch is positive, but the persisted option means “hide”.
+  private static boolean switchValue(String key, boolean value) {
+    return CombinedQsSettings.HIDE_MIND_SPACE.equals(key) ? !value : value;
   }
 
   private void changeSetting(String key, boolean checked) {
@@ -955,7 +962,7 @@ public final class MainActivity extends AppCompatActivity {
       return active ? R.string.state_active : R.string.disabled_label;
     }
     boolean enabled = CombinedQsSettings.LAUNCHER_SHAPE.equals(key)
-        ? LauncherIconShape.read(this) != LauncherIconShape.SYSTEM : CombinedQsSettings.enabled(this, key);
+        ? LauncherIconShape.read(this) != LauncherIconShape.SYSTEM : switchValue(key, CombinedQsSettings.enabled(this, key));
     if (!enabled || (CombinedQsSettings.screenshotOption(key)
         && !CombinedQsSettings.enabled(this, CombinedQsSettings.SCREENSHOT))) return R.string.disabled_label;
     if (CombinedQsSettings.SYSTEM_ICON_MASK.equals(key)) {
@@ -1352,7 +1359,7 @@ public final class MainActivity extends AppCompatActivity {
         toggle.setChecked(CombinedQsSettings.enabled(this, key));
       } else if (CombinedQsSettings.screenshotOption(key)) {
         item.setEnabled(CombinedQsSettings.enabled(this, CombinedQsSettings.SCREENSHOT));
-        toggle.setChecked(CombinedQsSettings.enabled(this, key));
+        toggle.setChecked(switchValue(key, CombinedQsSettings.enabled(this, key)));
       } else if ("combined_qs".equals(key) || CombinedQsSettings.standalone(key)
           || AppInfoOpenSettingsProvider.KEY.equals(key)) {
         toggle.setChecked(CombinedQsSettings.enabled(this, preferenceKey(key)));

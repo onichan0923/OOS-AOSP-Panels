@@ -21,7 +21,7 @@
     <string name="bluetooth">Bluetooth デバイス</string>
     <string name="media">メディア出力</string>
     <string name="channels">AOSP の通知コントロール</string>
-    <string name="channels_desc">通知を長押しして通知方法や会話ごとの設定を変更</string>
+    <string name="channels_long_press">長押しで AOSP の通知コントロールを表示</string>
     <string name="flashlight">ライトの明るさ</string>
     <string name="ime">AOSP 入力方法の選択</string>
     <string name="app_info_open">アプリ情報の「開く」ボタン</string>
@@ -159,6 +159,9 @@
     <string name="combined_qs">AOSP クイック設定</string>
     <string name="combined_desc">統合表示で AOSP のタイルと明るさスライダーを使用</string>
     <string name="qs_clock_seconds">時計に秒を表示</string>
+    <string name="oplus_haptics">OPlus の触覚フィードバックを使用</string>
+    <string name="oplus_haptics_desc">通知の長押し、クイック設定のタイル、明るさスライダーに適用</string>
+    <string name="qs_hide_estimate">バッテリーの推定残り時間を非表示</string>
     <string name="combined_unavailable">クイック設定の生成処理に接続できません</string>
     <string name="combined_waiting">クイック設定の生成待ち</string>
     <string name="combined_separate">OOS の分割表示</string>
@@ -236,7 +239,7 @@
     <string name="native_recording_unavailable">AOSP の画面録画を利用できません</string>
     <string name="screenshot_trash_failed">スクリーンショットをゴミ箱に移動できませんでした</string>
     <string name="screenshot_trash">スクリーンショットをゴミ箱に移動</string>
-    <string name="screenshot_hide_mind_space">Mind Space を非表示</string>
+    <string name="screenshot_show_mind_space">Mind Space を表示</string>
     <string name="screenshot_show_delete">削除ボタンを表示</string>
     <string name="feature_status">機能の適用状況</string>
     <string name="notification_footer">AOSP 通知パネル下部のボタン</string>

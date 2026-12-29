@@ -72,7 +72,7 @@ final class SettingsPublisher implements XposedServiceHelper.OnServiceListener,
       var before = remote.getAll();
       var editor = remote.edit();
       for (String key : KEYS) {
-        boolean value = local.getBoolean(key, false);
+        boolean value = CombinedQsSettings.read(local, key);
         // Service 101 updates its in-memory copy even when the IPC commit fails.
         if (state == State.FAILED || !Boolean.valueOf(value).equals(before.get(key))) editor.putBoolean(key, value);
       }

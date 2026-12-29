@@ -1,0 +1,102 @@
+package dev.oos.nativepanels;
+
+import android.view.HapticFeedbackConstants;
+import io.github.libxposed.api.XposedInterface;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.util.function.BooleanSupplier;
+import java.util.function.IntPredicate;
+
+/** Keep SystemUI in charge of timing. Adapt only the players of this shade's tiles and slider. */
+final class QsHaptics {
+  // COUIHapticFeedbackConstants. The COUI slider distinguishes steps and end stops.
+  static final int SHORT = 0x12f, STEP = 0x131, EDGE = 0x132;
+  private final BooleanSupplier enabled, oplus;
+  private final IntPredicate feedback;
+  private Object original, adapter;
+  private volatile String status = "idle";
+
+  QsHaptics(BooleanSupplier enabled, BooleanSupplier oplus, IntPredicate feedback) {
+    this.enabled = enabled;
+    this.oplus = oplus;
+    this.feedback = feedback;
+  }
+
+  String status() { return status; }
+
+  record Api(Class<?> type, Class<?> implementation, Method play, Method level, Method minimum) {
+    static Api resolve(PanelRuntime runtime) throws ReflectiveOperationException {
+      Class<?> player = runtime.type("com.google.android.msdl.domain.MSDLPlayer");
+      Class<?> token = runtime.type("com.google.android.msdl.data.model.MSDLToken");
+      Method play = player.getMethod("playToken", token, runtime.type("com.google.android.msdl.domain.InteractionProperties"));
+      Method level = player.getMethod("getSystemFeedbackLevel");
+      Method minimum = token.getMethod("getMinimumFeedbackLevel");
+      if (!player.isInterface() || !token.isEnum() || play.getReturnType() != void.class
+          || !level.getReturnType().isEnum() || level.getReturnType() != minimum.getReturnType())
+        throw new NoSuchMethodException("Unsupported MSDL player");
+      return new Api(player, runtime.type("com.google.android.msdl.domain.MSDLPlayerImpl"), play, level, minimum);
+    }
+  }
+
+  static void installTiles(PanelRuntime runtime) throws Exception {
+    Api api = Api.resolve(runtime);
+    Class<?> model = runtime.type("com.android.systemui.haptics.msdl.qs.TileHapticsViewModel");
+    Method getter = model.getDeclaredMethod("access$getMsdlPlayer$p", model);
+    if (getter.getReturnType() != api.type) return;
+    // Leave the collector's state resets and no-feedback branch intact.
+    runtime.module.deoptimize(runtime.type(model.getName() + "$onActivated$2")
+        .getDeclaredMethod("emit", Object.class, runtime.type("kotlin.coroutines.Continuation")));
+    runtime.module.hook(getter).setId("native-panels:tile-haptics")
+        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
+          Object source = chain.proceed();
+          ShadeDecor owner = runtime.combinedQs.layout.hapticOwner();
+          return owner == null ? source : owner.haptics.wrap(api, source);
+        });
+  }
+
+  synchronized Object wrap(Api api, Object source) {
+    if (!api.implementation.isInstance(source)) return source; // Including EmptyMSDLPlayer.
+    if (source == original) return adapter;
+    adapter = Proxy.newProxyInstance(api.type.getClassLoader(), new Class<?>[]{api.type},
+        (proxy, method, args) -> {
+          if (method.equals(api.play)) {
+            if (!enabled.getAsBoolean()) {
+              status = "muted";
+              return null;
+            }
+            if (oplus.getAsBoolean() && args[0] instanceof Enum<?> token && replace(api, source, token))
+              return null;
+            status = "AOSP";
+          }
+          return switch (method.getName()) {
+            case "equals" -> proxy == args[0];
+            case "hashCode" -> System.identityHashCode(proxy);
+            default -> Reflect.invoke(method, source, args);
+          };
+        });
+    original = source;
+    return adapter;
+  }
+
+  private boolean replace(Api api, Object source, Enum<?> token) {
+    int effect = switch (token.name()) {
+      case "SWITCH_ON", "SWITCH_OFF" -> SHORT;
+      case "LONG_PRESS" -> HapticFeedbackConstants.LONG_PRESS;
+      case "DRAG_INDICATOR_CONTINUOUS", "DRAG_INDICATOR_DISCRETE" -> STEP;
+      case "DRAG_THRESHOLD_INDICATOR_LIMIT" -> EDGE;
+      default -> -1;
+    };
+    if (effect < 0) return false;
+    try {
+      if (((Enum<?>) api.level.invoke(source)).ordinal() < ((Enum<?>) api.minimum.invoke(token)).ordinal()) {
+        status = "muted";
+        return true;
+      }
+      if (!feedback.test(effect)) return false;
+      status = "OPlus";
+      return true;
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError unsupported) {
+      return false; // Unsupported OEM effect, delegate once to the original player.
+    }
+  }
+}

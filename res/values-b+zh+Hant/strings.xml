@@ -20,7 +20,7 @@
     <string name="bluetooth">藍牙裝置</string>
     <string name="media">媒體輸出</string>
     <string name="channels">AOSP 通知控制</string>
-    <string name="channels_desc">長按通知即可調整提醒方式或對話設定</string>
+    <string name="channels_long_press">長按通知顯示 AOSP 通知控制</string>
     <string name="flashlight">手電筒亮度</string>
     <string name="ime">AOSP 輸入法選單</string>
     <string name="app_info_open">應用程式資訊的「開啟」按鈕</string>
@@ -158,6 +158,9 @@
     <string name="combined_qs">AOSP 快速設定</string>
     <string name="combined_desc">在合併模式使用 AOSP 磁貼與亮度滑桿</string>
     <string name="qs_clock_seconds">時鐘顯示秒數</string>
+    <string name="oplus_haptics">使用歐加觸覺回饋</string>
+    <string name="oplus_haptics_desc">適用於長按通知、快速設定磁貼和亮度滑桿</string>
+    <string name="qs_hide_estimate">隱藏預估剩餘使用時間</string>
     <string name="combined_unavailable">無法接入快速設定的建立流程</string>
     <string name="combined_waiting">等待系統建立快速設定</string>
     <string name="combined_separate">OOS 分離模式</string>
@@ -235,7 +238,7 @@
     <string name="native_recording_unavailable">無法使用 AOSP 螢幕錄影</string>
     <string name="screenshot_trash_failed">無法將這張截圖移到垃圾桶</string>
     <string name="screenshot_trash">將截圖移到垃圾桶</string>
-    <string name="screenshot_hide_mind_space">隱藏 Mind Space</string>
+    <string name="screenshot_show_mind_space">顯示 Mind Space</string>
     <string name="screenshot_show_delete">顯示刪除按鈕</string>
     <string name="feature_status">功能生效狀態</string>
     <string name="notification_footer">AOSP 通知欄底部按鈕</string>

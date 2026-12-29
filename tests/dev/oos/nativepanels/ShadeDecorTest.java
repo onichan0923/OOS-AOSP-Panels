@@ -25,6 +25,32 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35, qualifiers = "ja-rJP")
 public class ShadeDecorTest {
+  @Test public void systemTouchFeedbackTracksLiveChangesAndReopensOnTheLockScreen() {
+    var context = RuntimeEnvironment.getApplication();
+    var resolver = context.getContentResolver();
+    String key = android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED;
+    var frame = new FrameLayout(context);
+    var decor = new ShadeDecor(frame, null, null);
+    android.provider.Settings.System.putInt(resolver, key, 0);
+    decor.setOpen(true, false);
+    decor.onViewAttachedToWindow(frame);
+    assertFalse(decor.touchFeedbackEnabled());
+    android.provider.Settings.System.putInt(resolver, key, 1);
+    org.robolectric.shadows.ShadowLooper.idleMainLooper();
+    assertTrue(decor.touchFeedbackEnabled());
+    android.provider.Settings.System.putInt(resolver, key, 0);
+    org.robolectric.shadows.ShadowLooper.idleMainLooper();
+    assertFalse(decor.touchFeedbackEnabled());
+    decor.onViewDetachedFromWindow(frame);
+    android.provider.Settings.System.putInt(resolver, key, 1);
+    org.robolectric.shadows.ShadowLooper.idleMainLooper();
+    assertFalse(decor.touchFeedbackEnabled());
+    decor.setOpen(true, true);
+    decor.onViewAttachedToWindow(frame);
+    assertTrue(decor.touchFeedbackEnabled());
+    decor.onViewDetachedFromWindow(frame);
+  }
+
   public static final class SplitFragment extends android.app.Fragment {
     public boolean isCustomizing() { return false; }
   }

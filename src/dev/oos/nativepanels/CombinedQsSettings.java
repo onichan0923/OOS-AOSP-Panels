@@ -46,7 +46,12 @@ final class CombinedQsSettings {
   }
 
   static boolean enabled(Context context, String key) {
-    return settings(context).getBoolean(key, false);
+    return read(settings(context), key);
+  }
+
+  static boolean read(SharedPreferences settings, String key) {
+    // Keep the negative key in existing backups and host preferences. Mind Space is opt-in.
+    return settings.getBoolean(key, HIDE_MIND_SPACE.equals(key));
   }
 
   static boolean setEnabled(Context context, String key, boolean enabled) {

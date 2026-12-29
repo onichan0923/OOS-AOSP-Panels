@@ -62,6 +62,26 @@ public class QsBatteryEstimateTest {
     assertEquals(View.GONE, label.getVisibility());
   }
 
+  @Test public void hidingStopsRefreshAndRejectsPendingResultsUntilShownAgain() {
+    var pending = new ArrayDeque<Runnable>();
+    var estimate = new QsBatteryEstimate(label, pending::add, () -> "Until 18:45");
+    estimate.battery(discharge);
+    estimate.expanded(true);
+    estimate.hidden(true);
+    pending.remove().run();
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(2));
+    assertTrue(pending.isEmpty());
+    assertEquals(View.GONE, label.getVisibility());
+    estimate.hidden(false);
+    pending.remove().run();
+    shadowOf(Looper.getMainLooper()).idle();
+    assertEquals(View.VISIBLE, label.getVisibility());
+    estimate.hidden(true);
+    assertEquals(View.GONE, label.getVisibility());
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(2));
+    assertTrue(pending.isEmpty());
+  }
+
   @Test public void missingOrDeniedEstimatesNeverLeaveStaleLabels() {
     var count = new AtomicInteger();
     var estimate = new QsBatteryEstimate(label, Runnable::run, () -> switch (count.getAndIncrement()) {
@@ -102,6 +122,11 @@ public class QsBatteryEstimateTest {
         assertEquals("idle", estimate.status());
         decor.expansion(1f);
         decor.positionHeader(Float.NaN, 0);
+        assertEquals("pending", estimate.status());
+        Intent command = new Intent().putExtra("command", "set").putExtra("feature", Protocol.QS_HIDE_ESTIMATE);
+        assertEquals(1, system.runtime.handleCommand(command.putExtra("enabled", true)).code());
+        assertEquals("hidden", estimate.status());
+        assertEquals(1, system.runtime.handleCommand(command.putExtra("enabled", false)).code());
         assertEquals("pending", estimate.status());
         decor.expansion(0f);
         decor.positionHeader(Float.NaN, 0);

@@ -141,14 +141,19 @@ final class ScreenshotPreview {
     if (count == 0) return null;
     ShelfPalette p = shelf == null ? new ShelfPalette(panel.getContext()) : shelf.colors;
     int pad = p.dp(8), gap = p.dp(12), size = p.dp(48);
+    // The host can reuse this image for a new capture. Never use our rounded
+    // dimensions as the source aspect ratio on subsequent measure passes.
+    boolean resized = shelf != null && photo.width == shelf.previewWidth && photo.height == shelf.previewHeight;
+    int sourceWidth = resized ? shelf.sourceWidth : photo.width;
+    int sourceHeight = resized ? shelf.sourceHeight : photo.height;
     int space = available - window.getMarginStart() - window.getMarginEnd()
-        - photo.width - 2 * pad - gap - (count - 1) * pad;
+        - sourceWidth - 2 * pad - gap - (count - 1) * pad;
     // OOS uses MATCH_PARENT in a vertical column. Give each capture target
     // its own horizontal space; onSizeChanged recalculates the native hit regions.
     int pickerWidth = 0;
     if (picker != null) {
       pickerWidth = Math.min(slots * size, space - count * size - pad);
-      if (pickerWidth < Math.min(photo.width, slots * p.dp(40))) return null;
+      if (pickerWidth < Math.min(sourceWidth, slots * p.dp(40))) return null;
       space -= pickerWidth + pad;
     }
     if (shelf == null) {
@@ -170,6 +175,19 @@ final class ScreenshotPreview {
       rail.setOrientation(LinearLayout.HORIZONTAL);
       shelf.motion = new ScreenshotMotion(rail, buttons.share, shelf);
     }
+    boolean showTrash = binding != null && space >= (count + 1) * size + pad;
+    // AOSP binds landscape captures by height. Reserve the picker and actions
+    // before growing the thumbnail so a later remeasure cannot crowd them out.
+    shelf.sourceWidth = photo.width = sourceWidth;
+    shelf.sourceHeight = photo.height = sourceHeight;
+    if (sourceWidth > sourceHeight && sourceHeight < p.dp(80)) {
+      int extra = space - count * size - (showTrash ? size + pad : 0);
+      photo.width = Math.min(sourceWidth + Math.max(0, extra),
+          Math.round(p.dp(80) * (float) sourceWidth / sourceHeight));
+      photo.height = Math.round(photo.width * (float) sourceHeight / sourceWidth);
+    }
+    shelf.previewWidth = photo.width;
+    shelf.previewHeight = photo.height;
     // The row owns the whole bottom surface, like actions_container_background.
     // Extend it behind the elevated preview without reparenting the OEM image.
     int overlap = pad + photo.width;
@@ -182,7 +200,6 @@ final class ScreenshotPreview {
       shelf.picker = ScreenshotPicker.bind(picker, p);
     shelf.border = shelf.picker == null ? p.surface : shelf.picker.selectedColor;
     if (buttons.collect != null && !collectEnabled) buttons.collect.setVisibility(View.GONE);
-    boolean showTrash = binding != null && space >= (count + 1) * size + pad;
     if (showTrash && shelf.trash == null && panel.getParent() instanceof View layer) {
       shelf.trash = new ScreenshotTrash(layer, binding, p);
       rail.addView(shelf.trash, new LinearLayout.LayoutParams(size, size));
@@ -223,6 +240,7 @@ final class ScreenshotPreview {
     int border;
     ScreenshotMotion motion;
     ScreenshotPicker picker;
+    int sourceWidth, sourceHeight, previewWidth, previewHeight;
 
     int borderColor() {
       return (border & 0xffffff) | (Math.round(motion.alpha() * 255) << 24);

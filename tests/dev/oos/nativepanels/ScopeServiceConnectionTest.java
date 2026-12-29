@@ -61,7 +61,6 @@ public class ScopeServiceConnectionTest {
     var app = application();
     var local = CombinedQsSettings.settings(app);
     local.edit().putBoolean(CombinedQsSettings.SCREENSHOT, true)
-        .putBoolean(CombinedQsSettings.HIDE_MIND_SPACE, true)
         .putBoolean(CombinedQsSettings.ABOUT_PHONE, true)
         .putString("private", "local only").commit();
     Transport first = new Transport(List.of());
@@ -95,6 +94,8 @@ public class ScopeServiceConnectionTest {
     assertEquals(true, next.values.get(CombinedQsSettings.LAUNCHER_ICONS));
     assertEquals(false, next.values.get(CombinedQsSettings.SCREENSHOT));
     assertEquals(true, next.values.get(CombinedQsSettings.HIDE_MIND_SPACE));
+    assertTrue(CombinedQsSettings.setEnabled(app, CombinedQsSettings.HIDE_MIND_SPACE, false));
+    assertEquals(false, next.values.get(CombinedQsSettings.HIDE_MIND_SPACE));
     assertTrue(LauncherIconShape.SQUIRCLE.save(app));
     assertEquals("SQUIRCLE", next.values.get(CombinedQsSettings.LAUNCHER_SHAPE));
     assertTrue(CombinedQsSettings.setEnabled(app, CombinedQsSettings.SYSTEM_ICON_MASK, true));

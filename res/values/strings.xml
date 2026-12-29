@@ -23,7 +23,7 @@
     <string name="bluetooth">Bluetooth devices</string>
     <string name="media">Media output</string>
     <string name="channels">AOSP notification controls</string>
-    <string name="channels_desc">Long-press a notification to adjust alerts or conversation settings</string>
+    <string name="channels_long_press">AOSP notification controls on long press</string>
     <string name="flashlight">Flashlight brightness</string>
     <string name="ime">AOSP keyboard picker</string>
     <string name="app_info_open">“Open” button in App info</string>
@@ -161,6 +161,9 @@
     <string name="combined_qs">AOSP Quick Settings</string>
     <string name="combined_desc">AOSP tiles and brightness slider in combined mode</string>
     <string name="qs_clock_seconds">Show seconds on the clock</string>
+    <string name="oplus_haptics">Use OPlus haptics</string>
+    <string name="oplus_haptics_desc">For notification long presses, Quick Settings tiles and the brightness slider</string>
+    <string name="qs_hide_estimate">Hide estimated battery time remaining</string>
     <string name="combined_unavailable">Factory hook unavailable</string>
     <string name="combined_waiting">Waiting for the QS factory</string>
     <string name="combined_separate">OOS separate mode</string>
@@ -238,7 +241,7 @@
     <string name="native_recording_unavailable">AOSP screen recording is unavailable</string>
     <string name="screenshot_trash_failed">Could not move this screenshot to trash</string>
     <string name="screenshot_trash">Move screenshot to trash</string>
-    <string name="screenshot_hide_mind_space">Hide Mind Space</string>
+    <string name="screenshot_show_mind_space">Show Mind Space</string>
     <string name="screenshot_show_delete">Show delete button</string>
     <string name="feature_status">Feature status</string>
     <string name="notification_footer">AOSP notification footer</string>

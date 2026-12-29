@@ -20,7 +20,7 @@
     <string name="bluetooth">蓝牙设备</string>
     <string name="media">媒体输出</string>
     <string name="channels">原生通知控制</string>
-    <string name="channels_desc">长按通知即可调整提醒方式或对话设置</string>
+    <string name="channels_long_press">长按通知显示原生通知控制</string>
     <string name="flashlight">手电筒亮度</string>
     <string name="ime">原生输入法菜单</string>
     <string name="app_info_open">应用详情页的“打开”按钮</string>
@@ -158,6 +158,9 @@
     <string name="combined_qs">原生快速设置</string>
     <string name="combined_desc">在合并模式下使用原生磁贴和亮度滑块</string>
     <string name="qs_clock_seconds">时钟显示秒数</string>
+    <string name="oplus_haptics">使用欧加触感反馈</string>
+    <string name="oplus_haptics_desc">适用于长按通知、快速设置磁贴和亮度滑块</string>
+    <string name="qs_hide_estimate">隐藏预计剩余续航时间</string>
     <string name="combined_unavailable">无法接入快速设置的创建流程</string>
     <string name="combined_waiting">等待系统创建快速设置</string>
     <string name="combined_separate">OOS 分离模式</string>
@@ -235,7 +238,7 @@
     <string name="native_recording_unavailable">无法使用原生录屏</string>
     <string name="screenshot_trash_failed">无法将这张截屏移至回收站</string>
     <string name="screenshot_trash">将截屏移至回收站</string>
-    <string name="screenshot_hide_mind_space">隐藏 Mind Space</string>
+    <string name="screenshot_show_mind_space">显示 Mind Space</string>
     <string name="screenshot_show_delete">显示删除按钮</string>
     <string name="feature_status">功能生效状态</string>
     <string name="notification_footer">原生通知栏底部按钮</string>

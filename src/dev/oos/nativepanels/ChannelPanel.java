@@ -192,7 +192,7 @@ final class ChannelPanel {
     if (info.uid != uid) return skip("uid mismatch");
     Dialog previous = active.get();
     if (previous != null && previous.isShowing()) return true;
-    // Use the same two actions as RowController without its extra MSDL long press.
+    // Request feedback once, only after the action is accepted.
     // An ordinary summary expands the group. Bundles have their own inline controls.
     if (summary && !(Boolean) Reflect.get(row, "mIsBundle")) {
       if (!(Reflect.get(row, "mExpandClickListener") instanceof View.OnClickListener expand))
@@ -260,11 +260,27 @@ final class ChannelPanel {
   }
 
   private void longPressFeedback(View row) {
-    // The OEM popup performs (LONG_PRESS, FLAG_IGNORE_VIEW_SETTING) on this same row.
     try {
+      Context user = r.currentUserContext(row.getContext());
+      if (android.provider.Settings.System.getInt(user.getContentResolver(),
+          android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 0) == 0) return;
+      if (!r.enabled(Protocol.OPLUS_HAPTICS)) {
+        try {
+          // Use the same player and token as ExpandableNotificationRowController.
+          var api = QsHaptics.Api.resolve(r);
+          Object token = api.play().getParameterTypes()[0].getField("LONG_PRESS").get(null);
+          Object player = r.provider("provideMSDLPlayerProvider");
+          api.play().invoke(player, token, null);
+          return;
+        } catch (java.lang.reflect.InvocationTargetException alreadyInvoked) {
+          throw alreadyInvoked; // Do not retry after dispatch.
+        } catch (ReflectiveOperationException | IllegalStateException | LinkageError unavailable) {
+          // Older SystemUI versions still expose the view-based long press.
+        }
+      }
       row.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS,
           HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
-    } catch (RuntimeException error) {
+    } catch (Throwable error) {
       r.note(R.string.haptic_error, error.getClass().getSimpleName());
     }
   }

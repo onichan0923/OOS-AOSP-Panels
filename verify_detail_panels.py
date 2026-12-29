@@ -343,13 +343,14 @@ check(dims, 'name="common_tile_default_inactive_tile_corner_radius">@dimen/commo
 check(body(read(grid + "CommonTileKt"), "LargeTileContent"), "->getToggleTargetSize(")
 check(body(read(grid + "TileDefaults"), "iconRadius-ccRj1GA"), "->getActiveIconCornerRadius(", "->getInactiveIconCornerRadius(")
 check(body(read(grid + "TileDefaults"), "tileRadius-ccRj1GA"), "->getActiveTileCornerRadius(", "->getInactiveTileCornerRadius(")
-# SystemUI owns the interaction, state change and vibration, including slider velocity.
+# SystemUI owns the interaction, state change, vibration timing and slider velocity.
 tile_haptics = "com.android.systemui.haptics.msdl.qs.TileHapticsViewModel"
 check(body(read(tile_haptics), "setTileInteractionState"), "->tileInteractionState:", "->setValue(")
 check(body(read(tile_haptics + "$special$$inlined$transform$1$1"), "emit"),
       "getCanPlayToggleHaptics(", "->TOGGLE_ON:", "->TOGGLE_OFF:")
 check(body(read(tile_haptics + "$onActivated$2"), "emit"), "->SWITCH_ON:", "->SWITCH_OFF:",
-      "->LONG_PRESS:", "->playToken(", "->resetStates$1()V")
+      "->LONG_PRESS:", "->access$getMsdlPlayer$p(", "->playToken(", "->resetStates$1()V")
+check(body(read(tile_haptics), "access$getMsdlPlayer$p"), "->msdlPlayer:Lcom/google/android/msdl/domain/MSDLPlayer;")
 check(body(read(grid + "TileKt$$ExternalSyntheticLambda1"), "invoke"), "->CLICKED:", "->toggleClick()V")
 check(body(read(grid + "TileKt$$ExternalSyntheticLambda18"), "invoke"), "->LONG_CLICKED:", "->settingsClick(")
 check(body(read(grid + "TileKt$$ExternalSyntheticLambda19"), "invoke"), "->CLICKED:", "->mainClick(")
@@ -375,6 +376,10 @@ tracker = read("com.android.systemui.haptics.slider.SliderStateTracker")
 check(body(tracker, "executeOnState"), "->onProgress(F)V")
 check(body(tracker, "executeOnBookend"), "->onUpperBookend()V", "->onLowerBookend()V")
 feedback = read("com.android.systemui.haptics.slider.SliderHapticFeedbackProvider")
+check(body(slider_haptics, "<init>"), "SliderHapticFeedbackProvider;-><init>(",
+      "Lcom/android/systemui/statusbar/VibratorHelper;Lcom/google/android/msdl/domain/MSDLPlayer;"
+      + slider_path + "SliderDragVelocityProvider;" + slider_path + "SliderHapticFeedbackConfig;"
+      + "Lcom/android/systemui/util/time/SystemClock;)V")
 check(body(feedback, "onProgress"), "->getTrackedVelocity()", "->scaleOnDragTexture(FF)F",
       "->dragTextureLastProgress:", "->DRAG_INDICATOR_CONTINUOUS:")
 for edge in ("Lower", "Upper"):

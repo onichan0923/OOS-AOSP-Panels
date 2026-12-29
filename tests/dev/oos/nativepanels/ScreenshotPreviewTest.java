@@ -236,10 +236,39 @@ public class ScreenshotPreviewTest {
     assertNotNull(ScreenshotPreview.apply(panel, image, actions, buttons, 891));
     measure(891);
     assertEquals(875, panel.getRight());
-    assertEquals(164, image.getWidth());
-    assertEquals(76, image.getHeight());
+    assertEquals(173, image.getWidth());
+    assertEquals(80, image.getHeight());
     assertEquals(View.GONE, longer.getVisibility());
     assertEquals(48, share.getWidth());
+  }
+
+  @Test public void shortLandscapeCaptureGrowsAboveTheRowAndRespectsRebinding() {
+    image.setLayoutParams(new LinearLayout.LayoutParams(84, 38));
+    var binding = ScreenshotTrash.Binding.resolve(Layer.class);
+    var shelf = ScreenshotPreview.apply(panel, image, actions, buttons, 891, binding, true);
+    assertNotNull(shelf);
+    measure(891);
+    assertEquals(177, image.getWidth());
+    assertEquals(80, image.getHeight());
+    assertTrue(image.getTop() < actions.getTop());
+    assertEquals(12, collect.getLeft() - image.getRight());
+    assertEquals(48, shelf.trash.getWidth());
+    assertSame(shelf, ScreenshotPreview.apply(panel, image, actions, buttons, 376, binding, true));
+    measure(376);
+    assertEquals(100, image.getWidth());
+    assertEquals(45, image.getHeight());
+    assertEquals(48, shelf.trash.getWidth());
+    assertEquals(View.VISIBLE, shelf.trash.getVisibility());
+    assertTrue(panel.getRight() <= 360);
+    assertSame(shelf, ScreenshotPreview.apply(panel, image, actions, buttons, 891, binding, true));
+    measure(891);
+    assertEquals(177, image.getWidth());
+    assertEquals(80, image.getHeight());
+    image.setLayoutParams(new LinearLayout.LayoutParams(84, 185));
+    assertSame(shelf, ScreenshotPreview.apply(panel, image, actions, buttons, 891, binding, true));
+    measure(891);
+    assertEquals(84, image.getWidth());
+    assertEquals(185, image.getHeight());
   }
 
   @Test public void multiWindowKeepsTheNativePickerAndFitsTheActionsInTheSameRow() {
@@ -711,10 +740,12 @@ public class ScreenshotPreviewTest {
       var settings = app.getContentResolver().call(CombinedQsSettings.SCREENSHOT_URI, key, null, null);
       assertTrue(settings.getBoolean(key));
       assertFalse(settings.getBoolean(CombinedQsSettings.SHOW_DELETE, true));
-      assertFalse(settings.getBoolean(CombinedQsSettings.HIDE_MIND_SPACE, true));
+      assertTrue(settings.getBoolean(CombinedQsSettings.HIDE_MIND_SPACE));
       assertTrue(CombinedQsSettings.setEnabled(app, CombinedQsSettings.SHOW_DELETE, true));
       assertTrue(provider.call(key, null, null).getBoolean(CombinedQsSettings.SHOW_DELETE));
-      assertFalse(provider.call(key, null, null).getBoolean(CombinedQsSettings.HIDE_MIND_SPACE));
+      assertTrue(provider.call(key, null, null).getBoolean(CombinedQsSettings.HIDE_MIND_SPACE));
+      assertTrue(CombinedQsSettings.setEnabled(app, CombinedQsSettings.HIDE_MIND_SPACE, false));
+      assertFalse(provider.call(key, null, null).getBoolean(CombinedQsSettings.HIDE_MIND_SPACE, true));
       provider.call(key, "TRASHED", null);
       assertEquals("\nScreenshot trash: TRASHED", ScreenshotSettingsProvider.diagnostic(app));
       assertThrows(IllegalArgumentException.class, () -> provider.call(key, "file:///private", null));

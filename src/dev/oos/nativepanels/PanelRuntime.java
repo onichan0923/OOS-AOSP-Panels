@@ -293,13 +293,14 @@ final class PanelRuntime {
       case Protocol.LOCK_CAPSULE_COLORS -> capsuleColors.ready;
       case Protocol.LOCK_CAPSULE_TEXT -> capsuleText.ready;
       case Protocol.PIN_AUTO_CONFIRM -> credentialBouncer.autoConfirm.ready;
-      case Protocol.QS_CLOCK_SECONDS -> combinedQs.status == R.string.combined_selected;
+      case Protocol.QS_CLOCK_SECONDS, Protocol.QS_HIDE_ESTIMATE -> combinedQs.status == R.string.combined_selected;
       case "ime" -> imeMenu != null;
       case "internet" -> graph != null && (wifiHook || detailsHook);
       case "bluetooth" -> graph != null && detailsHook;
       case "media" -> graph != null && mediaHook;
       case "modes" -> graph != null && modesHook;
       case "channels" -> graph != null && channelsHook;
+      case Protocol.OPLUS_HAPTICS -> graph != null;
       case "flashlight" -> graph != null && flashlightHook;
       case "privacy" -> graph != null && privacyHook;
       case "users" -> graph != null && detailsHook && users.ready;
@@ -352,6 +353,17 @@ final class PanelRuntime {
         bluetoothModel,
         source);
     note(R.string.bt_open);
+  }
+
+  Context currentUserContext(Context context) throws Throwable {
+    try {
+      return (Context) Reflect.call(provider("provideUserTrackerProvider"), "getUserContext");
+    } catch (ReflectiveOperationException | IllegalStateException unavailable) {
+      int id = (Integer) Reflect.method(android.app.ActivityManager.class, "getCurrentUser").invoke(null);
+      android.os.UserHandle handle = (android.os.UserHandle) Reflect.method(android.os.UserHandle.class, "of", int.class).invoke(null, id);
+      return (Context) Reflect.method(Context.class, "createContextAsUser", android.os.UserHandle.class, int.class)
+          .invoke(context, handle, 0);
+    }
   }
 
   UserHandle currentUser() throws Throwable {
@@ -499,6 +511,7 @@ final class PanelRuntime {
       case "users" -> R.string.users;
       case "privacy" -> R.string.privacy;
       case "channels" -> R.string.channels;
+      case Protocol.OPLUS_HAPTICS -> R.string.oplus_haptics;
       case Protocol.CLIPBOARD -> R.string.clipboard_overlay;
       case Protocol.CLIPBOARD_TOAST -> R.string.clipboard_sync_toast;
       case Protocol.LOCK_OVERFLOW -> R.string.lock_overflow;
@@ -506,6 +519,7 @@ final class PanelRuntime {
       case Protocol.LOCK_CAPSULE_TEXT -> R.string.lock_capsule_text;
       case Protocol.PIN_AUTO_CONFIRM -> R.string.pin_auto_confirm;
       case Protocol.QS_CLOCK_SECONDS -> R.string.qs_clock_seconds;
+      case Protocol.QS_HIDE_ESTIMATE -> R.string.qs_hide_estimate;
       case "flashlight" -> R.string.flashlight;
       case "ime" -> R.string.ime;
       default -> R.string.unknown_panel;

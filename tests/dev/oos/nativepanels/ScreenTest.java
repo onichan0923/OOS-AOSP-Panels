@@ -334,7 +334,7 @@ public class ScreenTest {
     }
   }
 
-  @Test public void onlyClockSecondsRemainOptionalInTheQuickSettingsHeader() throws Exception {
+  @Test public void clockSecondsAndHiddenEstimateAreIndependentLiveHeaderOptions() throws Exception {
     try (TestSystemUiReceiver host = new TestSystemUiReceiver()) {
       host.selectCombinedQs();
       try (ActivityController<MainActivity> controller =
@@ -343,6 +343,9 @@ public class ScreenTest {
         View decor = controller.get().getWindow().getDecorView();
         MaterialSwitch seconds = decor.findViewWithTag(Protocol.QS_CLOCK_SECONDS);
         assertNull(decor.findViewWithTag("qs_battery_estimate"));
+        MaterialSwitch hidden = decor.findViewWithTag(Protocol.QS_HIDE_ESTIMATE);
+        assertFalse(hidden.isShown());
+        assertFalse(hidden.isChecked());
         assertFalse(seconds.isShown());
         assertFalse(seconds.isChecked());
         assertFalse(seconds.isEnabled());
@@ -358,10 +361,19 @@ public class ScreenTest {
         ShadowLooper.idleMainLooper();
         assertTrue(seconds.isChecked());
         assertTrue(host.preferences.getBoolean(Protocol.QS_CLOCK_SECONDS, false));
+        assertTrue(hidden.isShown());
+        assertTrue(hidden.isEnabled());
+        assertFalse(hidden.isChecked());
+        hidden.performClick();
+        ShadowLooper.idleMainLooper();
+        assertTrue(host.preferences.getBoolean(Protocol.QS_HIDE_ESTIMATE, false));
         controller.recreate();
         ShadowLooper.idleMainLooper();
         decor = controller.get().getWindow().getDecorView();
         seconds = decor.findViewWithTag(Protocol.QS_CLOCK_SECONDS);
+        hidden = decor.findViewWithTag(Protocol.QS_HIDE_ESTIMATE);
+        assertTrue(hidden.isChecked());
+        assertTrue(hidden.isEnabled());
         assertNull(decor.findViewWithTag("qs_battery_estimate"));
         assertTrue(seconds.isShown());
         assertTrue(seconds.isChecked());
@@ -405,40 +417,56 @@ public class ScreenTest {
     }
   }
 
+  @Test public void oplusFeedbackIsOneLiveOptionIndependentOfCombinedQs() throws Exception {
+    try (var host = new TestSystemUiReceiver();
+         var controller = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      ShadowLooper.idleMainLooper();
+      MaterialSwitch toggle = controller.get().getWindow().getDecorView().findViewWithTag(Protocol.OPLUS_HAPTICS);
+      assertTrue(toggle.isEnabled());
+      assertFalse(toggle.isChecked());
+      toggle.performClick();
+      ShadowLooper.idleMainLooper();
+      assertTrue(host.runtime.enabled(Protocol.OPLUS_HAPTICS));
+      toggle.performClick();
+      ShadowLooper.idleMainLooper();
+      assertFalse(host.runtime.enabled(Protocol.OPLUS_HAPTICS));
+    }
+  }
+
   @Test public void screenshotListOptionsSurviveRecreationWithoutSystemUi() throws Exception {
     try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       ShadowLooper.idleMainLooper();
       View root = controller.get().getWindow().getDecorView();
-      MaterialSwitch hide = root.findViewWithTag(CombinedQsSettings.HIDE_MIND_SPACE);
+      MaterialSwitch showMindSpace = root.findViewWithTag(CombinedQsSettings.HIDE_MIND_SPACE);
       MaterialSwitch trash = root.findViewWithTag(CombinedQsSettings.SHOW_DELETE);
-      assertFalse(hide.isShown());
+      assertFalse(showMindSpace.isShown());
       assertFalse(trash.isShown());
-      assertFalse(hide.isEnabled());
+      assertFalse(showMindSpace.isEnabled());
       assertFalse(trash.isEnabled());
-      assertFalse(hide.isChecked());
+      assertFalse(showMindSpace.isChecked());
       assertFalse(trash.isChecked());
       root.findViewWithTag(CombinedQsSettings.SCREENSHOT).performClick();
       ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
-      assertTrue(hide.isShown());
+      assertTrue(showMindSpace.isShown());
       assertTrue(trash.isShown());
-      assertTrue(hide.isEnabled());
+      assertTrue(showMindSpace.isEnabled());
       assertTrue(trash.isEnabled());
-      hide.performClick();
+      showMindSpace.performClick();
       assertFalse(trash.isChecked());
       controller.recreate();
       ShadowLooper.idleMainLooper();
       root = controller.get().getWindow().getDecorView();
-      hide = root.findViewWithTag(CombinedQsSettings.HIDE_MIND_SPACE);
+      showMindSpace = root.findViewWithTag(CombinedQsSettings.HIDE_MIND_SPACE);
       trash = root.findViewWithTag(CombinedQsSettings.SHOW_DELETE);
-      assertTrue(hide.isChecked());
+      assertTrue(showMindSpace.isChecked());
       assertFalse(trash.isChecked());
       trash.performClick();
       assertTrue(CombinedQsSettings.enabled(controller.get(), CombinedQsSettings.SHOW_DELETE));
-      assertTrue(CombinedQsSettings.enabled(controller.get(), CombinedQsSettings.HIDE_MIND_SPACE));
+      assertFalse(CombinedQsSettings.enabled(controller.get(), CombinedQsSettings.HIDE_MIND_SPACE));
       View parent = root.findViewWithTag(CombinedQsSettings.SCREENSHOT);
       parent.performClick();
       ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
-      assertFalse(hide.isShown());
+      assertFalse(showMindSpace.isShown());
       assertFalse(trash.isShown());
       assertTrue(root.findViewWithTag(Protocol.CLIPBOARD_TOAST).isShown());
       parent.performClick();
@@ -446,10 +474,13 @@ public class ScreenTest {
       parent.performClick();
       parent.performClick();
       ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
-      assertTrue(hide.isShown() && hide.isChecked());
+      assertTrue(showMindSpace.isShown() && showMindSpace.isChecked());
       assertTrue(trash.isShown() && trash.isChecked());
       trash.requestRectangleOnScreen(new android.graphics.Rect(0, 0, trash.getWidth(), trash.getHeight()), true);
       capture(root, "screenshot-settings.png");
+      showMindSpace.performClick();
+      assertFalse(showMindSpace.isChecked());
+      assertTrue(CombinedQsSettings.enabled(controller.get(), CombinedQsSettings.HIDE_MIND_SPACE));
     }
   }
 
@@ -866,8 +897,8 @@ public class ScreenTest {
       assertNotNull(findText(decor, "隱私指示器"));
       assertNotNull(findText(decor, "AOSP 輸入法選單"));
       assertEquals("AOSP 輸入法選單 · 開啟選單", decor.findViewWithTag("preview_ime").getContentDescription());
-      assertNotNull(findText(decor, "AOSP 通知控制"));
-      assertNotNull(findText(decor, "長按通知即可調整提醒方式或對話設定"));
+      assertNotNull(findText(decor, "長按通知顯示 AOSP 通知控制"));
+      assertNull(findText(decor, "長按通知即可調整提醒方式或對話設定"));
       assertNull(findText(decor, "OOS  /  ANDROID"));
       View restart = decor.findViewWithTag("restart_ui");
       assertEquals("重啟系統介面", restart.getContentDescription());
@@ -946,7 +977,7 @@ public class ScreenTest {
           {"internet", "modes", "bluetooth", "media", "users", "privacy", "flashlight"},
           {"channels", CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, Protocol.LOCK_OVERFLOW, Protocol.LOCK_CAPSULE_COLORS, Protocol.LOCK_CAPSULE_TEXT},
           {Protocol.CLIPBOARD, CombinedQsSettings.SCREENSHOT, Protocol.CLIPBOARD_TOAST},
-          {CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, AppInfoOpenSettingsProvider.KEY,
+          {Protocol.OPLUS_HAPTICS, CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, AppInfoOpenSettingsProvider.KEY,
               CombinedQsSettings.BLUETOOTH_DETAILS, "ime",
               CombinedQsSettings.LAUNCHER_ICONS}
       };
@@ -992,7 +1023,7 @@ public class ScreenTest {
       ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
       assertNotSame(offIcon, qs.getThumbIconDrawable().getCurrent());
       for (String[] group : new String[][]{
-          {"combined_qs", Protocol.QS_CLOCK_SECONDS},
+          {"combined_qs", Protocol.QS_CLOCK_SECONDS, Protocol.QS_HIDE_ESTIMATE},
           {CombinedQsSettings.SCREENSHOT, CombinedQsSettings.HIDE_MIND_SPACE, CombinedQsSettings.SHOW_DELETE}}) {
         View main = root.findViewWithTag(group[0]);
         main.getLocationInWindow(position);
@@ -1007,10 +1038,10 @@ public class ScreenTest {
         }
       }
       for (int[] labels : new int[][]{
-          {R.string.combined_qs, R.string.qs_clock_seconds},
+          {R.string.combined_qs, R.string.qs_clock_seconds, R.string.qs_hide_estimate},
           {R.string.lock_overflow, R.string.lock_capsule_colors, R.string.lock_capsule_text},
           {R.string.clipboard_overlay, R.string.clipboard_sync_toast},
-          {R.string.screenshot_preview, R.string.screenshot_hide_mind_space, R.string.screenshot_show_delete},
+          {R.string.screenshot_preview, R.string.screenshot_show_mind_space, R.string.screenshot_show_delete},
           {R.string.launcher_icons, R.string.launcher_shape}}) {
         findText(root, activity.getString(labels[0])).getLocationInWindow(position);
         int start = position[0];

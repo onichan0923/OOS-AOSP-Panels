@@ -37,7 +37,9 @@ import java.util.Locale;
 final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
   final FrameLayout frame;
   final BrightnessPreview preview;
-  final BrightnessHaptics brightnessHaptics = new BrightnessHaptics();
+  private volatile boolean touchFeedback;
+  final QsHaptics haptics;
+  final BrightnessHaptics brightnessHaptics;
   final boolean hasAutomaticBrightness;
   Object buttonFactory, headerFactory;
   private FrameLayout headerHost;
@@ -110,6 +112,10 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
   private final ContentObserver observer = new ContentObserver(new Handler(Looper.getMainLooper())) {
     @Override public void onChange(boolean selfChange) { readMode(); }
   };
+  private ContentResolver hapticResolver;
+  private final ContentObserver hapticObserver = new ContentObserver(new Handler(Looper.getMainLooper())) {
+    @Override public void onChange(boolean selfChange) { readTouchFeedback(); }
+  };
   private final BroadcastReceiver changes = new BroadcastReceiver() {
     @Override public void onReceive(Context c, Intent intent) {
       if (Intent.ACTION_BATTERY_CHANGED.equals(intent.getAction())) updateBattery(intent);
@@ -119,6 +125,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
         if (statusIcons != null) statusIcons.bindUser();
         layout.media.stop();
         if (open && !lockedShade) layout.media.start(context);
+        bindTouchFeedback(true);
         bindBrightness();
       }
     }
@@ -126,6 +133,9 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
 
   ShadeDecor(FrameLayout frame, ShadeLayout layout, PanelRuntime runtime) {
     this.frame = frame;
+    haptics = new QsHaptics(this::touchFeedbackEnabled, () -> runtime != null && runtime.enabled(Protocol.OPLUS_HAPTICS),
+        frame::performHapticFeedback);
+    brightnessHaptics = new BrightnessHaptics(haptics);
     this.preview = new BrightnessPreview(this, layout, runtime);
     this.layout = layout;
     this.runtime = runtime;
@@ -532,6 +542,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
       date.setFormat24Hour(longDate);
       date.requestLayout();
     }
+    estimate.hidden(runtime != null && runtime.enabled(Protocol.QS_HIDE_ESTIMATE));
     boolean seconds = runtime != null && runtime.enabled(Protocol.QS_CLOCK_SECONDS);
     // TextClock owns the visibility-aware ticker and the user's 12/24-hour selection.
     clock.setFontFeatureSettings(seconds ? "tnum" : null);
@@ -673,7 +684,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
         + " iconGroup=" + (statusIcons == null ? "none" : statusIcons.status()) + " estimate=" + estimate.status()
         + " brightnessInSlider=" + buttons.keySet().stream().anyMatch(View::isAttachedToWindow) + " brightnessObserver=" + (resolver != null)
         + " inlineDragStarts=" + dragStarts + " previews=" + preview.shown + " previewActive=" + preview.visible() + " mirrorClears=" + mirrorClears
-        + " haptics=SystemUI sliderHaptics=" + brightnessHaptics.status();
+        + " touchFeedback=" + touchFeedback + " haptics=" + haptics.status() + " sliderHaptics=" + brightnessHaptics.status();
   }
 
   void setOpen(boolean value, boolean restricted) {
@@ -756,6 +767,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
 
   private void listen(boolean enable) {
     if (listening == enable) return;
+    bindTouchFeedback(enable);
     if (layout != null && enable && !lockedShade) layout.media.start(context);
     if (enable) {
       style();
@@ -799,21 +811,39 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     }
   }
 
+  boolean touchFeedbackEnabled() { return touchFeedback; }
+
+  // Independent of the auto-brightness button, which can be unavailable on the lock screen.
+  private void bindTouchFeedback(boolean listen) {
+    touchFeedback = false;
+    try {
+      if (hapticResolver != null) hapticResolver.unregisterContentObserver(hapticObserver);
+      hapticResolver = null;
+      if (!listen) return;
+      hapticResolver = (runtime == null ? context : runtime.currentUserContext(context)).getContentResolver();
+      hapticResolver.registerContentObserver(Settings.System.getUriFor(Settings.System.HAPTIC_FEEDBACK_ENABLED),
+          false, hapticObserver);
+      readTouchFeedback();
+    } catch (Throwable unavailable) {
+      if (layout != null) layout.warn(unavailable);
+    }
+  }
+
+  private void readTouchFeedback() {
+    try {
+      touchFeedback = hapticResolver != null
+          && Settings.System.getInt(hapticResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 0) != 0;
+    } catch (RuntimeException unavailable) {
+      touchFeedback = false;
+    }
+  }
+
   private void bindBrightness() {
     retryBrightnessAt = android.os.SystemClock.uptimeMillis() + 2000;
     unbindBrightness();
     if (!hasAutomaticBrightness || lockedShade) return;
     try {
-      Context user;
-      try {
-        Object tracker = runtime.provider("provideUserTrackerProvider");
-        user = (Context) Reflect.call(tracker, "getUserContext");
-      } catch (ReflectiveOperationException | IllegalStateException unavailable) {
-        int id = (Integer) Reflect.method(android.app.ActivityManager.class, "getCurrentUser").invoke(null);
-        android.os.UserHandle handle = (android.os.UserHandle) Reflect.method(android.os.UserHandle.class, "of", int.class).invoke(null, id);
-        user = (Context) Reflect.method(Context.class, "createContextAsUser", android.os.UserHandle.class, int.class)
-            .invoke(context, handle, 0);
-      }
+      Context user = runtime.currentUserContext(context);
       UserManager users = user.getSystemService(UserManager.class);
       if (users != null && users.hasUserRestriction("no_config_brightness")) return;
       ContentResolver target = user.getContentResolver();
@@ -877,7 +907,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
       if (setter != null) setter.invoke(controller, !automatic);
       else if (!Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, automatic
           ? Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL : Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC)) return;
-      source.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+      if (touchFeedback) source.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
       // The OOS controller writes asynchronously. The observer paints the committed value.
     } catch (Throwable e) { layout.warn(e); }
   }

@@ -27,7 +27,7 @@ final class QsBatteryEstimate {
   private final Executor worker;
   private final Supplier<String> read;
   private final Runnable refresh = this::request;
-  private boolean expanded, discharging, active;
+  private boolean expanded, discharging, hidden, active;
   private int generation;
   private String status = "idle";
 
@@ -40,6 +40,12 @@ final class QsBatteryEstimate {
     this.worker = worker;
     this.read = read;
     label.setVisibility(View.GONE);
+  }
+
+  void hidden(boolean value) {
+    if (hidden == value) return;
+    hidden = value;
+    sync();
   }
 
   void expanded(boolean value) {
@@ -56,7 +62,7 @@ final class QsBatteryEstimate {
   }
 
   private void sync() {
-    boolean next = expanded && discharging;
+    boolean next = !hidden && expanded && discharging;
     if (next == active) return;
     active = next;
     generation++;
@@ -89,7 +95,7 @@ final class QsBatteryEstimate {
     catch (RuntimeException | LinkageError unavailable) { return null; }
   }
 
-  String status() { return status; }
+  String status() { return hidden ? "hidden" : status; }
 
   private static String prediction(Context context) {
     if (Build.VERSION.SDK_INT < 31) return null;

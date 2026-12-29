@@ -75,8 +75,10 @@ public class ChannelPanelTest {
 
   @Test public void groupUsesTheCurrentExpandActionAndOneOplusLongPress() throws Exception {
     try (var host = new TestSystemUiReceiver()) {
-      host.preferences.edit().putBoolean("channels", true).apply();
+      host.preferences.edit().putBoolean("channels", true).putBoolean(Protocol.OPLUS_HAPTICS, true).apply();
       Row row = new Row();
+      android.provider.Settings.System.putInt(row.getContext().getContentResolver(),
+          android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 1);
       row.summary = true;
       row.entry = new Entry(false, android.os.Process.myUserHandle());
       int[] expansions = {0};
@@ -91,6 +93,14 @@ public class ChannelPanelTest {
       }
       assertEquals(2, expansions[0]);
       assertEquals(2, row.haptics);
+      android.provider.Settings.System.putInt(row.getContext().getContentResolver(),
+          android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 0);
+      for (boolean oplus : new boolean[]{true, false}) {
+        host.preferences.edit().putBoolean(Protocol.OPLUS_HAPTICS, oplus).apply();
+        assertTrue(host.runtime.channels.tryShow(row));
+        assertEquals(2, row.haptics);
+      }
+      assertEquals(4, expansions[0]);
       row.mExpandClickListener = null;
       assertFalse(host.runtime.channels.tryShow(row));
       assertEquals(2, row.haptics);
@@ -101,6 +111,8 @@ public class ChannelPanelTest {
     try (var host = new TestSystemUiReceiver()) {
       for (boolean enabled : new boolean[] {false, true}) {
         var manager = new Guts();
+        android.provider.Settings.System.putInt(manager.row.getContext().getContentResolver(),
+            android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 1);
         manager.row.setHapticFeedbackEnabled(enabled);
         Method open = Reflect.method(Guts.class, "openGuts", View.class, int.class, int.class, Object.class);
         var request = new NotificationControls.Request(manager, open, manager.item, 42, 27, "NotificationInfo");

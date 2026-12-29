@@ -81,6 +81,8 @@ public final class ModuleEntry extends XposedModule {
     installPart("combined-qs", () -> runtime.combinedQs.install());
     installPart("notification-footer", () -> runtime.notificationFooter.install(runtime));
     installPart("combined-tile-clicks", () -> CombinedTileClicks.install(runtime));
+    installPart("combined-tile-haptics", () -> QsHaptics.installTiles(runtime));
+    installPart("combined-slider-haptics", () -> BrightnessHaptics.install(runtime));
     installPart("recorder-panel-motion", () -> new RecorderPanelMotion().install(runtime));
     installPart("recorder-tile-dialog", () -> new RecorderTileDialog(runtime).install());
     installPart("calculator-vendor", () -> CalculatorLaunch.install(runtime, true));

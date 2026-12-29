@@ -68,6 +68,10 @@ final class SettingsBackup {
         } else throw new IOException("Unknown preference");
       }
       json.endObject();
+      if (!copy.containsKey(Protocol.OPLUS_HAPTICS))
+        copy.putBoolean(Protocol.OPLUS_HAPTICS, false);
+      if (!copy.containsKey(Protocol.QS_HIDE_ESTIMATE))
+        copy.putBoolean(Protocol.QS_HIDE_ESTIMATE, false);
       if (!copy.containsKey(Protocol.LOCK_CAPSULE_TEXT))
         copy.putBoolean(Protocol.LOCK_CAPSULE_TEXT, false);
       if (!copy.containsKey(Protocol.PIN_AUTO_CONFIRM))

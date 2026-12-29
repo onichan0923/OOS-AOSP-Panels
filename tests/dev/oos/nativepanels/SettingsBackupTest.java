@@ -83,6 +83,15 @@ public class SettingsBackupTest {
     assertTrue(SettingsBackup.systemUi(enabled).getBoolean(Protocol.LOCK_CAPSULE_TEXT));
   }
 
+  @Test public void oplusFeedbackIsOptInAndRestoresAsOneSetting() throws Exception {
+    String json = document();
+    String entry = "\"" + Protocol.OPLUS_HAPTICS + "\": false,";
+    assertTrue(json.contains(entry));
+    assertFalse(parse(json.replace(entry, "")).getBoolean(Protocol.OPLUS_HAPTICS, true));
+    Bundle enabled = parse(json.replace(entry, entry.replace("false", "true")));
+    assertTrue(SettingsBackup.systemUi(enabled).getBoolean(Protocol.OPLUS_HAPTICS));
+  }
+
   @Test public void oldBackupsLeaveCredentialScreenDisabled() throws Exception {
     String json = document();
     String key = CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER;
@@ -129,6 +138,15 @@ public class SettingsBackupTest {
     assertEquals("CIRCLE", restored.getString(CombinedQsSettings.LAUNCHER_SHAPE));
     assertThrows(IOException.class, () -> parse(old.replace("{", "{\"notification_cards\":false,")));
     assertThrows(IOException.class, () -> parse(old.replace("notification_cards\":true", "notification_cards\":123")));
+  }
+
+  @Test public void onlyAnExplicitHidePreferenceSuppressesTheBatteryEstimate() throws Exception {
+    String json = document();
+    String entry = "\"" + Protocol.QS_HIDE_ESTIMATE + "\": false,";
+    assertTrue(json.contains(entry));
+    assertFalse(parse(json.replace(entry, "")).getBoolean(Protocol.QS_HIDE_ESTIMATE, true));
+    Bundle enabled = parse(json.replace(entry, entry.replace("false", "true")));
+    assertTrue(SettingsBackup.systemUi(enabled).getBoolean(Protocol.QS_HIDE_ESTIMATE));
   }
 
   @Test public void retiredEstimatePreferenceIsAcceptedButNeverRestoredOrExported() throws Exception {
