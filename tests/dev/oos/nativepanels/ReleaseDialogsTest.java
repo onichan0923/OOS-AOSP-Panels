@@ -63,6 +63,7 @@ public class ReleaseDialogsTest {
       assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(HelpDialog.TAG));
       assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(UpdateCheckDialog.TAG));
       var action = dialog(ui.get(), IntroWarning.TAG).getButton(AlertDialog.BUTTON_POSITIVE);
+      assertEquals(ui.get().getString(R.string.intro_use_anyway), action.getText().toString());
       assertEquals(MaterialColors.getColor(action, androidx.appcompat.R.attr.colorError),
           action.getBackgroundTintList().getDefaultColor());
       assertEquals(MaterialColors.getColor(action, com.google.android.material.R.attr.colorOnError),
@@ -93,7 +94,7 @@ public class ReleaseDialogsTest {
     }
   }
 
-  @Test public void cancellingLegacyWarningStillOpensUsageNotes() throws Exception {
+  @Test public void backAtWarningExitsWithoutAcknowledgingOrOpeningOtherDialogs() throws Exception {
     installation(1000, 1000);
     ShadowSystemProperties.override("ro.vendor.oplus.regionmark", "EU");
     ShadowSystemProperties.override("ro.build.version.oplusrom", "V16.0");
@@ -101,12 +102,18 @@ public class ReleaseDialogsTest {
       finishCheck(ui.get());
       AlertDialog warning = dialog(ui.get(), IntroWarning.TAG);
       assertEquals(ui.get().getString(R.string.intro_warning_message), message(warning));
-      warning.cancel();
+      warning.onBackPressed();
       ShadowLooper.idleMainLooper();
       ui.windowFocusChanged(true);
       ShadowLooper.idleMainLooper();
-      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(IntroWarning.TAG));
-      assertTrue(dialog(ui.get(), HelpDialog.TAG).isShowing());
+      assertTrue(ui.get().isFinishing());
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(HelpDialog.TAG));
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(UpdateCheckDialog.TAG));
+    }
+    try (var ui = Robolectric.buildActivity(MainActivity.class).setup().visible().windowFocusChanged(true)) {
+      finishCheck(ui.get());
+      assertTrue(dialog(ui.get(), IntroWarning.TAG).isShowing());
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(HelpDialog.TAG));
     }
   }
 
