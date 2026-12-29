@@ -11,6 +11,7 @@ import java.util.WeakHashMap;
 
 /** Opt in to the existing SystemUI PIN controller, without changing the device's lock settings. */
 final class AospPinAutoConfirm {
+  private static final long PIN_LENGTH_UNAVAILABLE = -1;
   private final Set<Object> controllers = Collections.newSetFromMap(new WeakHashMap<>());
   private Field length;
   volatile boolean ready;
@@ -37,11 +38,17 @@ final class AospPinAutoConfirm {
     } catch (ReflectiveOperationException | RuntimeException unavailable) { /* Leave the system setting intact. */ }
   }
 
-  void track(Object controller, boolean enabled) {
+  void track(Object controller, Object securityMode, boolean enabled) {
     if (!ready || !length.getDeclaringClass().isInstance(controller)) return;
     controllers.add(controller);
     if (!enabled) return;
     try {
+      // Before first unlock LockSettings can withhold the PIN length. OPlus selects
+      // PINSix explicitly for the current user. Supply that mode's length only to
+      // this newly created controller, before SystemUI configures its own actions.
+      if (length.getLong(controller) == PIN_LENGTH_UNAVAILABLE
+          && AospCredentialBouncer.fixedPinIndex(securityMode) == AospCredentialBouncer.FIXED_SIX_INDEX)
+        length.setLong(controller, 6);
       if (!eligible(controller)) return;
       Class<?> type = length.getDeclaringClass();
       if (!(Reflect.field(type, "mBackspaceKey").get(controller) instanceof View delete)
@@ -68,8 +75,7 @@ final class AospPinAutoConfirm {
     }
   }
 
-  // The OS may withhold the length until the first successful unlock after boot.
-  // Never infer it from the layout, and never store or publish it.
+  // Never infer a length from a layout or input. No value is persisted or published.
   boolean eligible(Object controller) throws IllegalAccessException {
     return controllers.contains(controller) && length.getLong(controller) >= 6;
   }

@@ -26,6 +26,7 @@ final class AospCredentialBouncer {
   private static final String[] VIEWS = {"KeyguardPatternView", "KeyguardPasswordView", "KeyguardPINView"};
   private static final String[] CONTROLLERS = {"KeyguardPatternViewController", "KeyguardPasswordViewController", "KeyguardPinViewController"};
   private static final String FIXED_PIN_VIEW = "com.oplus.keyguard.security.view.OplusKeyguardFixedPinView";
+  static final int FIXED_SIX_INDEX = 1;
   private static final String[][] FIXED_PIN_LAYOUTS = {
       {"kgd_security_pin_lockview_layout", "kgd_security_pin_view_layout"},
       {"kgd_security_pin_six_lockview_layout", "kgd_security_pin_six_view_layout"}};
@@ -172,7 +173,7 @@ final class AospCredentialBouncer {
             try {
               if (index == 0) patternMotion.attach(screen);
               if (index == 2) {
-                autoConfirm.track(result, runtime.enabled(Protocol.PIN_AUTO_CONFIRM));
+                autoConfirm.track(result, securityMode, runtime.enabled(Protocol.PIN_AUTO_CONFIRM));
                 pinShapes.attach(screen);
                 pinMotion.attach(screen);
               }
@@ -324,7 +325,7 @@ final class AospCredentialBouncer {
         || !"SimPuk".equals(((Enum<?>) constants[6]).name())
         || !"PINFour".equals(((Enum<?>) constants[7]).name())
         || !"PINSix".equals(((Enum<?>) constants[8]).name())) return -1;
-    return value.ordinal() == 7 ? 0 : value.ordinal() == 8 ? 1 : -1;
+    return value.ordinal() == 7 ? 0 : value.ordinal() == 8 ? FIXED_SIX_INDEX : -1;
   }
 
   @FunctionalInterface interface OriginalInflation { Object proceed() throws Throwable; }

@@ -8,6 +8,7 @@ import android.widget.FrameLayout;
 import androidx.constraintlayout.motion.widget.MotionLayout;
 import androidx.constraintlayout.motion.widget.MotionScene;
 import androidx.constraintlayout.widget.ConstraintSet;
+import dev.oos.nativepanels.AospCredentialBouncerTest.FixedMode;
 import io.github.libxposed.api.XposedInterface;
 import java.lang.reflect.Proxy;
 import java.util.List;
@@ -42,12 +43,50 @@ public class AospCredentialPinShapesTest {
     Controller controller = new Controller();
     controller.mPinLength = 6;
     assertFalse(feature.eligible(controller));
-    feature.track(controller, true);
+    feature.track(controller, FixedMode.PIN, true);
     for (int length : new int[]{-1, 0, 4, 5, 6, 7, 8}) {
       controller.mPinLength = length;
       assertEquals(length >= 6, feature.eligible(controller));
     }
     assertFalse(feature.eligible(new Object()));
+  }
+
+  @Test public void firstUnlockUsesOnlyTheVerifiedFixedSixModeWhenLengthIsUnavailable() throws Exception {
+    var feature = autoConfirm();
+    Keypad pad = new Keypad(-1);
+    feature.track(pad.controller, FixedMode.PINSix, true);
+    assertTrue(feature.eligible(pad.controller));
+    assertEquals(6, pad.controller.mPinLength);
+    for (View button : List.of(pad.delete, pad.enter)) {
+      assertEquals(ConstraintSet.VISIBILITY_MODE_IGNORE, pad.portrait.getVisibilityMode(button.getId()));
+      assertEquals(ConstraintSet.VISIBILITY_MODE_IGNORE, pad.landscape.getVisibilityMode(button.getId()));
+    }
+
+    // A later controller must never inherit an earlier user's fixed mode.
+    for (Object mode : new Object[]{FixedMode.PIN, FixedMode.PINFour, FixedMode.SimPin, FixedMode.SimPuk,
+        AospCredentialBouncerTest.SwappedFixedMode.PINSix, "PINSix", null}) {
+      Controller other = new Controller();
+      feature.track(other, mode, true);
+      assertEquals(-1, other.mPinLength);
+      assertFalse(feature.eligible(other));
+    }
+  }
+
+  @Test public void fixedSixFallbackHonorsOptOutAndNeverReplacesAReportedLength() throws Exception {
+    var feature = autoConfirm();
+    Keypad disabled = new Keypad(-1);
+    feature.track(disabled.controller, FixedMode.PINSix, false);
+    assertEquals(-1, disabled.controller.mPinLength);
+    assertFalse(feature.eligible(disabled.controller));
+    assertEquals(ConstraintSet.VISIBILITY_MODE_NORMAL,
+        disabled.portrait.getVisibilityMode(disabled.enter.getId()));
+    for (long length : new long[]{-2, 0, 4, 5, 6, 7, 8}) {
+      Controller controller = new Controller();
+      controller.mPinLength = length;
+      feature.track(controller, FixedMode.PINSix, true);
+      assertEquals(length, controller.mPinLength);
+      assertEquals(length >= 6, feature.eligible(controller));
+    }
   }
 
   private final class Keypad {
@@ -80,7 +119,7 @@ public class AospCredentialPinShapesTest {
   private Keypad drawFirstFrame(boolean enabled) throws Exception {
     Keypad pad = new Keypad(6);
     activity.setContentView(pad.layout);
-    autoConfirm().track(pad.controller, enabled);
+    autoConfirm().track(pad.controller, FixedMode.PIN, enabled);
     // SystemUI hides both keys on attach, after MotionLayout captured the visible XML.
     pad.delete.setVisibility(View.INVISIBLE);
     pad.enter.setVisibility(View.INVISIBLE);
@@ -108,7 +147,7 @@ public class AospCredentialPinShapesTest {
 
   @Test public void postureChangesKeepTheCurrentPinActions() throws Exception {
     Keypad pad = new Keypad(7);
-    autoConfirm().track(pad.controller, true);
+    autoConfirm().track(pad.controller, FixedMode.PIN, true);
     // A digit reveals just delete. Clearing it hides delete again.
     pad.enter.setVisibility(View.INVISIBLE);
     pad.landscape.applyTo(pad.layout);
@@ -129,7 +168,7 @@ public class AospCredentialPinShapesTest {
   @Test public void manualAndIneligiblePinLayoutsKeepTheirOriginalVisibilityRules() throws Exception {
     for (int length : new int[]{-1, 4, 6}) {
       Keypad pad = new Keypad(length);
-      autoConfirm().track(pad.controller, length != 6);
+      autoConfirm().track(pad.controller, FixedMode.PIN, length != 6);
       for (View button : List.of(pad.delete, pad.enter)) {
         assertEquals(ConstraintSet.VISIBILITY_MODE_NORMAL, pad.portrait.getVisibilityMode(button.getId()));
         assertEquals(View.VISIBLE, button.getVisibility());
