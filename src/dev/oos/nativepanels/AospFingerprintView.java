@@ -3,6 +3,8 @@ package dev.oos.nativepanels;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -51,7 +53,7 @@ final class AospFingerprintView implements View.OnAttachStateChangeListener,
         if (area instanceof TextView target && area.getClass().getName().equals("com.android.keyguard.AuthKeyguardMessageArea")
             && group instanceof ViewGroup container && area.getParent() == container
             && container.getChildCount() == 1 && container.getParent() == root) {
-          // Take only the message block with its SystemUI insets. Never create
+          // Take only the SystemUI message block. Never create
           // a second scrim, fingerprint target, accessibility overlay or window.
           ((ViewGroup) root).removeView(container);
           installHeading(container, target);
@@ -65,14 +67,24 @@ final class AospFingerprintView implements View.OnAttachStateChangeListener,
   void installHeading(ViewGroup container, TextView target) {
     RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    if (container.getLayoutParams() instanceof ViewGroup.MarginLayoutParams margins)
-      params.topMargin = margins.topMargin;
+    // Android 17 AlternateBouncer.StatusMessage measures from the top of the
+    // full-screen overlay. Replace both legacy XML margins (status bar + lock).
+    var metrics = target.getResources().getDisplayMetrics();
+    params.topMargin = Math.round(92 * metrics.density);
+    if (target.getLayoutParams() instanceof ViewGroup.MarginLayoutParams margins)
+      margins.topMargin = 0;
     container.setVisibility(View.INVISIBLE);
     container.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
     target.setFocusable(false);
     target.setClickable(false);
     target.setLongClickable(false);
     target.setSingleLine(false);
+    target.setGravity(Gravity.CENTER);
+    target.setIncludeFontPadding(false);
+    target.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+    int line = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 24, metrics));
+    target.setLineHeight(line);
+    target.setMinHeight(line); // TextView only adds line spacing between lines.
     target.setMaxLines(4);
     target.setEllipsize(TextUtils.TruncateAt.END);
     target.setVisibility(View.VISIBLE);

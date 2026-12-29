@@ -7,6 +7,8 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Looper;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityManager;
@@ -68,8 +70,12 @@ public class AospFingerprintViewTest {
     outer.addView(content);
     activity.setContentView(outer);
     heading = new LinearLayout(activity);
+    heading.setOrientation(LinearLayout.VERTICAL);
+    heading.setGravity(Gravity.CENTER_HORIZONTAL);
     label = new TextView(activity);
-    heading.addView(label);
+    var textParams = new LinearLayout.LayoutParams(-2, -2);
+    textParams.topMargin = 20;
+    heading.addView(label, textParams);
     var params = new ViewGroup.MarginLayoutParams(-1, -1);
     params.topMargin = 94;
     heading.setLayoutParams(params);
@@ -93,7 +99,6 @@ public class AospFingerprintViewTest {
     show();
     assertEquals(BACKGROUND, ((ColorDrawable) outer.getBackground()).getColor());
     assertEquals(Color.TRANSPARENT, ((ColorDrawable) content.getBackground()).getColor());
-    assertEquals(94, ((RelativeLayout.LayoutParams) heading.getLayoutParams()).topMargin);
     assertEquals(View.VISIBLE, heading.getVisibility());
     assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, heading.getImportantForAccessibility());
     assertFalse(label.isFocusable());
@@ -120,6 +125,23 @@ public class AospFingerprintViewTest {
     assertEquals(.9f, source.getTransitionAlpha(), .001f);
     assertTrue(shortcut.isClickable());
     assertTrue(shortcut.isFocusable());
+  }
+
+  @Test @Config(qualifiers = "w411dp-h905dp-560dpi")
+  public void statusMessageReplacesBothXmlInsetsWithTheComposeTopSpacing() {
+    source.setText("指紋認証ロック解除");
+    show();
+    var metrics = label.getResources().getDisplayMetrics();
+    page.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(3168, View.MeasureSpec.EXACTLY));
+    page.layout(0, 0, 1440, 3168);
+    assertEquals(322, heading.getTop() + label.getTop());
+    assertEquals(720, heading.getLeft() + label.getLeft() + label.getWidth() / 2, 1);
+    assertEquals(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 18, metrics), label.getTextSize(), .1f);
+    int line = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 24, metrics));
+    assertEquals(line, label.getLineHeight(), 1);
+    assertTrue(label.getHeight() >= line);
+    assertFalse(label.getIncludeFontPadding());
   }
 
   @Test public void accessibilityRetainsTheExplicitPasswordAction() {
