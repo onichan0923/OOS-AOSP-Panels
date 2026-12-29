@@ -358,6 +358,7 @@ final class ShadeLayout {
         owner.preview.start();
       }
       if (!start) {
+        owner.brightnessHaptics.stop();
         if (owner.dragging) owner.preview.reset();
         owner.mirrorClears++;
       }

@@ -343,7 +343,7 @@ check(dims, 'name="common_tile_default_inactive_tile_corner_radius">@dimen/commo
 check(body(read(grid + "CommonTileKt"), "LargeTileContent"), "->getToggleTargetSize(")
 check(body(read(grid + "TileDefaults"), "iconRadius-ccRj1GA"), "->getActiveIconCornerRadius(", "->getInactiveIconCornerRadius(")
 check(body(read(grid + "TileDefaults"), "tileRadius-ccRj1GA"), "->getActiveTileCornerRadius(", "->getInactiveTileCornerRadius(")
-# SystemUI owns the interaction, state change, vibration timing and slider velocity.
+# SystemUI owns the interaction, state changes and the default AOSP haptic profile.
 tile_haptics = "com.android.systemui.haptics.msdl.qs.TileHapticsViewModel"
 check(body(read(tile_haptics), "setTileInteractionState"), "->tileInteractionState:", "->setValue(")
 check(body(read(tile_haptics + "$special$$inlined$transform$1$1"), "emit"),
@@ -372,6 +372,17 @@ check(body(read(slider_pkg + "$$ExternalSyntheticLambda13"), "invoke"), "->onVal
 check(body(read(slider_pkg + "$$ExternalSyntheticLambda14"), "invoke"), "->onValueChangeEnded()V")
 slider_haptics = read("com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel")
 check(body(slider_haptics, "normalize"), "->getStart()", "->getEndInclusive()", "->coerceIn(FFF)")
+# The optional OPlus profile uses the horizontal slider's native motor handler.
+check(body(slider_haptics, "onValueChange"), "->normalize(F)F", "->onProgressChanged(FZ)V")
+coui = "com.coui.appcompat.seekbar."
+check(body(read(coui + "core.COUISeekBarAdvanced"), "performVibrateFeedback"),
+      "->setDragging(Z)V", "->mMin:I", "->mMax:I", "->performFeedback(I)V")
+motor = read(coui + "feedback.VibrationFeedbackHandler")
+check(motor, "public constructor <init>(Landroid/content/Context;)V", "public mMin:I", "public mMax:I",
+      " setView(Landroid/view/View;)V", " clearPendingTasks()V", " release()V")
+check(body(motor, "performFeedback"), "->mLastRealProgress:I", "->setLinearMotorVibratorStrength(",
+      "->performHapticFeedback(II)Z")
+check(read("com.coui.appcompat.vibrateutil.VibrateUtils"), " registerHapticObserver(Landroid/content/Context;)V")
 tracker = read("com.android.systemui.haptics.slider.SliderStateTracker")
 check(body(tracker, "executeOnState"), "->onProgress(F)V")
 check(body(tracker, "executeOnBookend"), "->onUpperBookend()V", "->onLowerBookend()V")

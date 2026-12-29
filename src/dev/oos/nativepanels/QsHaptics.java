@@ -7,7 +7,7 @@ import java.lang.reflect.Proxy;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntPredicate;
 
-/** Keep SystemUI in charge of timing. Adapt only the players of this shade's tiles and slider. */
+/** Adapt only the players of this shade's tiles and slider. */
 final class QsHaptics {
   // COUIHapticFeedbackConstants. The COUI slider distinguishes steps and end stops.
   static final int SHORT = 0x12f, STEP = 0x131, EDGE = 0x132;
@@ -15,6 +15,14 @@ final class QsHaptics {
   private final IntPredicate feedback;
   private Object original, adapter;
   private volatile String status = "idle";
+  private volatile boolean sliderHandled;
+
+  boolean useOplus() { return enabled.getAsBoolean() && oplus.getAsBoolean(); }
+
+  void sliderHandled(boolean handled) {
+    sliderHandled = handled;
+    if (handled) status = "OPlus";
+  }
 
   QsHaptics(BooleanSupplier enabled, BooleanSupplier oplus, IntPredicate feedback) {
     this.enabled = enabled;
@@ -25,6 +33,10 @@ final class QsHaptics {
   String status() { return status; }
 
   record Api(Class<?> type, Class<?> implementation, Method play, Method level, Method minimum) {
+    boolean allows(Object player, Object token) throws ReflectiveOperationException {
+      return ((Enum<?>)level.invoke(player)).ordinal() >= ((Enum<?>)minimum.invoke(token)).ordinal();
+    }
+
     static Api resolve(PanelRuntime runtime) throws ReflectiveOperationException {
       Class<?> player = runtime.type("com.google.android.msdl.domain.MSDLPlayer");
       Class<?> token = runtime.type("com.google.android.msdl.data.model.MSDLToken");
@@ -88,10 +100,12 @@ final class QsHaptics {
     };
     if (effect < 0) return false;
     try {
-      if (((Enum<?>) api.level.invoke(source)).ordinal() < ((Enum<?>) api.minimum.invoke(token)).ordinal()) {
+      if (!api.allows(source, token)) {
         status = "muted";
         return true;
       }
+      // COUI has already handled the input before the AOSP tracker emits its delayed token.
+      if (sliderHandled && (effect == STEP || effect == EDGE)) return true;
       if (!feedback.test(effect)) return false;
       status = "OPlus";
       return true;

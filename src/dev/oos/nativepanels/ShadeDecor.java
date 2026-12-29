@@ -815,6 +815,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
 
   // Independent of the auto-brightness button, which can be unavailable on the lock screen.
   private void bindTouchFeedback(boolean listen) {
+    brightnessHaptics.release();
     touchFeedback = false;
     try {
       if (hapticResolver != null) hapticResolver.unregisterContentObserver(hapticObserver);
@@ -836,6 +837,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     } catch (RuntimeException unavailable) {
       touchFeedback = false;
     }
+    if (!touchFeedback) brightnessHaptics.stop();
   }
 
   private void bindBrightness() {

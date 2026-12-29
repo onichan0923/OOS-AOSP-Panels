@@ -2,11 +2,19 @@ package dev.oos.nativepanels;
 
 import static org.junit.Assert.*;
 
+import android.content.Context;
 import android.view.HapticFeedbackConstants;
+import android.view.View;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
 
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 35)
 public class QsHapticsTest {
   public enum Level { OFF, ON }
   public enum Token {
@@ -38,11 +46,87 @@ public class QsHapticsTest {
     return !rejected;
   });
 
-  private Player wrap() throws Exception {
-    var api = new QsHaptics.Api(Player.class, source.getClass(),
+  private QsHaptics.Api api() throws Exception {
+    return new QsHaptics.Api(Player.class, source.getClass(),
         Player.class.getMethod("playToken", Token.class, Object.class),
         Player.class.getMethod("getSystemFeedbackLevel"), Token.class.getMethod("getMinimumFeedbackLevel"));
-    return (Player) haptics.wrap(api, source);
+  }
+
+  private Player wrap() throws Exception { return (Player)haptics.wrap(api(), source); }
+
+  public static class Slider {
+    public float normalize(float position) { return position / 100; }
+  }
+
+  public static class Coui {
+    public int mMin = -1, mMax = 100;
+    static Coui instance;
+    boolean dragging, cleared, released;
+    final List<Integer> values = new ArrayList<>();
+    public Coui(Context context) { instance = this; }
+    public static void registerHapticObserver(Context context) {}
+    public void setView(View view) {}
+    public void setDragging(boolean value) { dragging = value; }
+    public void performFeedback(int value) {
+      assertTrue(dragging);
+      values.add(value);
+    }
+    public void clearPendingTasks() { cleared = true; }
+    public void release() { released = true; }
+  }
+
+  @Test public void couiReceivesUnfilteredPositionOnceAndRespectsBothSwitches() throws Exception {
+    var slider = new BrightnessHaptics(haptics);
+    View frame = new View(RuntimeEnvironment.getApplication());
+    var api = new BrightnessHaptics.SliderApi(api(), Slider.class.getMethod("normalize", float.class),
+        Token.DRAG_INDICATOR_CONTINUOUS, Token.DRAG_THRESHOLD_INDICATOR_LIMIT, Coui.class, Coui.class);
+    Reflect.field(BrightnessHaptics.class, "model").set(slider, new Slider());
+    Player player = (Player)slider.bindPlayer(api.api(), source);
+    Coui.instance = null;
+    slider.onInput(api, frame, 30);
+    oplus = true;
+    enabled = false;
+    slider.onInput(api, frame, 40);
+    enabled = true;
+    level = Level.OFF;
+    slider.onInput(api, frame, 50);
+    assertNull(Coui.instance);
+    level = Level.ON;
+    for (int value : new int[]{0, 1, 50, 99, 100}) slider.onInput(api, frame, value);
+    assertEquals("COUI", slider.status());
+    Coui handler = Coui.instance;
+    assertEquals(0, handler.mMin);
+    assertEquals(65535, handler.mMax);
+    assertEquals(List.of(0, 655, 32768, 64880, 65535), handler.values);
+    slider.stop();
+    assertFalse(handler.dragging);
+    assertTrue(handler.cleared);
+    player.playToken(Token.DRAG_INDICATOR_CONTINUOUS, null);
+    player.playToken(Token.DRAG_THRESHOLD_INDICATOR_LIMIT, null);
+    player.playToken(Token.SWITCH_ON, null);
+    assertEquals(List.of(QsHaptics.SHORT), requests);
+    assertTrue(delegated.isEmpty());
+    oplus = false;
+    slider.onInput(api, frame, 60);
+    player.playToken(Token.DRAG_INDICATOR_CONTINUOUS, null);
+    assertEquals(List.of(Token.DRAG_INDICATOR_CONTINUOUS), delegated);
+    assertEquals(5, handler.values.size());
+    slider.release();
+    assertTrue(handler.released);
+  }
+
+  @Test public void incompatibleSliderFallsBackToOneOplusEffect() throws Exception {
+    var slider = new BrightnessHaptics(haptics);
+    var api = new BrightnessHaptics.SliderApi(api(), Slider.class.getMethod("normalize", float.class),
+        Token.DRAG_INDICATOR_CONTINUOUS, Token.DRAG_THRESHOLD_INDICATOR_LIMIT, Object.class, Coui.class);
+    Reflect.field(BrightnessHaptics.class, "model").set(slider, new Slider());
+    Player player = (Player)slider.bindPlayer(api.api(), source);
+    oplus = true;
+    slider.onInput(api, new View(RuntimeEnvironment.getApplication()), 30);
+    assertEquals("fallback", slider.status());
+    player.playToken(Token.DRAG_INDICATOR_CONTINUOUS, null);
+    assertEquals(List.of(QsHaptics.STEP), requests);
+    assertTrue(delegated.isEmpty());
   }
 
   @Test public void originalProfileIsPreservedUntilEnabledAndCanBeRestoredLive() throws Exception {

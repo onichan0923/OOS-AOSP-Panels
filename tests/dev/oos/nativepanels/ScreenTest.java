@@ -555,8 +555,8 @@ public class ScreenTest {
       assertFalse(readCombinedSetting(controller.get()));
       decor = controller.get().getWindow().getDecorView();
       for (String feature : Protocol.KEYS)
-        assertEquals(feature, !Protocol.qsOption(feature) && !Protocol.PIN_AUTO_CONFIRM.equals(feature),
-            decor.findViewWithTag(feature).isShown());
+        assertEquals(feature, !Protocol.qsOption(feature) && !Protocol.PIN_AUTO_CONFIRM.equals(feature)
+            && !Protocol.OPLUS_HAPTICS.equals(feature), decor.findViewWithTag(feature).isShown());
       assertNull(controller.get().getContentResolver().call(CombinedQsSettings.URI, "set", null, null));
     }
   }
