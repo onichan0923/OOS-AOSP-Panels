@@ -5,6 +5,7 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 import android.view.HapticFeedbackConstants;
@@ -18,6 +19,7 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowChoreographer;
 import org.robolectric.shadows.ShadowLooper;
 
 @RunWith(RobolectricTestRunner.class)
@@ -58,8 +60,16 @@ public class HomeTitleTest {
       for (int i = 0; i < 6; i++) tapVersion(version, x, y, HapticFeedbackConstants.CLOCK_TICK);
       assertTrue(original.sameAs(draw(title)));
       tapVersion(version, x, y, HapticFeedbackConstants.CONFIRM);
+      ShadowLooper.idleMainLooper(800, TimeUnit.MILLISECONDS);
       Bitmap bird = draw(title);
-      assertFalse(original.sameAs(bird));
+      Rect group = bounds(bird);
+      Rect plain = bounds(original);
+      assertTrue(group.left < plain.left && group.right > plain.right);
+      assertEquals(title.getWidth() / 2f, group.exactCenterX(), 4f);
+      assertTrue(group.left > 0 && group.right < title.getWidth());
+      // The resting title is shifted intact, with no resampling or overlap.
+      Bitmap text = Bitmap.createBitmap(original, plain.left, 0, plain.width(), original.getHeight());
+      assertTrue(text.sameAs(Bitmap.createBitmap(bird, group.left, 0, plain.width(), bird.getHeight())));
       assertEquals(label, title.getText().toString());
       assertTrue(number.sameAs(draw(version)));
 
@@ -69,8 +79,51 @@ public class HomeTitleTest {
       assertTrue(bird.sameAs(draw(title)));
       for (int i = 0; i < 6; i++) tapVersion(version, x, y, HapticFeedbackConstants.CLOCK_TICK);
       tapVersion(version, x, y, HapticFeedbackConstants.CONFIRM);
+      ShadowLooper.idleMainLooper(800, TimeUnit.MILLISECONDS);
       assertTrue(original.sameAs(draw(title)));
     }
+  }
+
+  private static Rect bounds(Bitmap image) {
+    Rect rect = new Rect();
+    for (int y = 0; y < image.getHeight(); y++)
+      for (int x = 0; x < image.getWidth(); x++)
+        if (android.graphics.Color.alpha(image.getPixel(x, y)) >= 32) rect.union(x, y, x + 1, y + 1);
+    return rect;
+  }
+
+  @Test public void entersFromRightAndContinuesOffTheLeftWithoutMovingVersion() {
+    boolean paused = ShadowChoreographer.isPaused();
+    var delay = ShadowChoreographer.getFrameDelay();
+    try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      TextView title = heading(screen.get(), 822);
+      View version = title.getRootView().findViewWithTag("home_version");
+      int versionTop = version.getTop();
+      Bitmap plain = draw(title);
+      ShadowChoreographer.setPaused(true);
+      ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(10));
+      for (int i = 0; i < 7; i++) version.performClick();
+      advance(22);
+      Rect entering = bounds(draw(title));
+      advance(40);
+      Rect parked = bounds(draw(title));
+      assertTrue(entering.left < bounds(plain).left);
+      assertTrue(parked.left < entering.left && parked.right < entering.right);
+      for (int i = 0; i < 7; i++) version.performClick();
+      advance(50);
+      Rect exiting = bounds(draw(title));
+      assertTrue(exiting.left < parked.left && exiting.right < parked.right);
+      advance(20);
+      assertTrue(plain.sameAs(draw(title)));
+      assertEquals(versionTop, version.getTop());
+    } finally {
+      ShadowChoreographer.setFrameDelay(delay);
+      ShadowChoreographer.setPaused(paused);
+    }
+  }
+
+  private static void advance(int frames) {
+    for (int i = 0; i < frames; i++) ShadowLooper.idleMainLooper(10, TimeUnit.MILLISECONDS);
   }
 
   private static void assertWordmark(TextView title, Bitmap actual) {

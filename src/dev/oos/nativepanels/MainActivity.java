@@ -535,10 +535,10 @@ public final class MainActivity extends AppCompatActivity {
     LinearLayout system = list(page);
     feature(system, CombinedQsSettings.PERMISSION_DIALOG, R.string.permission_dialogs, 0, R.drawable.ic_privacy);
     feature(system, CombinedQsSettings.SHARE_SHEET, R.string.share_sheet, 0, R.drawable.ic_screenshot_share);
-    feature(system, AppInfoOpenSettingsProvider.KEY, R.string.app_info_open, 0, R.drawable.ic_app_info);
     feature(system, CombinedQsSettings.BLUETOOTH_DETAILS, R.string.bluetooth_details,
         R.string.bluetooth_details_desc, R.drawable.ic_bluetooth);
     feature(system, "ime", R.string.ime, 0, R.drawable.ic_keyboard);
+    feature(system, AppInfoOpenSettingsProvider.KEY, R.string.app_info_open, 0, R.drawable.ic_app_info);
   }
 
   private void buildLauncher(LinearLayout page) {
@@ -718,10 +718,11 @@ public final class MainActivity extends AppCompatActivity {
     body.addView(line);
   }
 
-  private ImageView addFeatureIcon(LinearLayout row, String key, int iconRes, boolean compact) {
+  private void addFeatureIcon(LinearLayout row, String key, int iconRes, boolean compact) {
     int iconSize = dp(compact ? 24 : 36);
     // Reserve the filled icon container for AOSP features, including conditional rows like PIN.
-    boolean plainIcon = compact || Protocol.OPLUS_HAPTICS.equals(key) || CombinedQsSettings.LAUNCHER_ICONS.equals(key);
+    boolean plainIcon = compact || Protocol.OPLUS_HAPTICS.equals(key)
+        || CombinedQsSettings.LAUNCHER_ICONS.equals(key) || AppInfoOpenSettingsProvider.KEY.equals(key);
     ImageView symbol = icon(iconRes, color(plainIcon ? com.google.android.material.R.attr.colorOnSurfaceVariant
         : com.google.android.material.R.attr.colorOnPrimaryContainer));
     if (!plainIcon) {
@@ -732,7 +733,6 @@ public final class MainActivity extends AppCompatActivity {
     }
     if (!compact) symbol.setPadding(dp(7), dp(7), dp(7), dp(7));
     row.addView(symbol, new LinearLayout.LayoutParams(iconSize, iconSize));
-    return symbol;
   }
 
   private void addLauncherShape(LinearLayout list) {
@@ -743,7 +743,7 @@ public final class MainActivity extends AppCompatActivity {
     line.setTag(CombinedQsSettings.LAUNCHER_SHAPE);
     line.setMinimumHeight(dp(64));
     line.setPaddingRelative(dp(16), dp(10), dp(20), dp(10));
-    ImageView preview = addFeatureIcon(line, CombinedQsSettings.LAUNCHER_SHAPE, 0, false);
+    addFeatureIcon(line, CombinedQsSettings.LAUNCHER_SHAPE, R.drawable.ic_category, false);
     LinearLayout text = column();
     text.setPaddingRelative(dp(12), 0, dp(8), 0);
     MaterialTextView title = label(getString(R.string.launcher_shape), 16, true);
@@ -758,11 +758,7 @@ public final class MainActivity extends AppCompatActivity {
     Runnable update = () -> {
       LauncherIconShape current = LauncherIconShape.read(this);
       value.setText(labels[current.ordinal()]);
-      boolean system = current == LauncherIconShape.SYSTEM;
-      if (system) preview.setImageResource(R.drawable.ic_combined_qs);
-      else preview.setImageDrawable(shapePreview(current));
-      // The home logo has its own circular fallback. Leave the launcher's default untouched.
-      homeLogo.setBackground(shapePreview(system ? LauncherIconShape.CIRCLE : current));
+      homeLogo.setBackground(logoBackground(current));
     };
     update.run();
     var fragments = getSupportFragmentManager();
@@ -794,7 +790,9 @@ public final class MainActivity extends AppCompatActivity {
     addItem(list, body);
   }
 
-  private ShapeDrawable shapePreview(LauncherIconShape shape) {
+  private ShapeDrawable logoBackground(LauncherIconShape shape) {
+    // The circular fallback belongs to the home logo only.
+    if (shape == LauncherIconShape.SYSTEM) shape = LauncherIconShape.CIRCLE;
     float size = LauncherIconShape.SIZE;
     ShapeDrawable icon = new ShapeDrawable(new PathShape(shape.mask(), size, size));
     icon.getPaint().setAntiAlias(true);

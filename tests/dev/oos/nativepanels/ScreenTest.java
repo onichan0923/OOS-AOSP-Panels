@@ -76,16 +76,22 @@ public class ScreenTest {
       Bitmap circle = drawShape(logo);
       assertLogoMask(circle, LauncherIconShape.CIRCLE);
       assertEquals(LauncherIconShape.SYSTEM, LauncherIconShape.read(screen.get()));
+      String[] labels = screen.get().getResources().getStringArray(R.array.launcher_shapes);
+      ViewGroup row = root.findViewWithTag(CombinedQsSettings.LAUNCHER_SHAPE);
       for (LauncherIconShape shape : LauncherIconShape.values()) {
         if (shape == LauncherIconShape.SYSTEM) continue;
         Bitmap before = drawShape(logo);
         openPage(root, SettingsPage.LAUNCHER);
-        root.findViewWithTag(CombinedQsSettings.LAUNCHER_SHAPE).performClick();
+        Bitmap icon = drawShape(row.getChildAt(0));
+        row.performClick();
         AlertDialog picker = (AlertDialog)ShadowDialog.getLatestDialog();
         picker.getWindow().getDecorView().findViewWithTag(shape).performClick();
         assertTrue(before.sameAs(drawShape(logo)));
         picker.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
         settlePage();
+        assertNotNull(findText(row, labels[shape.ordinal()]));
+        assertTrue(shape.name(), icon.sameAs(drawShape(row.getChildAt(0))));
+        if (shape == LauncherIconShape.COOKIE_7) captureLayout(root, "settings-shape-ja.png");
         screen.get().getOnBackPressedDispatcher().onBackPressed();
         settlePage();
         assertTrue(logo.isShown());
@@ -1153,8 +1159,8 @@ public class ScreenTest {
           {CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, Protocol.PIN_AUTO_CONFIRM, Protocol.LOCK_OVERFLOW,
               Protocol.LOCK_CAPSULE_COLORS, Protocol.LOCK_CAPSULE_TEXT},
           {Protocol.CLIPBOARD, CombinedQsSettings.SCREENSHOT, Protocol.CLIPBOARD_TOAST},
-          {CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, AppInfoOpenSettingsProvider.KEY,
-              CombinedQsSettings.BLUETOOTH_DETAILS, "ime"},
+          {CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, CombinedQsSettings.BLUETOOTH_DETAILS,
+              "ime", AppInfoOpenSettingsProvider.KEY},
           {CombinedQsSettings.LAUNCHER_SHAPE, CombinedQsSettings.LAUNCHER_ICONS}
       };
       int[] position = new int[2];
@@ -1187,8 +1193,10 @@ public class ScreenTest {
           assertEquals(key, (i == group.length - 1 ? 28 : 4) * density,
               shape.getBottomRightCornerSize().getCornerSize(bounds), .5f);
           if (i > 0) assertEquals(key, Math.round(density * 2), card.getTop() - list.getChildAt(i - 1).getBottom());
-          if (Protocol.oosPanel(key) || key.equals("ime"))
+          if (Protocol.oosPanel(key) || key.equals("ime") || AppInfoOpenSettingsProvider.KEY.equals(key))
             assertTrue(card.findViewWithTag("preview_" + key).isClickable());
+          if (AppInfoOpenSettingsProvider.KEY.equals(key))
+            assertNull(settingIcon((MaterialSwitch)control).getBackground());
         }
       }
       MaterialSwitch palette = root.findViewWithTag(CombinedQsSettings.LAUNCHER_ICONS);
