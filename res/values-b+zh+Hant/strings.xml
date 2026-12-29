@@ -4,7 +4,14 @@
     <string name="section_oos">OOS 快速設定面板</string>
     <string name="section_notifications">通知與鎖屏</string>
     <string name="section_previews">預覽浮窗</string>
-    <string name="section_system">系統與桌面</string>
+    <string name="section_system">系統</string>
+    <string name="section_launcher">桌面與圖示</string>
+    <string name="summary_quick">電池、長按通知、觸覺回饋</string>
+    <string name="summary_notifications">解鎖畫面、通知圖示與膠囊</string>
+    <string name="summary_previews">截圖、剪貼簿</string>
+    <string name="summary_system">權限、分享、藍牙等</string>
+    <string name="summary_launcher">圖示形狀、圖示包配色</string>
+    <string name="summary_about">備份、更新、授權</string>
     <string name="section_about">關於</string>
     <string name="restart_required">需要重啟系統介面</string>
     <string name="diagnostics">診斷記錄</string>

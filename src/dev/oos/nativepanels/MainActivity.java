@@ -11,15 +11,14 @@ import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.graphics.text.LineBreakConfig;
 import android.net.Uri;
 import android.os.*;
 import android.text.Layout;
 import android.text.SpannableString;
 import android.text.Spanned;
-import android.text.style.AbsoluteSizeSpan;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.TypefaceSpan;
+import android.transition.TransitionManager;
 import android.util.TypedValue;
 import android.view.*;
 import android.widget.*;
@@ -40,6 +39,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.textview.MaterialTextView;
+import com.google.android.material.transition.platform.MaterialSharedAxis;
 import java.io.IOException;
 import java.util.*;
 
@@ -65,7 +65,11 @@ public final class MainActivity extends AppCompatActivity {
   private final ActivityResultLauncher<String[]> openBackup = registerForActivityResult(
       new ActivityResultContracts.OpenDocument(), this::importSettings);
   private MaterialTextView stateTitle, stateDetail, reportView;
+  private final Map<SettingsPage, ScrollView> pages = new EnumMap<>(SettingsPage.class);
+  private FrameLayout pageHost;
+  private SettingsPage currentPage, diagnosticsParent = SettingsPage.HOME;
   private ScrollView scroll;
+  private MaterialButton quickRestart;
   private final ActivityResultLauncher<String> testNotificationPermission = registerForActivityResult(
       new ActivityResultContracts.RequestPermission(), granted -> {
         if (granted) PillTestNotification.send(this, scroll);
@@ -134,12 +138,12 @@ public final class MainActivity extends AppCompatActivity {
         new OnBackPressedCallback(false) {
           @Override
           public void handleOnBackPressed() {
-            showHome();
+            navigateBack();
           }
         };
     getOnBackPressedDispatcher().addCallback(this, back);
     report = offlineReport();
-    showHome();
+    buildPages(state);
     showIntro = HelpDialog.shouldIntroduce(this);
     updates = new ViewModelProvider(this).get(UpdateCheckDialog.Check.class);
     // Start even if another window has focus. Rotation retains the request and its result.
@@ -151,6 +155,9 @@ public final class MainActivity extends AppCompatActivity {
     super.onSaveInstanceState(out);
     out.putBoolean(CombinedQsSettings.QUERY, appliedQs);
     out.putBoolean(CombinedQsSettings.HOME_BATTERY, appliedBattery);
+    out.putString("settingsPage", currentPage.name());
+    out.putString("diagnosticsParent", diagnosticsParent.name());
+    pages.forEach((key, view) -> out.putInt("scroll." + key.name(), view.getScrollY()));
     if (pendingExport != null) out.putBundle("pendingExport", pendingExport);
   }
 
@@ -234,86 +241,171 @@ public final class MainActivity extends AppCompatActivity {
     super.onStop();
   }
 
-  private LinearLayout page() {
-    permissionScopeStatus = null;
-    permissionScopeRetry = null;
-    bluetoothScopeStatus = null;
-    bluetoothScopeRetry = null;
+  private LinearLayout createPage(SettingsPage key) {
     LinearLayout content = column();
     content.setPadding(dp(20), dp(12), dp(20), dp(24));
-    scroll = new ScrollView(this);
-    scroll.setFillViewport(true);
-    scroll.setClipToPadding(false);
-    scroll.setVerticalScrollBarEnabled(false);
-    scroll.setBackgroundColor(color(com.google.android.material.R.attr.colorSurfaceContainer));
-    scroll.addView(content);
-    ViewCompat.setOnApplyWindowInsetsListener(
-        scroll,
-        (view, insets) -> {
-          androidx.core.graphics.Insets edge =
-              insets.getInsets(
-                  WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-          view.setPadding(edge.left, edge.top, edge.right, edge.bottom);
-          return insets;
-        });
-    setContentView(scroll);
-    ViewCompat.requestApplyInsets(scroll);
+    ScrollView view = new ScrollView(this);
+    view.setVisibility(View.GONE);
+    view.setFillViewport(true);
+    view.setVerticalScrollBarEnabled(false);
+    view.addView(content);
+    pages.put(key, view);
+    pageHost.addView(view);
+    if (key != SettingsPage.HOME) {
+      LinearLayout toolbar = row();
+      MaterialButton up = iconButton(R.drawable.ic_back, getString(R.string.back));
+      up.setTag("back_" + key.name());
+      up.setOnClickListener(v -> navigateBack());
+      toolbar.addView(up, new LinearLayout.LayoutParams(dp(48), dp(48)));
+      MaterialTextView title = label(getString(key.title), 24, true);
+      title.setPaddingRelative(dp(12), 0, 0, 0);
+      wrapText(title);
+      ViewCompat.setAccessibilityHeading(title, true);
+      toolbar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+      margin(toolbar, 0, 20);
+      content.addView(toolbar);
+    }
     return content;
   }
 
-  private void showHome() {
-    back.setEnabled(false);
-    reportView = null;
+  private void navigateBack() {
+    navigate(currentPage == SettingsPage.DIAGNOSTICS ? diagnosticsParent : SettingsPage.HOME, false);
+  }
+
+  private void navigate(SettingsPage target, boolean forward) {
+    if (currentPage == target) return;
+    if (currentPage != null) {
+      TransitionManager.endTransitions(pageHost);
+      if (pageHost.isLaidOut() && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+        var motion = new MaterialSharedAxis(MaterialSharedAxis.X, forward);
+        motion.addTarget(scroll);
+        motion.addTarget(pages.get(target));
+        TransitionManager.beginDelayedTransition(pageHost, motion);
+      }
+      scroll.setVisibility(View.GONE);
+    }
+    currentPage = target;
+    scroll = pages.get(target);
+    scroll.setVisibility(View.VISIBLE);
+    ViewCompat.setAccessibilityPaneTitle(scroll, getString(target.title));
+    back.setEnabled(target != SettingsPage.HOME);
+  }
+
+  private void buildPages(Bundle state) {
+    // Keep the existing controls and observers alive across navigation. Only the active
+    // scroll view participates in layout, and each page retains its own scroll position.
     settings.clear();
+    featureNames.clear();
     clearGroups();
-    LinearLayout page = page();
+    pages.clear();
+    reportView = null;
+    currentPage = null;
+    pageHost = new FrameLayout(this);
+    pageHost.setBackgroundColor(color(com.google.android.material.R.attr.colorSurfaceContainer));
+    ViewCompat.setOnApplyWindowInsetsListener(pageHost, (view, insets) -> {
+      var edge = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+      view.setPadding(edge.left, edge.top, edge.right, edge.bottom);
+      return insets;
+    });
+    buildIndex(createPage(SettingsPage.HOME));
+    buildQuick(createPage(SettingsPage.QUICK));
+    buildLock(createPage(SettingsPage.LOCK));
+    buildPreviews(createPage(SettingsPage.PREVIEWS));
+    buildSystem(createPage(SettingsPage.SYSTEM));
+    buildLauncher(createPage(SettingsPage.LAUNCHER));
+    buildAbout(createPage(SettingsPage.ABOUT));
+    SettingsPage initial = SettingsPage.HOME;
+    if (state != null) {
+      initial = SettingsPage.restore(state.getString("settingsPage"));
+      diagnosticsParent = SettingsPage.restore(state.getString("diagnosticsParent"));
+      if (initial == SettingsPage.DIAGNOSTICS) buildDiagnostics(createPage(initial));
+      pages.forEach((key, view) -> {
+        int offset = state.getInt("scroll." + key.name());
+        if (offset > 0) view.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+          @Override public void onLayoutChange(View v, int l, int t, int r, int b,
+              int oldL, int oldT, int oldR, int oldB) {
+            v.removeOnLayoutChangeListener(this);
+            v.scrollTo(0, offset);
+          }
+        });
+      });
+    }
+    navigate(initial, false);
+    setContentView(pageHost);
+    ViewCompat.requestApplyInsets(pageHost);
+    updatePermissionScope(permissionScope.state());
+    updateBluetoothScope(bluetoothDetailsScope.state());
+    updateHostScope(launcherScope.state(), launcherScope);
+    updateFrameworkScope(frameworkScope.state());
+    updateHostScope(screenshotScope.state(), screenshotScope);
+    updateHostScope(shareScope.state(), shareScope);
+    updateHostScope(appInfoScope.state(), appInfoScope);
+    updateState();
+  }
+
+  private void buildIndex(LinearLayout page) {
     LinearLayout top = row();
-    boolean ci = "ci".equals(BuildConfig.BUILD_TYPE);
-    HomeTitle title = new HomeTitle(this);
-    title.setTextSize(26);
-    title.setLineSpacing(0, 1f);
-    // Let the version wrap as a unit with its badge when the toolbar is narrow.
-    String version = GitHubUpdates.INSTALLED_LABEL;
-    String prefix = getTitle() + "\u2002";
-    SpannableString heading = new SpannableString(prefix + version + (ci ? "\u00a0CI" : ""));
-    int start = prefix.length(), end = start + version.length();
-    int versionSize = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14,
-        getResources().getDisplayMetrics()));
-    // Use the version's 14sp en space next to the wordmark, keeping the name at 26sp.
-    int sizeStart = title.hasJapaneseWordmark() ? start - 1 : start;
-    heading.setSpan(new AbsoluteSizeSpan(versionSize), sizeStart, ci ? end + 1 : end,
-        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-    heading.setSpan(new TypefaceSpan("sans-serif"), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-    heading.setSpan(new ForegroundColorSpan(color(com.google.android.material.R.attr.colorOnSurfaceVariant)),
-        start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-    if (ci) heading.setSpan(new CiBadge(title), end + 1, heading.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-    title.setTag("home_title");
-    title.bind(heading, start, end);
-    title.setContentDescription(getTitle() + " " + getString(R.string.installed_version, version)
-        + (ci ? " CI" : ""));
-    title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-    title.setTextColor(color(com.google.android.material.R.attr.colorOnSurface));
-    title.setIncludeFontPadding(false);
-    wrapText(title);
-    title.setGravity(Gravity.CENTER_VERTICAL);
-    title.setMinHeight(dp(64));
-    top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+    top.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
     restartButton = iconButton(R.drawable.ic_refresh, getString(R.string.restart_ui));
     restartButton.setTag("restart_ui");
     restartButton.setOnClickListener(v -> confirmRestart());
-    top.addView(restartButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
     MaterialButton log = iconButton(R.drawable.ic_diagnostics, getString(R.string.diagnostics));
     log.setTag("diagnostics");
     log.setOnClickListener(v -> showDiagnostics());
     MaterialButton help = iconButton(R.drawable.ic_help, getString(R.string.help_title));
     help.setTag("help");
     help.setOnClickListener(v -> showHelp());
-    for (MaterialButton action : new MaterialButton[] {log, help}) {
+    for (MaterialButton action : new MaterialButton[] {restartButton, log, help}) {
+      action.setBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
+      action.setIconTint(ColorStateList.valueOf(color(com.google.android.material.R.attr.colorOnSurfaceVariant)));
       LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(48), dp(48));
-      params.setMarginStart(dp(ci ? 4 : 8));
+      params.setMarginStart(dp(4));
       top.addView(action, params);
     }
     page.addView(top);
+    // Render the launcher vector directly, without the adaptive icon's overscan.
+    ImageView logo = icon(0, color(com.google.android.material.R.attr.colorOnPrimary));
+    logo.setImageDrawable(new InsetDrawable(getDrawable(R.drawable.ic_panels), -dp(22)));
+    logo.setScaleType(ImageView.ScaleType.FIT_XY);
+    GradientDrawable tile = new GradientDrawable();
+    tile.setColor(color(androidx.appcompat.R.attr.colorPrimary));
+    tile.setCornerRadius(dp(32));
+    logo.setBackground(tile);
+    logo.setTag("home_logo");
+    var logoParams = new LinearLayout.LayoutParams(dp(100), dp(100));
+    logoParams.gravity = Gravity.CENTER_HORIZONTAL;
+    logoParams.setMargins(0, dp(4), 0, dp(10));
+    page.addView(logo, logoParams);
+
+    HomeTitle title = new HomeTitle(this);
+    title.setText(R.string.launcher_name);
+    title.setTextSize(30);
+    title.setTag("home_title");
+    title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    title.setTextColor(color(com.google.android.material.R.attr.colorOnSurface));
+    title.setIncludeFontPadding(false);
+    title.setGravity(Gravity.CENTER);
+    ViewCompat.setAccessibilityHeading(title, true);
+    page.addView(title, new LinearLayout.LayoutParams(-1, -2));
+
+    boolean ci = "ci".equals(BuildConfig.BUILD_TYPE);
+    String version = GitHubUpdates.INSTALLED_LABEL;
+    MaterialTextView number = supportingText("");
+    number.setTag("home_version");
+    number.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+    number.setPadding(0, dp(7), 0, 0);
+    number.setMinWidth(dp(80));
+    number.setMinHeight(dp(48));
+    SpannableString badge = new SpannableString(version + (ci ? "\u00a0CI" : ""));
+    if (ci) badge.setSpan(new CiBadge(number), version.length() + 1, badge.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    number.setText(badge);
+    number.setContentDescription(getString(R.string.installed_version, version) + (ci ? " CI" : ""));
+    title.bindVersion(number);
+    var numberParams = new LinearLayout.LayoutParams(-2, -2);
+    numberParams.gravity = Gravity.CENTER_HORIZONTAL;
+    page.addView(number, numberParams);
+
+
     stateCard = card(color(com.google.android.material.R.attr.colorSecondaryContainer), 28);
     LinearLayout stateRow = row();
     stateRow.setMinimumHeight(dp(60));
@@ -344,9 +436,42 @@ public final class MainActivity extends AppCompatActivity {
           else if (connected) showDiagnostics();
           else showSetup();
         });
-    margin(stateCard, 4, 0);
+    margin(stateCard, 4, 16);
     page.addView(stateCard);
-    LinearLayout quick = section(page, R.string.section_quick);
+    LinearLayout categories = column();
+    page.addView(categories);
+    for (SettingsPage entry : SettingsPage.values()) {
+      if (entry.summary == 0) continue;
+      LinearLayout line = row();
+      line.setMinimumHeight(dp(72));
+      line.setPaddingRelative(dp(18), dp(12), dp(16), dp(12));
+      line.addView(icon(entry.icon, color(androidx.appcompat.R.attr.colorPrimary)),
+          new LinearLayout.LayoutParams(dp(26), dp(26)));
+      LinearLayout labels = column();
+      labels.setPaddingRelative(dp(16), 0, dp(8), 0);
+      MaterialTextView name = label(getString(entry.title), 17, true);
+      wrapText(name);
+      labels.addView(name);
+      MaterialTextView summary = supportingText(getString(entry.summary));
+      summary.setPadding(0, dp(3), 0, 0);
+      labels.addView(summary);
+      line.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+      line.addView(icon(R.drawable.ic_chevron_end, color(com.google.android.material.R.attr.colorOnSurfaceVariant)),
+          new LinearLayout.LayoutParams(dp(22), dp(22)));
+      MaterialCardView item = addItem(categories, line);
+      item.setTag(entry);
+      item.setOnClickListener(v -> navigate(entry, true));
+    }
+  }
+
+  private LinearLayout list(LinearLayout page) {
+    LinearLayout items = column();
+    page.addView(items, new LinearLayout.LayoutParams(-1, -2));
+    return items;
+  }
+
+  private void buildQuick(LinearLayout page) {
+    LinearLayout quick = list(page);
     feature(quick, "combined_qs", R.string.combined_qs, R.string.combined_desc, R.drawable.ic_combined_qs,
         new Option(Protocol.QS_CLOCK_SECONDS, R.string.qs_clock_seconds, R.drawable.ic_clock),
         new Option(Protocol.QS_HIDE_ESTIMATE, R.string.qs_hide_estimate, R.drawable.ic_battery));
@@ -360,11 +485,27 @@ public final class MainActivity extends AppCompatActivity {
     groups.add(new ExpandableSettings(haptics, this::hasHapticsTarget,
         shown -> channels.setShapeAppearanceModel(shown ? innerShape : lastShape)));
 
+    quickRestart = new MaterialButton(this);
+    quickRestart.setTag("quick_restart");
+    quickRestart.setIconResource(R.drawable.ic_refresh);
+    quickRestart.setText(R.string.restart_ui);
+    quickRestart.setOnClickListener(v -> confirmRestart());
+    margin(quickRestart, 12, 0);
+    page.addView(quickRestart);
+
     // Keep the heading and the preview hint inside the animated container.
     LinearLayout oosGroup = column();
     page.addView(oosGroup, new LinearLayout.LayoutParams(-1, -2));
     groups.add(new ExpandableSettings(oosGroup, () -> !CombinedQsSettings.enabled(this)));
-    LinearLayout panels = section(oosGroup, R.string.section_oos);
+    MaterialTextView heading = label(getString(R.string.section_oos), 14, true);
+    ViewCompat.setAccessibilityHeading(heading, true);
+    heading.setTextColor(color(androidx.appcompat.R.attr.colorPrimary));
+    heading.setPadding(dp(16), dp(20), dp(16), dp(8));
+    oosGroup.addView(heading);
+    MaterialTextView hint = supportingText(getString(R.string.try_hint));
+    hint.setPadding(dp(16), 0, dp(16), dp(10));
+    oosGroup.addView(hint);
+    LinearLayout panels = list(oosGroup);
     feature(panels, "internet", R.string.internet, 0, R.drawable.ic_wifi);
     feature(panels, "modes", R.string.modes, 0, R.drawable.ic_dnd);
     feature(panels, "bluetooth", R.string.bluetooth, 0, R.drawable.ic_bluetooth);
@@ -372,8 +513,10 @@ public final class MainActivity extends AppCompatActivity {
     feature(panels, "users", R.string.users, 0, R.drawable.ic_users);
     feature(panels, "privacy", R.string.privacy, 0, R.drawable.ic_privacy);
     feature(panels, "flashlight", R.string.flashlight, 0, R.drawable.ic_flashlight);
+  }
 
-    LinearLayout notifications = section(page, R.string.section_notifications);
+  private void buildLock(LinearLayout page) {
+    LinearLayout notifications = list(page);
     feature(notifications, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, R.string.aosp_credential_bouncer,
         R.string.aosp_credential_bouncer_desc, R.drawable.ic_privacy);
     MaterialCardView pin = feature(notifications, Protocol.PIN_AUTO_CONFIRM, R.string.pin_auto_confirm,
@@ -385,26 +528,36 @@ public final class MainActivity extends AppCompatActivity {
     feature(notifications, Protocol.LOCK_CAPSULE_COLORS, R.string.lock_capsule_colors, 0,
         R.drawable.ic_notification_pill);
     feature(notifications, Protocol.LOCK_CAPSULE_TEXT, R.string.lock_capsule_text, 0, R.drawable.ic_text_size);
+  }
 
-    LinearLayout previews = section(page, R.string.section_previews);
+  private void buildPreviews(LinearLayout page) {
+    LinearLayout previews = list(page);
     feature(previews, Protocol.CLIPBOARD, R.string.clipboard_overlay, 0, R.drawable.ic_copy);
     feature(previews, CombinedQsSettings.SCREENSHOT, R.string.screenshot_preview, 0, R.drawable.ic_screenshot,
         new Option(CombinedQsSettings.HIDE_MIND_SPACE, R.string.screenshot_show_mind_space, R.drawable.ic_bookmark_add),
         new Option(CombinedQsSettings.SHOW_DELETE, R.string.screenshot_show_delete, R.drawable.ic_screenshot_delete));
     feature(previews, Protocol.CLIPBOARD_TOAST, R.string.clipboard_sync_toast, 0, R.drawable.ic_dnd);
+  }
 
-    LinearLayout system = section(page, R.string.section_system);
+  private void buildSystem(LinearLayout page) {
+    LinearLayout system = list(page);
     feature(system, CombinedQsSettings.PERMISSION_DIALOG, R.string.permission_dialogs, 0, R.drawable.ic_privacy);
     feature(system, CombinedQsSettings.SHARE_SHEET, R.string.share_sheet, 0, R.drawable.ic_screenshot_share);
     feature(system, AppInfoOpenSettingsProvider.KEY, R.string.app_info_open, 0, R.drawable.ic_app_info);
     feature(system, CombinedQsSettings.BLUETOOTH_DETAILS, R.string.bluetooth_details,
         R.string.bluetooth_details_desc, R.drawable.ic_bluetooth);
     feature(system, "ime", R.string.ime, 0, R.drawable.ic_keyboard);
-    addLauncherShape(system);
-    feature(system, CombinedQsSettings.LAUNCHER_ICONS, R.string.launcher_icons,
-        R.string.launcher_icons_desc, R.drawable.ic_refresh);
+  }
 
-    LinearLayout about = section(page, R.string.section_about);
+  private void buildLauncher(LinearLayout page) {
+    LinearLayout launcher = list(page);
+    addLauncherShape(launcher);
+    feature(launcher, CombinedQsSettings.LAUNCHER_ICONS, R.string.launcher_icons,
+        R.string.launcher_icons_desc, R.drawable.ic_refresh);
+  }
+
+  private void buildAbout(LinearLayout page) {
+    LinearLayout about = list(page);
     aboutAction(about, R.string.settings_backup, R.drawable.ic_copy, v -> showBackup());
     aboutAction(about, R.string.check_updates, R.drawable.ic_refresh, v -> {
       updates.promptHandled = true;
@@ -420,15 +573,6 @@ public final class MainActivity extends AppCompatActivity {
         notice(R.string.help_link_failed);
       }
     });
-
-    updatePermissionScope(permissionScope.state());
-    updateBluetoothScope(bluetoothDetailsScope.state());
-    updateHostScope(launcherScope.state(), launcherScope);
-    updateFrameworkScope(frameworkScope.state());
-    updateHostScope(screenshotScope.state(), screenshotScope);
-    updateHostScope(shareScope.state(), shareScope);
-    updateHostScope(appInfoScope.state(), appInfoScope);
-    updateState();
   }
 
   private MaterialTextView supportingText(String text) {
@@ -445,22 +589,6 @@ public final class MainActivity extends AppCompatActivity {
       text.setLineBreakWordStyle("ja".equals(locale.getLanguage())
           ? LineBreakConfig.LINE_BREAK_WORD_STYLE_PHRASE : LineBreakConfig.LINE_BREAK_WORD_STYLE_NONE);
     }
-  }
-
-  private LinearLayout section(LinearLayout page, int title) {
-    MaterialTextView heading = label(getString(title), 14, true);
-    ViewCompat.setAccessibilityHeading(heading, true);
-    heading.setTextColor(color(androidx.appcompat.R.attr.colorPrimary));
-    heading.setPadding(dp(16), dp(20), dp(16), dp(8));
-    page.addView(heading);
-    if (title == R.string.section_oos) {
-      MaterialTextView hint = supportingText(getString(R.string.try_hint));
-      hint.setPadding(dp(16), 0, dp(16), dp(10));
-      page.addView(hint);
-    }
-    LinearLayout list = column();
-    page.addView(list, new LinearLayout.LayoutParams(-1, -2));
-    return list;
   }
 
   private MaterialCardView addItem(LinearLayout list, View content) {
@@ -803,9 +931,9 @@ public final class MainActivity extends AppCompatActivity {
   }
 
   private void updateFrameworkScope(OptionalSettingsScope.State state) {
-    MaterialTextView status = scroll.findViewWithTag("framework_scope_status");
+    MaterialTextView status = pageHost.findViewWithTag("framework_scope_status");
     if (status == null) return;
-    MaterialButton retry = scroll.findViewWithTag("framework_scope_retry");
+    MaterialButton retry = pageHost.findViewWithTag("framework_scope_retry");
     int message = switch (state) {
       case OFF -> 0;
       case CONNECTING -> R.string.permission_scope_connecting;
@@ -834,9 +962,9 @@ public final class MainActivity extends AppCompatActivity {
     HostLabels labels = scope == appInfoScope ? APP_INFO : scope == shareScope ? SHARE
         : scope == screenshotScope ? SCREENSHOT : LAUNCHER;
     String tag = labels.tag();
-    MaterialTextView status = scroll.findViewWithTag(tag + "_scope_status");
+    MaterialTextView status = pageHost.findViewWithTag(tag + "_scope_status");
     if (status == null) return;
-    MaterialButton retry = scroll.findViewWithTag(tag + "_scope_retry");
+    MaterialButton retry = pageHost.findViewWithTag(tag + "_scope_retry");
     int text = switch (state) {
       case OFF, ADDED -> 0;
       case CONNECTING -> R.string.permission_scope_connecting;
@@ -1075,20 +1203,17 @@ public final class MainActivity extends AppCompatActivity {
   }
 
   private void showDiagnostics() {
-    clearGroups();
-    settings.clear();
-    back.setEnabled(true);
-    LinearLayout page = page();
-    LinearLayout toolbar = row();
-    MaterialButton backButton = iconButton(R.drawable.ic_back, getString(R.string.back));
-    backButton.setOnClickListener(v -> showHome());
-    toolbar.addView(backButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
-    MaterialTextView title = label(getString(R.string.diagnostics), 24, true);
-    title.setPadding(dp(12), 0, 0, 0);
-    toolbar.addView(title);
-    page.addView(toolbar);
+    if (currentPage == SettingsPage.DIAGNOSTICS) return;
+    diagnosticsParent = currentPage;
+    if (reportView == null) buildDiagnostics(createPage(SettingsPage.DIAGNOSTICS));
+    else reportView.setText(diagnosticReport());
+    navigate(SettingsPage.DIAGNOSTICS, true);
+    request("status", null, false);
+  }
+
+  private void buildDiagnostics(LinearLayout page) {
     MaterialTextView intro = label(getString(R.string.diagnostics_hint), 14, false);
-    margin(intro, 20, 18);
+    margin(intro, 0, 18);
     page.addView(intro);
     LinearLayout actions = row();
     MaterialButton refresh =
@@ -1127,7 +1252,6 @@ public final class MainActivity extends AppCompatActivity {
     reportView.setPadding(dp(18), dp(18), dp(18), dp(18));
     box.addView(reportView);
     page.addView(box);
-    request("status", null, false);
   }
 
   private void showSetup() {
@@ -1157,6 +1281,7 @@ public final class MainActivity extends AppCompatActivity {
     restartRequired = revisionChanged || appliedQs != CombinedQsSettings.enabled(this)
         || appliedBattery != CombinedQsSettings.enabled(this, CombinedQsSettings.HOME_BATTERY);
     boolean highlight = restartRequired && !restarting;
+    quickRestart.setVisibility(highlight ? View.VISIBLE : View.GONE);
     stateCard.setCardBackgroundColor(color(highlight ? androidx.appcompat.R.attr.colorPrimary
         : com.google.android.material.R.attr.colorSecondaryContainer));
     int foreground = color(highlight ? com.google.android.material.R.attr.colorOnPrimary
@@ -1316,7 +1441,7 @@ public final class MainActivity extends AppCompatActivity {
                 screenshotScope.refresh();
                 shareScope.refresh();
                 appInfoScope.refresh();
-                showHome();
+                buildPages(null);
                 request("status", null, false);
               }
               notice(result < 0 ? R.string.restore_failed : result == Protocol.PARTIAL
@@ -1396,7 +1521,7 @@ public final class MainActivity extends AppCompatActivity {
       }
     }
     updating = false;
-    if (reportView != null) reportView.setText(diagnosticReport());
+    if (currentPage == SettingsPage.DIAGNOSTICS) reportView.setText(diagnosticReport());
   }
 
   private int color(int attr) {

@@ -45,6 +45,8 @@ public class BluetoothDetailsSettingsTest {
         Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       MainActivity activity = controller.get();
       ShadowLooper.idleMainLooper();
+      activity.getWindow().getDecorView().findViewWithTag(SettingsPage.SYSTEM).performClick();
+      ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS);
       MaterialSwitch details = toggle(activity, CombinedQsSettings.BLUETOOTH_DETAILS);
       assertFalse(details.isChecked());
       assertTrue(details.isEnabled());

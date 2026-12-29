@@ -40,6 +40,17 @@ import org.robolectric.util.ReflectionHelpers;
 @Config(sdk = 35, qualifiers = "zh-rTW-w411dp-h891dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class ScreenTest {
+  private static void openPage(View root, SettingsPage page) {
+    View item = root.findViewWithTag(page);
+    assertTrue(page.name(), item.isShown());
+    assertTrue(item.performClick());
+    settlePage();
+  }
+
+  private static void settlePage() {
+    ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+  }
+
   @Test @Config(qualifiers = "ja-rJP-w411dp-h891dp-xhdpi")
   public void shapePickerShowsTwoRowsWithFourChoices() throws Exception {
     checkShapePicker("shape", LauncherIconShape.GHOSTISH);
@@ -58,6 +69,7 @@ public class ScreenTest {
 
   @Test public void shapePickerOutlinesFollowTheConcaveEdges() {
     try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      openPage(screen.get().getWindow().getDecorView(), SettingsPage.LAUNCHER);
       screen.get().getWindow().getDecorView().findViewWithTag(CombinedQsSettings.LAUNCHER_SHAPE).performClick();
       ShadowLooper.idleMainLooper();
       View decor = ShadowDialog.getLatestDialog().getWindow().getDecorView();
@@ -101,6 +113,7 @@ public class ScreenTest {
     java.time.Duration frameDelay = ShadowChoreographer.getFrameDelay();
     try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       LauncherIconShape.CIRCLE.save(screen.get());
+      openPage(screen.get().getWindow().getDecorView(), SettingsPage.LAUNCHER);
       screen.get().getWindow().getDecorView().findViewWithTag(CombinedQsSettings.LAUNCHER_SHAPE).performClick();
       ShadowLooper.idleMainLooper();
       View decor = ShadowDialog.getLatestDialog().getWindow().getDecorView();
@@ -136,6 +149,7 @@ public class ScreenTest {
   private void checkShapePicker(String name, LauncherIconShape selection) throws Exception {
     try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       View root = screen.get().getWindow().getDecorView();
+      openPage(root, SettingsPage.LAUNCHER);
       root.findViewWithTag(CombinedQsSettings.LAUNCHER_SHAPE).performClick();
       ShadowLooper.idleMainLooper();
       AlertDialog dialog = (AlertDialog)ShadowDialog.getLatestDialog();
@@ -182,6 +196,7 @@ public class ScreenTest {
         MainActivity app = screen.get();
         ShadowLooper.idleMainLooper();
         View root = app.getWindow().getDecorView();
+        openPage(root, SettingsPage.ABOUT);
         for (int label : new int[]{R.string.settings_backup, R.string.license_title}) {
           findText(root, app.getString(label)).performClick();
           ShadowLooper.idleMainLooper();
@@ -281,7 +296,8 @@ public class ScreenTest {
         assertNotNull(findText(list, app.getString(R.string.state_restart)));
         status.dismiss();
         app.getOnBackPressedDispatcher().onBackPressed();
-        ShadowLooper.idleMainLooper();
+        settlePage();
+        openPage(root, SettingsPage.ABOUT);
         findText(root, app.getString(R.string.settings_backup)).performClick();
         AlertDialog backup = (AlertDialog)ShadowDialog.getLatestDialog();
         backup.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
@@ -310,6 +326,7 @@ public class ScreenTest {
       MainActivity activity = controller.get();
       ShadowLooper.idleMainLooper();
       View decor = activity.getWindow().getDecorView();
+      openPage(decor, SettingsPage.QUICK);
       View preview = decor.findViewWithTag("preview_" + key);
       assertNotNull(findText(preview, activity.getString(label)));
       MaterialSwitch toggle = decor.findViewWithTag(key);
@@ -341,6 +358,7 @@ public class ScreenTest {
           Robolectric.buildActivity(MainActivity.class).setup().visible()) {
         ShadowLooper.idleMainLooper();
         View decor = controller.get().getWindow().getDecorView();
+        openPage(decor, SettingsPage.QUICK);
         MaterialSwitch seconds = decor.findViewWithTag(Protocol.QS_CLOCK_SECONDS);
         assertNull(decor.findViewWithTag("qs_battery_estimate"));
         MaterialSwitch hidden = decor.findViewWithTag(Protocol.QS_HIDE_ESTIMATE);
@@ -424,6 +442,7 @@ public class ScreenTest {
       controller.setup().visible();
       ShadowLooper.idleMainLooper();
       View root = controller.get().getWindow().getDecorView();
+      openPage(root, SettingsPage.QUICK);
       MaterialSwitch qs = root.findViewWithTag("combined_qs");
       MaterialSwitch channels = root.findViewWithTag("channels");
       MaterialSwitch toggle = root.findViewWithTag(Protocol.OPLUS_HAPTICS);
@@ -481,6 +500,7 @@ public class ScreenTest {
     try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       ShadowLooper.idleMainLooper();
       View root = controller.get().getWindow().getDecorView();
+      openPage(root, SettingsPage.PREVIEWS);
       MaterialSwitch showMindSpace = root.findViewWithTag(CombinedQsSettings.HIDE_MIND_SPACE);
       MaterialSwitch trash = root.findViewWithTag(CombinedQsSettings.SHOW_DELETE);
       assertFalse(showMindSpace.isShown());
@@ -535,6 +555,7 @@ public class ScreenTest {
       MainActivity activity = controller.get();
       ShadowLooper.idleMainLooper();
       View decor = activity.getWindow().getDecorView();
+      openPage(decor, SettingsPage.QUICK);
       MaterialSwitch toggle = decor.findViewWithTag("combined_qs");
       assertNotNull(toggle);
       assertFalse(toggle.isChecked());
@@ -542,9 +563,8 @@ public class ScreenTest {
       toggle.performClick();
       ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
       assertTrue(readCombinedSetting(activity));
-      // The PIN option stays collapsed with its own disabled parent in both QS modes.
       for (String feature : Protocol.KEYS)
-        assertEquals(feature, !Protocol.oosPanel(feature) && !Protocol.PIN_AUTO_CONFIRM.equals(feature),
+        assertEquals(feature, Protocol.qsOption(feature) || Protocol.OPLUS_HAPTICS.equals(feature) || "channels".equals(feature),
             decor.findViewWithTag(feature).isShown());
       controller.recreate();
       ShadowLooper.idleMainLooper();
@@ -555,8 +575,7 @@ public class ScreenTest {
       assertFalse(readCombinedSetting(controller.get()));
       decor = controller.get().getWindow().getDecorView();
       for (String feature : Protocol.KEYS)
-        assertEquals(feature, !Protocol.qsOption(feature) && !Protocol.PIN_AUTO_CONFIRM.equals(feature)
-            && !Protocol.OPLUS_HAPTICS.equals(feature), decor.findViewWithTag(feature).isShown());
+        assertEquals(feature, Protocol.oosPanel(feature) || "channels".equals(feature), decor.findViewWithTag(feature).isShown());
       assertNull(controller.get().getContentResolver().call(CombinedQsSettings.URI, "set", null, null));
     }
   }
@@ -565,6 +584,7 @@ public class ScreenTest {
     try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       MainActivity activity = controller.get();
       View decor = activity.getWindow().getDecorView();
+      openPage(decor, SettingsPage.QUICK);
       MaterialSwitch toggle = decor.findViewWithTag("combined_qs");
       View inputMethod = decor.findViewWithTag("ime");
       View net = decor.findViewWithTag("internet");
@@ -576,6 +596,10 @@ public class ScreenTest {
       assertFalse(decor.findViewWithTag(Protocol.QS_CLOCK_SECONDS).isShown());
       assertTrue(findText(decor, activity.getString(R.string.section_oos)).isShown());
       assertTrue(findText(decor, activity.getString(R.string.try_hint)).isShown());
+      assertFalse(inputMethod.isShown());
+      activity.getOnBackPressedDispatcher().onBackPressed();
+      settlePage();
+      openPage(decor, SettingsPage.SYSTEM);
       assertTrue(inputMethod.isShown());
       assertFalse(readCombinedSetting(activity));
       assertStatus(decor, R.string.offline);
@@ -687,6 +711,7 @@ public class ScreenTest {
       try (var c = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
         ShadowLooper.idleMainLooper();
         View root = c.get().getWindow().getDecorView();
+        openPage(root, SettingsPage.LOCK);
         MaterialSwitch parent = root.findViewWithTag(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER);
         MaterialSwitch option = root.findViewWithTag(Protocol.PIN_AUTO_CONFIRM);
         assertNotSame(itemFor(parent), itemFor(option));
@@ -788,11 +813,13 @@ public class ScreenTest {
       assertNotNull(heading);
       String version = GitHubUpdates.INSTALLED_LABEL;
       boolean ci = "ci".equals(BuildConfig.BUILD_TYPE);
-      assertEquals(shortName + "\u2002" + version + (ci ? "\u00a0CI" : ""), heading.getText().toString());
-      var spans = (android.text.Spanned) heading.getText();
+      assertEquals(shortName, heading.getText().toString());
+      TextView number = decor.findViewWithTag("home_version");
+      assertEquals(version + (ci ? "\u00a0CI" : ""), number.getText().toString());
+      var spans = (android.text.Spanned) number.getText();
       assertEquals(ci ? 1 : 0, spans.getSpans(0, spans.length(), CiBadge.class).length);
       String spokenVersion = activity.getString(R.string.installed_version, version);
-      assertEquals(shortName + " " + spokenVersion + (ci ? " CI" : ""), heading.getContentDescription().toString());
+      assertEquals(spokenVersion + (ci ? " CI" : ""), number.getContentDescription().toString());
       assertNull(findText(decor, spokenVersion));
       var pm = activity.getPackageManager();
       assertEquals(shortName, activity.getTitle().toString());
@@ -804,11 +831,11 @@ public class ScreenTest {
       decor.layout(0, 0, width, 1782);
       assertTrue(heading.getHeight() >= heading.getLayout().getHeight());
       assertEquals(new MaterialTextView(activity).getLetterSpacing(), heading.getLetterSpacing(), 0f);
-      assertTitleLayout(heading, shortName, 2);
+      assertTitleLayout(heading, number);
       captureLayout(decor, (ci ? "ci-" : "locale-") + tag + "-compact.png");
       View help = decor.findViewWithTag("help");
       assertEquals(activity.getString(R.string.help_title), help.getContentDescription());
-      ViewGroup toolbar = (ViewGroup) heading.getParent();
+      ViewGroup toolbar = (ViewGroup) help.getParent();
       assertSame(help, toolbar.getChildAt(toolbar.getChildCount() - 1));
       assertTrue(help.getRight() <= toolbar.getWidth());
       assertTrue(help.getWidth() >= 48 * activity.getResources().getDisplayMetrics().density);
@@ -816,7 +843,7 @@ public class ScreenTest {
       assertNotNull(findText(decor, activity.getString(R.string.privacy)));
       assertNotNull(findText(decor, activity.getString(R.string.try_hint)));
       assertHomeSwitches(decor);
-      assertLabelsFit((View)heading.getParent().getParent());
+      assertLabelsFit((View)heading.getParent());
       TextView sync = (TextView) findText(decor, activity.getString(R.string.clipboard_sync_toast));
       TextView capsule = (TextView) findText(decor, activity.getString(R.string.lock_capsule_colors));
       TextView summary = (TextView) findText(decor, activity.getString(R.string.combined_desc));
@@ -825,21 +852,9 @@ public class ScreenTest {
         assertEquals("ja".equals(tag) ? LineBreakConfig.LINE_BREAK_WORD_STYLE_PHRASE
             : LineBreakConfig.LINE_BREAK_WORD_STYLE_NONE, label.getLineBreakWordStyle());
       }
-      int narrowLines = sync.getLineCount() + capsule.getLineCount() + summary.getLineCount();
-      // Check the widths where the version alone would fit but the badge would not.
-      int narrowWidth = heading.getWidth();
-      for (int extra = 1; extra < 92; extra++) {
-        int available = narrowWidth + Math.round(extra * activity.getResources().getDisplayMetrics().density);
-        heading.measure(View.MeasureSpec.makeMeasureSpec(available, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-        Layout layout = heading.getLayout();
-        assertEquals("version and badge at " + available, layout.getLineForOffset(shortName.length() + 1),
-            layout.getLineForOffset(heading.length() - 1));
-      }
       capture(decor, (ci ? "ci-" : "locale-") + tag + ".png");
-      assertTitleLayout(heading, shortName, 1);
-      assertLabelsFit((View) heading.getParent().getParent());
-      assertTrue(sync.getLineCount() + capsule.getLineCount() + summary.getLineCount() < narrowLines);
+      assertTitleLayout(heading, number);
+      assertLabelsFit((View)heading.getParent());
       help.performClick();
       ShadowLooper.idleMainLooper();
       AlertDialog notes = (AlertDialog) ShadowDialog.getLatestDialog();
@@ -867,8 +882,11 @@ public class ScreenTest {
       notes.dismiss();
       ShadowLooper.idleMainLooper();
       if ("ja".equals(tag)) {
+        openPage(decor, SettingsPage.PREVIEWS);
         sync.requestRectangleOnScreen(new android.graphics.Rect(0, 0, sync.getWidth(), sync.getHeight()), true);
         capture(decor, "clipboard-settings-ja.png");
+        activity.getOnBackPressedDispatcher().onBackPressed();
+        settlePage();
       }
       View restart = decor.findViewWithTag("restart_ui");
       assertEquals(activity.getString(R.string.restart_ui), restart.getContentDescription());
@@ -949,20 +967,35 @@ public class ScreenTest {
       assertNull(findText(decor, "OOS  /  ANDROID"));
       View restart = decor.findViewWithTag("restart_ui");
       assertEquals("重啟系統介面", restart.getContentDescription());
-      assertEquals(1, ((ViewGroup)restart.getParent()).indexOfChild(restart));
+      assertEquals(0, ((ViewGroup)restart.getParent()).indexOfChild(restart));
       capture(decor, dark ? "home-dark.png" : "home-light.png");
       Field scrollField = MainActivity.class.getDeclaredField("scroll");
       scrollField.setAccessible(true);
       ScrollView scroll = (ScrollView) scrollField.get(activity);
       assertEquals(MaterialColors.getColor(scroll, com.google.android.material.R.attr.colorSurfaceContainer),
-          ((ColorDrawable) scroll.getBackground()).getColor());
+          ((ColorDrawable) ((View)scroll.getParent()).getBackground()).getColor());
       int surface = MaterialColors.getColor(scroll, com.google.android.material.R.attr.colorSurfaceBright);
       for (String key : new String[]{"combined_qs", Protocol.LOCK_CAPSULE_COLORS}) {
-        MaterialCardView card = itemFor(scroll.findViewWithTag(key));
+        MaterialCardView card = itemFor(decor.findViewWithTag(key));
         assertEquals(key, surface, card.getCardBackgroundColor().getDefaultColor());
       }
       scroll.scrollTo(0, scroll.getChildAt(0).getHeight());
       capture(decor, dark ? "home-bottom-dark.png" : "home-bottom-light.png");
+      int indexY = scroll.getScrollY();
+      for (SettingsPage page : SettingsPage.values()) {
+        if (page.summary == 0) continue;
+        assertFalse(decor.findViewWithTag("combined_qs").isShown());
+        openPage(decor, page);
+        assertFalse(decor.findViewWithTag("home_logo").isShown());
+        ScrollView detail = (ScrollView)scrollField.get(activity);
+        assertNotNull(findText(detail, activity.getString(page.title)));
+        assertLabelsFit(detail);
+        captureLayout(decor, "settings-" + page.name() + (dark ? "-dark.png" : "-light.png"));
+        activity.getOnBackPressedDispatcher().onBackPressed();
+        settlePage();
+        assertTrue(decor.findViewWithTag("home_logo").isShown());
+        assertEquals(indexY, scroll.getScrollY());
+      }
       restart.performClick();
       ShadowLooper.idleMainLooper();
       AlertDialog confirmation = (AlertDialog) ShadowDialog.getLatestDialog();
@@ -973,7 +1006,7 @@ public class ScreenTest {
       Method log = MainActivity.class.getDeclaredMethod("showDiagnostics");
       log.setAccessible(true);
       log.invoke(activity);
-      ShadowLooper.idleMainLooper();
+      settlePage();
       capture(
           activity.getWindow().getDecorView(),
           dark ? "diagnostics-dark.png" : "diagnostics-light.png");
@@ -985,19 +1018,17 @@ public class ScreenTest {
     return (MaterialCardView) v;
   }
 
-  private void assertTitleLayout(TextView title, String name, int lines) {
-    var metrics = title.getResources().getDisplayMetrics();
-    assertEquals(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
-        26, metrics), title.getTextSize(), .01f);
-    Layout layout = title.getLayout();
-    assertEquals(lines, layout.getLineCount());
-    assertEquals(0, layout.getLineForOffset(name.length() - 1));
-    assertEquals(lines - 1, layout.getLineForOffset(name.length() + 1));
-    if (lines == 2) assertEquals(name.length() + 1, layout.getLineStart(1));
-    else assertTrue(layout.getPrimaryHorizontal(name.length() + 1) > layout.getPrimaryHorizontal(name.length()));
-    for (int i = 0; i < lines; i++) {
-      assertTrue(layout.getLineRight(i) <= title.getWidth());
-      assertEquals(0, layout.getEllipsisCount(i));
+  private void assertTitleLayout(TextView title, TextView version) {
+    View logo = title.getRootView().findViewWithTag("home_logo");
+    assertTrue(logo.getHeight() >= 90 * title.getResources().getDisplayMetrics().density);
+    assertTrue(logo.getBottom() <= title.getTop());
+    assertTrue(title.getBottom() <= version.getTop());
+    for (View v : new View[]{logo, title, version}) {
+      assertEquals(title.getLeft() + title.getRight(), v.getLeft() + v.getRight(), 1f);
+    }
+    for (TextView text : new TextView[]{title, version}) {
+      assertEquals(1, text.getLineCount());
+      assertEquals(0, text.getLayout().getEllipsisCount(0));
     }
   }
 
@@ -1011,6 +1042,42 @@ public class ScreenTest {
     }
     if (view instanceof ViewGroup group)
       for (int i = 0; i < group.getChildCount(); i++) assertLabelsFit(group.getChildAt(i));
+  }
+
+  @Test @Config(qualifiers = "ja-rJP-w320dp-h560dp-xhdpi")
+  public void backButtonAndRotationKeepIndependentPageOffsets() throws Exception {
+    try (var controller = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      settlePage();
+      MainActivity activity = controller.get();
+      View root = activity.getWindow().getDecorView();
+      ScrollView index = (ScrollView)Reflect.get(activity, "scroll");
+      index.scrollTo(0, 96);
+      int indexY = index.getScrollY();
+      assertTrue(indexY > 0);
+      openPage(root, SettingsPage.QUICK);
+      ScrollView detail = (ScrollView)Reflect.get(activity, "scroll");
+      detail.scrollTo(0, 150);
+      int detailY = detail.getScrollY();
+      assertTrue(detailY > 0);
+      controller.recreate();
+      settlePage();
+      activity = controller.get();
+      root = activity.getWindow().getDecorView();
+      assertTrue(root.findViewWithTag("combined_qs").isShown());
+      assertEquals(detailY, ((ScrollView)Reflect.get(activity, "scroll")).getScrollY());
+      root.findViewWithTag("back_QUICK").performClick();
+      settlePage();
+      assertEquals(indexY, ((ScrollView)Reflect.get(activity, "scroll")).getScrollY());
+      openPage(root, SettingsPage.QUICK);
+      assertEquals(detailY, ((ScrollView)Reflect.get(activity, "scroll")).getScrollY());
+      assertFalse(root.findViewWithTag("quick_restart").isShown());
+      root.findViewWithTag("combined_qs").performClick();
+      settlePage();
+      assertTrue(root.findViewWithTag("quick_restart").isShown());
+      root.findViewWithTag("combined_qs").performClick();
+      settlePage();
+      assertFalse(root.findViewWithTag("quick_restart").isShown());
+    }
   }
 
   @Test public void settingsFollowSectionOrderWithRoundedOutsideCorners() throws Exception {
@@ -1031,12 +1098,22 @@ public class ScreenTest {
               Protocol.LOCK_CAPSULE_COLORS, Protocol.LOCK_CAPSULE_TEXT},
           {Protocol.CLIPBOARD, CombinedQsSettings.SCREENSHOT, Protocol.CLIPBOARD_TOAST},
           {CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, AppInfoOpenSettingsProvider.KEY,
-              CombinedQsSettings.BLUETOOTH_DETAILS, "ime", CombinedQsSettings.LAUNCHER_SHAPE,
-              CombinedQsSettings.LAUNCHER_ICONS}
+              CombinedQsSettings.BLUETOOTH_DETAILS, "ime"},
+          {CombinedQsSettings.LAUNCHER_SHAPE, CombinedQsSettings.LAUNCHER_ICONS}
       };
       int[] position = new int[2];
-      int previous = -1;
-      for (String[] group : groups) {
+      SettingsPage[] destinations = {SettingsPage.QUICK, SettingsPage.QUICK, SettingsPage.LOCK,
+          SettingsPage.PREVIEWS, SettingsPage.SYSTEM, SettingsPage.LAUNCHER};
+      for (int n = 0; n < groups.length; n++) {
+        if (n == 0 || destinations[n] != destinations[n - 1]) {
+          if (n > 0) {
+            activity.getOnBackPressedDispatcher().onBackPressed();
+            settlePage();
+          }
+          openPage(root, destinations[n]);
+        }
+        String[] group = groups[n];
+        int previous = -1;
         ViewGroup list = (ViewGroup) itemFor(root.findViewWithTag(group[0])).getParent();
         assertEquals(group.length, list.getChildCount());
         for (int i = 0; i < group.length; i++) {
@@ -1073,19 +1150,25 @@ public class ScreenTest {
       assertSame(itemFor(shape), itemFor(root.findViewWithTag(CombinedQsSettings.SYSTEM_ICON_MASK)));
       assertSame(launcher, itemFor(root.findViewWithTag("launcher_scope_status")));
       assertSame(launcher, itemFor(root.findViewWithTag("launcher_scope_retry")));
-      View about = findText(root, activity.getString(R.string.section_about));
-      about.getLocationInWindow(position);
-      assertTrue(previous < position[1]);
+      activity.getOnBackPressedDispatcher().onBackPressed();
+      settlePage();
+      openPage(root, SettingsPage.QUICK);
       MaterialSwitch qs = root.findViewWithTag("combined_qs");
       var offIcon = qs.getThumbIconDrawable().getCurrent();
       qs.performClick();
-      root.findViewWithTag(CombinedQsSettings.SCREENSHOT).performClick();
-      ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
+      settlePage();
       assertNotSame(offIcon, qs.getThumbIconDrawable().getCurrent());
       for (String[] group : new String[][]{
           {"combined_qs", Protocol.QS_CLOCK_SECONDS, Protocol.QS_HIDE_ESTIMATE},
           {CombinedQsSettings.SCREENSHOT, CombinedQsSettings.HIDE_MIND_SPACE, CombinedQsSettings.SHOW_DELETE}}) {
         View main = root.findViewWithTag(group[0]);
+        if (CombinedQsSettings.SCREENSHOT.equals(group[0])) {
+          activity.getOnBackPressedDispatcher().onBackPressed();
+          settlePage();
+          openPage(root, SettingsPage.PREVIEWS);
+          main.performClick();
+          settlePage();
+        }
         main.getLocationInWindow(position);
         int bottom = position[1] + main.getHeight();
         for (int i = 1; i < group.length; i++) {
@@ -1103,6 +1186,12 @@ public class ScreenTest {
           {R.string.clipboard_overlay, R.string.clipboard_sync_toast},
           {R.string.screenshot_preview, R.string.screenshot_show_mind_space, R.string.screenshot_show_delete},
           {R.string.launcher_icons, R.string.launcher_shape}}) {
+        SettingsPage destination = labels[0] == R.string.combined_qs ? SettingsPage.QUICK
+            : labels[0] == R.string.lock_overflow ? SettingsPage.LOCK
+            : labels[0] == R.string.launcher_icons ? SettingsPage.LAUNCHER : SettingsPage.PREVIEWS;
+        activity.getOnBackPressedDispatcher().onBackPressed();
+        settlePage();
+        openPage(root, destination);
         findText(root, activity.getString(labels[0])).getLocationInWindow(position);
         int start = position[0];
         for (int i = 1; i < labels.length; i++) {

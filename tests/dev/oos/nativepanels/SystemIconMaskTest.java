@@ -175,6 +175,8 @@ public class SystemIconMaskTest {
       }
     });
     try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      screen.get().getWindow().getDecorView().findViewWithTag(SettingsPage.LAUNCHER).performClick();
+      ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS);
       MaterialSwitch toggle = screen.get().getWindow().getDecorView()
           .findViewWithTag(CombinedQsSettings.SYSTEM_ICON_MASK);
       assertFalse(toggle.isShown());

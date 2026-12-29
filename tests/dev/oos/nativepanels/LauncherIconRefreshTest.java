@@ -477,6 +477,7 @@ public class LauncherIconRefreshTest {
     assertTrue(jobs.isEmpty());
     org.robolectric.util.ReflectionHelpers.setField(RuntimeEnvironment.getApplication(), "launcherScope", scope);
     try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      screen.get().getWindow().getDecorView().findViewWithTag(SettingsPage.LAUNCHER).performClick();
       settle();
       android.widget.Button button = screen.get().getWindow().getDecorView().findViewWithTag("launcher_scope_retry");
       assertEquals(screen.get().getString(R.string.restart_launcher), button.getText());

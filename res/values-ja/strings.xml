@@ -5,7 +5,14 @@
     <string name="section_oos">OOS クイック設定パネル</string>
     <string name="section_notifications">通知とロック画面</string>
     <string name="section_previews">プレビュー</string>
-    <string name="section_system">システムとホーム画面</string>
+    <string name="section_system">システム</string>
+    <string name="section_launcher">ホーム画面とアイコン</string>
+    <string name="summary_quick">バッテリー、通知の長押し、振動</string>
+    <string name="summary_notifications">ロック解除画面、通知アイコン</string>
+    <string name="summary_previews">スクリーンショット、クリップボード</string>
+    <string name="summary_system">権限、共有、Bluetooth など</string>
+    <string name="summary_launcher">アイコンの形、アイコンパックの配色</string>
+    <string name="summary_about">バックアップ、更新、ライセンス</string>
     <string name="section_about">このアプリについて</string>
     <string name="restart_required">システム UI の再起動が必要です</string>
     <string name="diagnostics">診断ログ</string>

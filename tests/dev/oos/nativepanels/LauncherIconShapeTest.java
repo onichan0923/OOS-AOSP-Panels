@@ -355,6 +355,8 @@ public class LauncherIconShapeTest {
 
   @Test public void pickerWorksWithoutPaletteRefreshAndRestoresSystem() {
     try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      screen.get().getWindow().getDecorView().findViewWithTag(SettingsPage.LAUNCHER).performClick();
+      ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS);
       var presets = (android.widget.CompoundButton) screen.get().getWindow().getDecorView()
           .findViewWithTag(CombinedQsSettings.LAUNCHER_PRESETS);
       assertTrue(presets.isChecked());

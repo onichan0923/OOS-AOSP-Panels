@@ -262,6 +262,11 @@ public class ReleaseDialogsTest {
   }
 
   private static View button(MainActivity activity, int text) {
+    View about = activity.getWindow().getDecorView().findViewWithTag(SettingsPage.ABOUT);
+    if (about.isShown()) {
+      about.performClick();
+      ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
     java.util.ArrayList<View> matches = new java.util.ArrayList<>();
     activity.getWindow().getDecorView().findViewsWithText(matches, activity.getString(text), View.FIND_VIEWS_WITH_TEXT);
     return matches.get(0);

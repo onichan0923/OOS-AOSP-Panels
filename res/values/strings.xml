@@ -5,7 +5,14 @@
     <string name="section_oos">OOS Quick Settings panels</string>
     <string name="section_notifications">Notifications and lock screen</string>
     <string name="section_previews">Floating previews</string>
-    <string name="section_system">System and home screen</string>
+    <string name="section_system">System</string>
+    <string name="section_launcher">Home screen and icons</string>
+    <string name="summary_quick">Battery, notification controls and haptics</string>
+    <string name="summary_notifications">Unlock screen and notification icons</string>
+    <string name="summary_previews">Screenshots and clipboard</string>
+    <string name="summary_system">Permissions, sharing, Bluetooth and more</string>
+    <string name="summary_launcher">Icon shapes and icon pack colors</string>
+    <string name="summary_about">Backups, updates and licenses</string>
     <string name="section_about">About</string>
     <string name="restart_required">System UI restart required</string>
     <string name="diagnostics">Diagnostics</string>

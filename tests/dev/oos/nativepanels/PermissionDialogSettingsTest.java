@@ -47,6 +47,8 @@ public class PermissionDialogSettingsTest {
         Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       MainActivity activity = controller.get();
       ShadowLooper.idleMainLooper();
+      activity.getWindow().getDecorView().findViewWithTag(SettingsPage.SYSTEM).performClick();
+      ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS);
       MaterialSwitch permission = toggle(activity, CombinedQsSettings.PERMISSION_DIALOG);
       assertFalse(permission.isChecked());
       assertTrue(permission.isEnabled());

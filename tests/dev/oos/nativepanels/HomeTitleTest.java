@@ -5,12 +5,8 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
-import android.text.Layout;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
@@ -29,85 +25,63 @@ import org.robolectric.shadows.ShadowLooper;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class HomeTitleTest {
   @Test public void onlyConsecutiveVersionTapsToggleTheJapaneseTitle() {
-    checkToggle(822, 0, true);
+    checkToggle(822, true);
   }
 
   @Test @Config(qualifiers = "ja-rJP-w320dp-h720dp-night-xhdpi")
   public void compactJapaneseTitleRestoresTheWordmarkInDarkMode() {
-    checkToggle(640, 1, true);
+    checkToggle(640, true);
   }
 
   @Test @Config(qualifiers = "zh-rTW-w320dp-h720dp-night-xhdpi")
-  public void wrappedVersionStillTogglesInOtherLanguages() {
-    checkToggle(640, 1, false);
+  public void separateVersionStillTogglesInOtherLanguages() {
+    checkToggle(640, false);
   }
 
-  private void checkToggle(int width, int row, boolean japanese) {
+  private void checkToggle(int width, boolean japanese) {
     try (var controller = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       TextView title = heading(controller.get(), width);
-      String label = title.getContentDescription().toString();
+      TextView version = controller.get().getWindow().getDecorView().findViewWithTag("home_version");
+      String label = title.getText().toString();
       Bitmap original = draw(title);
-      String version = GitHubUpdates.INSTALLED_LABEL;
-      int start = title.getText().toString().indexOf(version);
-      Layout layout = title.getLayout();
-      assertEquals(row, layout.getLineForOffset(start));
-      if (japanese) {
-        assertTrue(label.startsWith("しらさぎ"));
-        assertWordmark(title, original, row);
-        if (row == 0) {
-          float gap = layout.getPrimaryHorizontal(start) - layout.getPrimaryHorizontal(start - 1);
-          assertEquals(7 * title.getResources().getDisplayMetrics().density, gap, 1f);
-        }
-      } else {
-        assertEquals(0, ((Spanned) title.getText()).getSpans(
-            0, start - 1, ForegroundColorSpan.class).length);
-      }
-      Rect line = new Rect();
-      title.getLineBounds(row, line);
-      float left = layout.getPrimaryHorizontal(start);
-      float x = (left + layout.getPrimaryHorizontal(start + version.length())) / 2;
-      float y = line.exactCenterY();
-      for (int i = 0; i < 6; i++) tapVersion(title, x, y, HapticFeedbackConstants.CLOCK_TICK);
+      Bitmap number = draw(version);
+      assertEquals(japanese ? "しらさぎ" : "Shirasagi", label);
+      if (japanese) assertWordmark(title, original);
+      assertTrue(version.getTop() >= title.getBottom());
+      assertTrue(version.getText().toString().startsWith(GitHubUpdates.INSTALLED_LABEL));
+      float x = version.getWidth() / 2f, y = version.getHeight() / 2f;
+      for (int i = 0; i < 6; i++) tapVersion(version, x, y, HapticFeedbackConstants.CLOCK_TICK);
       ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
-      tapVersion(title, x, y, HapticFeedbackConstants.CLOCK_TICK);
+      tapVersion(version, x, y, HapticFeedbackConstants.CLOCK_TICK);
       assertTrue(original.sameAs(draw(title)));
-      Rect name = new Rect();
-      title.getLineBounds(0, name);
-      tap(title, 10, name.exactCenterY());
-      for (int i = 0; i < 6; i++) tapVersion(title, x, y, HapticFeedbackConstants.CLOCK_TICK);
+      tap(title, 10, title.getHeight() / 2f);
+      for (int i = 0; i < 6; i++) tapVersion(version, x, y, HapticFeedbackConstants.CLOCK_TICK);
       assertTrue(original.sameAs(draw(title)));
-      tapVersion(title, x, y, HapticFeedbackConstants.CONFIRM);
+      tapVersion(version, x, y, HapticFeedbackConstants.CONFIRM);
       Bitmap bird = draw(title);
       assertFalse(original.sameAs(bird));
-      assertEquals(label, title.getContentDescription().toString());
-      // The version and optional CI badge must stay put and remain visible.
-      int l = Math.round(left);
-      int w = title.getWidth() - l;
-      assertTrue(Bitmap.createBitmap(original, l, line.top, w, line.height()).sameAs(
-          Bitmap.createBitmap(bird, l, line.top, w, line.height())));
+      assertEquals(label, title.getText().toString());
+      assertTrue(number.sameAs(draw(version)));
 
       controller.recreate();
       title = heading(controller.get(), width);
+      version = controller.get().getWindow().getDecorView().findViewWithTag("home_version");
       assertTrue(bird.sameAs(draw(title)));
-      for (int i = 0; i < 6; i++) tapVersion(title, x, y, HapticFeedbackConstants.CLOCK_TICK);
-      tapVersion(title, x, y, HapticFeedbackConstants.CONFIRM);
+      for (int i = 0; i < 6; i++) tapVersion(version, x, y, HapticFeedbackConstants.CLOCK_TICK);
+      tapVersion(version, x, y, HapticFeedbackConstants.CONFIRM);
       assertTrue(original.sameAs(draw(title)));
-      tap(title, 10, name.exactCenterY());
-      assertEquals(HapticFeedbackConstants.CONFIRM, shadowOf(title).lastHapticFeedbackPerformed());
     }
   }
 
-  private static void assertWordmark(TextView title, Bitmap actual, int row) {
+  private static void assertWordmark(TextView title, Bitmap actual) {
     Drawable wordmark = title.getContext().getDrawable(R.drawable.shirasagi_wordmark).mutate();
     wordmark.setTint(title.getCurrentTextColor());
-    int width = wordmark.getIntrinsicWidth(), height = wordmark.getIntrinsicHeight();
+    int height = title.getHeight();
+    int width = Math.round(height * ((float)wordmark.getIntrinsicWidth() / wordmark.getIntrinsicHeight()));
     Bitmap expected = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
     wordmark.setBounds(0, 0, width, height);
     wordmark.draw(new Canvas(expected));
-    Rect first = new Rect();
-    title.getLineBounds(0, first);
-    int top = row == 0 ? (title.getHeight() - height) / 2 : first.top;
-    assertTrue(expected.sameAs(Bitmap.createBitmap(actual, 0, top, width, height)));
+    assertTrue(expected.sameAs(Bitmap.createBitmap(actual, (title.getWidth() - width) / 2, 0, width, height)));
   }
 
   private static TextView heading(MainActivity activity, int width) {
@@ -131,6 +105,7 @@ public class HomeTitleTest {
       view.dispatchTouchEvent(event);
       event.recycle();
     }
+    ShadowLooper.idleMainLooper();
   }
 
   private static Bitmap draw(View view) {
