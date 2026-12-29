@@ -45,6 +45,10 @@
     <string name="restart_share">Restart share panel</string>
     <string name="share_restart_failed">Could not restart the share panel. Check root access and try again.</string>
     <string name="permission_dialogs">AOSP permission dialogs</string>
+    <string name="permission_unverified_title">Unverified feature</string>
+    <string name="permission_unverified_message">This device uses the Android permission controller. AOSP permission dialogs have not been tested on this version. If a dialog looks wrong or does not appear, turn this feature off.</string>
+    <string name="permission_unverified_enable">Enable anyway</string>
+    <string name="permission_controller_missing">Could not identify a supported system permission controller.</string>
     <string name="permission_dialogs_not_seen">No new permission dialog has been reported yet.</string>
     <string name="permission_scope_connecting">Connecting to LSPosed…</string>
     <string name="permission_scope_requesting">Approve the LSPosed prompt to add Permission Controller. If no prompt appears, check your notifications.</string>

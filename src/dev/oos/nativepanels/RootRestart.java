@@ -56,9 +56,9 @@ final class RootRestart {
   }
 
   /** Ends the controller's main process; Android starts it for the next permission request. */
-  static Result restartPermissionController(BooleanSupplier allowed) throws IOException {
+  static Result restartPermissionController(PermissionControllerHost host, BooleanSupplier allowed) throws IOException {
     if (!allowed.getAsBoolean()) return Result.FAILED;
-    return runPermissionController(
+    return runPermissionController(host,
         new ProcessBuilder("su").redirectErrorStream(true).start(), 60_000, 10_000, allowed);
   }
 
@@ -105,9 +105,9 @@ final class RootRestart {
     return run(process, authTimeoutMs, commandTimeoutMs, singleHostCommand(Protocol.TARGET), () -> true);
   }
 
-  static Result runPermissionController(Process process, long authTimeoutMs,
+  static Result runPermissionController(PermissionControllerHost host, Process process, long authTimeoutMs,
       long commandTimeoutMs, BooleanSupplier allowed) {
-    return run(process, authTimeoutMs, commandTimeoutMs, singleHostCommand(PermissionDialogHook.PACKAGE), allowed);
+    return run(process, authTimeoutMs, commandTimeoutMs, singleHostCommand(host.packageName), allowed);
   }
 
   private static Result run(Process process, long authTimeoutMs, long commandTimeoutMs,

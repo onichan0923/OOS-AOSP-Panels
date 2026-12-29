@@ -11,9 +11,8 @@ import java.lang.reflect.Method;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Restores the Google controller's own grant UI, leaving all permission decisions untouched. */
+/** Restores the system controller's own grant UI, leaving all permission decisions untouched. */
 final class PermissionDialogHook {
-  static final String PACKAGE = "com.google.android.permissioncontroller";
   private static final String UI = "com.android.permissioncontroller.permission.ui.";
   private final ModuleEntry module;
   private final ClassLoader loader;
@@ -53,7 +52,8 @@ final class PermissionDialogHook {
     module.hook(createView).setId("native-panels:permission-view")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(c -> {
           Activity activity = (Activity)activityField.get(c.getThisObject());
-          if (!activityType.isInstance(activity)) return c.proceed();
+          if (!activityType.isInstance(activity)
+              || !PermissionControllerHost.systemApp(activity.getApplicationInfo())) return c.proceed();
           if (!PermissionDialogSettings.readEnabled(module, activity)) return c.proceed();
           Context presentation;
           try { presentation = resources.create(activity); }

@@ -41,6 +41,7 @@ public class PermissionDialogSettingsTest {
   }
 
   @Test public void startsDisabledAndCanBeChangedWhileSystemUiIsOffline() {
+    PermissionControllerHostTest.install(PermissionControllerHost.GOOGLE);
     assertFalse(CombinedQsSettings.enabled(context, CombinedQsSettings.PERMISSION_DIALOG));
     assertFalse(PermissionDialogSettings.readEnabled(null, context));
     try (ActivityController<MainActivity> controller =

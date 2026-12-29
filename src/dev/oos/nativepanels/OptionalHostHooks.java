@@ -23,7 +23,7 @@ final class OptionalHostHooks {
       }
       return;
     }
-    if (PermissionDialogHook.PACKAGE.equals(packageName)) {
+    if (PermissionControllerHost.forPackage(packageName) != null) {
       module.installPart("permission-dialogs", () -> new PermissionDialogHook(module, loader).install());
       return;
     }

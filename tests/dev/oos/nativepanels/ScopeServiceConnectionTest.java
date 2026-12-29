@@ -179,9 +179,10 @@ public class ScopeServiceConnectionTest {
   @Test public void permissionAndBluetoothControllersShareCachedAndFutureFrameworkConnections()
       throws Exception {
     PanelApplication application = application();
+    PermissionControllerHostTest.install(PermissionControllerHost.GOOGLE);
     CombinedQsSettings.setEnabled(application, CombinedQsSettings.PERMISSION_DIALOG, true);
     CombinedQsSettings.setEnabled(application, CombinedQsSettings.BLUETOOTH_DETAILS, true);
-    List<String> packages = List.of(PermissionDialogHook.PACKAGE,
+    List<String> packages = List.of(PermissionControllerHost.GOOGLE.packageName,
         BluetoothDetailsSettings.SETTINGS_PACKAGE, BluetoothDetailsSettings.WIRELESS_PACKAGE);
     Transport cached = new Transport(packages);
     receive(cached);

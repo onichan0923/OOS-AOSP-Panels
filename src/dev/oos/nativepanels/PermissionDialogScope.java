@@ -22,13 +22,14 @@ final class PermissionDialogScope {
   }
   interface Backend {
     List<String> scope();
-    void request(Result result);
+    void request(String packageName, Result result);
   }
   interface RestartResult { void completed(RootRestart.Result result); }
-  interface Restarter { void restart(BooleanSupplier allowed, RestartResult result); }
+  interface Restarter { void restart(PermissionControllerHost host, BooleanSupplier allowed, RestartResult result); }
 
   private final Context context;
   private final Restarter restarter;
+  final PermissionControllerHost host;
   private final HostRestarts restarts;
   private final Handler main = new Handler(Looper.getMainLooper());
   private final Set<Observer> observers = new LinkedHashSet<>();
@@ -42,10 +43,10 @@ final class PermissionDialogScope {
   };
 
   PermissionDialogScope(Context context) {
-    this(context, (allowed, completion) -> {
+    this(context, (host, allowed, completion) -> {
       Thread worker = new Thread(() -> {
         RootRestart.Result result;
-        try { result = RootRestart.restartPermissionController(allowed); }
+        try { result = RootRestart.restartPermissionController(host, allowed); }
         catch (java.io.IOException | RuntimeException failure) { result = RootRestart.Result.FAILED; }
         completion.completed(result);
       }, "PermissionControllerRestart");
@@ -57,7 +58,8 @@ final class PermissionDialogScope {
   PermissionDialogScope(Context context, Restarter restarter) {
     this.context = context.getApplicationContext();
     this.restarter = restarter;
-    restarts = new HostRestarts(this.context, List.of(PermissionDialogHook.PACKAGE));
+    host = PermissionControllerHost.detect(this.context.getPackageManager());
+    restarts = new HostRestarts(this.context, host == null ? List.of() : List.of(host.packageName));
   }
 
   void connect() {
@@ -73,8 +75,8 @@ final class PermissionDialogScope {
           bind(new Backend() {
             @Override public List<String> scope() { return service.getScope(); }
 
-            @Override public void request(Result result) {
-              service.requestScope(List.of(PermissionDialogHook.PACKAGE),
+            @Override public void request(String packageName, Result result) {
+              service.requestScope(List.of(packageName),
                   new XposedService.OnScopeEventListener() {
                     @Override public void onScopeRequestApproved(List<String> packages) {
                       result.approved(packages);
@@ -112,7 +114,7 @@ final class PermissionDialogScope {
   private boolean granted(Backend service) {
     List<String> result = service.scope();
     restarts.observe(result);
-    return result.contains(PermissionDialogHook.PACKAGE);
+    return result.contains(host.packageName);
   }
 
   void bind(Backend next) {
@@ -177,9 +179,9 @@ final class PermissionDialogScope {
       }
       activeRequest = token;
       update(State.REQUESTING);
-      requested.request(new Result() {
+      requested.request(host.packageName, new Result() {
         @Override public void approved(List<String> packages) {
-          boolean added = packages != null && packages.contains(PermissionDialogHook.PACKAGE);
+          boolean added = packages != null && packages.contains(host.packageName);
           main.post(() -> complete(requested, token, added));
         }
 
@@ -212,7 +214,7 @@ final class PermissionDialogScope {
     restarts.started();
     update(State.ROOT_PENDING);
     try {
-      restarter.restart(ticket::get,
+      restarter.restart(host, ticket::get,
           result -> main.post(() -> finishRestart(ticket, result)));
     } catch (RuntimeException failure) {
       finishRestart(ticket, RootRestart.Result.FAILED);
@@ -235,7 +237,7 @@ final class PermissionDialogScope {
   }
 
   private boolean enabled() {
-    return CombinedQsSettings.enabled(context, CombinedQsSettings.PERMISSION_DIALOG);
+    return host != null && CombinedQsSettings.enabled(context, CombinedQsSettings.PERMISSION_DIALOG);
   }
 
   private void cancelPending() {

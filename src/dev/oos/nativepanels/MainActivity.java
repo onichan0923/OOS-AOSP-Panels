@@ -22,6 +22,7 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.fragment.app.DialogFragment;
 import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.core.view.ViewCompat;
@@ -193,7 +194,8 @@ public final class MainActivity extends AppCompatActivity {
         || !getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)
         || getSupportFragmentManager().isStateSaved()) return;
     var fragments = getSupportFragmentManager();
-    if (fragments.findFragmentByTag(HelpDialog.TAG) != null
+    if (fragments.findFragmentByTag(PermissionWarning.TAG) != null
+        || fragments.findFragmentByTag(HelpDialog.TAG) != null
         || fragments.findFragmentByTag(LauncherShapeDialog.TAG) != null
         || fragments.findFragmentByTag(UpdateCheckDialog.TAG) != null) return;
     if (showIntro) {
@@ -893,6 +895,13 @@ public final class MainActivity extends AppCompatActivity {
       request("set", key, checked);
       return;
     }
+    if (checked && CombinedQsSettings.PERMISSION_DIALOG.equals(key)
+        && permissionScope.host != PermissionControllerHost.GOOGLE) {
+      updateState();
+      if (permissionScope.host == null) notice(R.string.permission_controller_missing);
+      else confirmPermissionController();
+      return;
+    }
     boolean combined = "combined_qs".equals(key);
     if (!CombinedQsSettings.setEnabled(this, preferenceKey(key), checked)) {
       updateState();
@@ -913,6 +922,43 @@ public final class MainActivity extends AppCompatActivity {
       updateState(true);
       screenshotScope.request();
     }
+  }
+
+  private void confirmPermissionController() {
+    var fragments = getSupportFragmentManager();
+    if (!fragments.isStateSaved() && fragments.findFragmentByTag(PermissionWarning.TAG) == null)
+      new PermissionWarning().showNow(fragments, PermissionWarning.TAG);
+  }
+
+  public static final class PermissionWarning extends DialogFragment {
+    static final String TAG = "permission_warning";
+
+    @Override public android.app.Dialog onCreateDialog(Bundle state) {
+      return new MaterialAlertDialogBuilder(requireContext())
+          .setTitle(R.string.permission_unverified_title)
+          .setMessage(R.string.permission_unverified_message)
+          .setNegativeButton(R.string.cancel, null)
+          .setPositiveButton(R.string.permission_unverified_enable,
+              (dialog, which) -> ((MainActivity) requireActivity()).enableAndroidPermissionDialogs())
+          .create();
+    }
+  }
+
+  private void enableAndroidPermissionDialogs() {
+    if (permissionScope.host != PermissionControllerHost.ANDROID || restoring) return;
+    if (CombinedQsSettings.setEnabled(this, CombinedQsSettings.PERMISSION_DIALOG, true))
+      permissionScope.request();
+    else notice(R.string.combined_save_failed);
+    updateState();
+  }
+
+  String restoreMessage(Bundle copy) {
+    String message = getString(R.string.restore_confirm);
+    if (permissionScope.host == PermissionControllerHost.ANDROID
+        && copy.getBoolean(CombinedQsSettings.PERMISSION_DIALOG)
+        && !CombinedQsSettings.enabled(this, CombinedQsSettings.PERMISSION_DIALOG))
+      return message + "\n\n" + getString(R.string.permission_unverified_message);
+    return message;
   }
 
   private void recheckMaskAfterChange() {
@@ -1196,7 +1242,7 @@ public final class MainActivity extends AppCompatActivity {
         handler.post(() -> {
           if (isFinishing() || isDestroyed()) return;
           new MaterialAlertDialogBuilder(this).setTitle(R.string.import_settings)
-              .setMessage(R.string.restore_confirm)
+              .setMessage(restoreMessage(copy))
               .setPositiveButton(R.string.import_settings, (dialog, which) -> {
                 if (backupReady()) request(Protocol.RESTORE, null, false, copy);
               }).setNegativeButton(R.string.cancel, null).show();

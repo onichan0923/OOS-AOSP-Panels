@@ -20,12 +20,10 @@ public final class PermissionDialogSettingsProvider extends ContentProvider {
     String[] names = packages.getPackagesForUid(uid);
     if (names == null) return false;
     for (String name : names) {
-      if (!"com.google.android.permissioncontroller".equals(name)
-          && !"com.android.permissioncontroller".equals(name)) continue;
+      if (PermissionControllerHost.forPackage(name) == null) continue;
       try {
         ApplicationInfo application = packages.getApplicationInfo(name, 0);
-        if (application.uid == uid && (application.flags
-            & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0) return true;
+        if (application.uid == uid && PermissionControllerHost.systemApp(application)) return true;
       } catch (PackageManager.NameNotFoundException missing) {
         // An uninstall or user switch may race the UID lookup.
       }

@@ -7,6 +7,7 @@ import android.content.Context;
 import android.os.Looper;
 import android.view.View;
 import android.widget.TextView;
+import androidx.appcompat.app.AlertDialog;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +36,7 @@ public class PermissionDialogScopeTest {
 
   @Before public void setUp() {
     context = RuntimeEnvironment.getApplication();
+    PermissionControllerHostTest.install(PermissionControllerHost.GOOGLE);
     setEnabled(false);
     restarter = new FakeRestarter();
     scope = new PermissionDialogScope(context, restarter);
@@ -63,7 +65,7 @@ public class PermissionDialogScopeTest {
   }
 
   @Test public void existingScopeSkipsTheFrameworkRequest() {
-    service.packages = List.of("com.android.systemui", PermissionDialogHook.PACKAGE);
+    service.packages = List.of("com.android.systemui", PermissionControllerHost.GOOGLE.packageName);
     scope.bind(service);
     setEnabled(true);
     scope.request();
@@ -152,7 +154,7 @@ public class PermissionDialogScopeTest {
     scope.request();
     setEnabled(true);
     scope.request();
-    previous.approved(List.of(PermissionDialogHook.PACKAGE));
+    previous.approved(List.of(PermissionControllerHost.GOOGLE.packageName));
     ShadowLooper.idleMainLooper();
     assertEquals(REQUESTING, scope.state());
     service.requests.get(1).failed();
@@ -229,7 +231,7 @@ public class PermissionDialogScopeTest {
 
   @Test public void resumingBeforeApprovalCallbackDoesNotLoseTheExplicitApplyOperation() {
     startRequest();
-    service.packages = List.of(PermissionDialogHook.PACKAGE);
+    service.packages = List.of(PermissionControllerHost.GOOGLE.packageName);
     scope.refresh();
     assertEquals(REQUESTING, scope.state());
     assertTrue(restarter.jobs.isEmpty());
@@ -241,7 +243,7 @@ public class PermissionDialogScopeTest {
   }
 
   @Test public void passiveRefreshOfAnExistingScopeNeverRestartsTheController() {
-    service.packages = List.of(PermissionDialogHook.PACKAGE);
+    service.packages = List.of(PermissionControllerHost.GOOGLE.packageName);
     scope.bind(service);
     setEnabled(true);
     scope.refresh();
@@ -269,7 +271,7 @@ public class PermissionDialogScopeTest {
     for (int i = 0; i < results.length; i++) {
       restarter = new FakeRestarter();
       scope = new PermissionDialogScope(context, restarter);
-      service.packages = List.of(PermissionDialogHook.PACKAGE);
+      service.packages = List.of(PermissionControllerHost.GOOGLE.packageName);
       scope.bind(service);
       setEnabled(true);
       scope.request();
@@ -292,7 +294,7 @@ public class PermissionDialogScopeTest {
   }
 
   @Test public void aControllerThatIsNotRunningIsAlreadyReadyForItsNextLaunch() {
-    service.packages = List.of(PermissionDialogHook.PACKAGE);
+    service.packages = List.of(PermissionControllerHost.GOOGLE.packageName);
     scope.bind(service);
     setEnabled(true);
     scope.request();
@@ -304,7 +306,7 @@ public class PermissionDialogScopeTest {
   }
 
   @Test public void disablingCancelsAnOutstandingRootAuthorizationAndIgnoresItsCompletion() {
-    service.packages = List.of(PermissionDialogHook.PACKAGE);
+    service.packages = List.of(PermissionControllerHost.GOOGLE.packageName);
     scope.bind(service);
     setEnabled(true);
     scope.request();
@@ -335,7 +337,7 @@ public class PermissionDialogScopeTest {
     scope.bind(null);
     scope.refresh();
     FakeBackend replacement = new FakeBackend();
-    replacement.packages = List.of(PermissionDialogHook.PACKAGE);
+    replacement.packages = List.of(PermissionControllerHost.GOOGLE.packageName);
     scope.bind(replacement);
     scope.request();
     assertEquals(ROOT_PENDING, scope.state());
@@ -348,7 +350,7 @@ public class PermissionDialogScopeTest {
 
   @Test public void aFailureStartingTheRootWorkerCanBeRetried() {
     restarter.throwOnStart = true;
-    service.packages = List.of(PermissionDialogHook.PACKAGE);
+    service.packages = List.of(PermissionControllerHost.GOOGLE.packageName);
     scope.bind(service);
     setEnabled(true);
     scope.request();
@@ -432,7 +434,7 @@ public class PermissionDialogScopeTest {
       ShadowLooper.idleMainLooper();
       assertEquals(View.VISIBLE, retry(activity).getVisibility());
       assertEquals(View.GONE, restart(activity).getVisibility());
-      service.packages = List.of(PermissionDialogHook.PACKAGE);
+      service.packages = List.of(PermissionControllerHost.GOOGLE.packageName);
       scope.refresh();
       assertEquals(View.GONE, retry(activity).getVisibility());
       assertEquals(View.GONE, status(activity).getVisibility());
@@ -461,7 +463,7 @@ public class PermissionDialogScopeTest {
   }
 
   @Test public void aFreshControllerAfterSuccessfulApplyDoesNotAskToContinueSetup() {
-    service.packages = List.of(PermissionDialogHook.PACKAGE);
+    service.packages = List.of(PermissionControllerHost.GOOGLE.packageName);
     scope.bind(service);
     setEnabled(true);
     scope.request();
@@ -496,6 +498,98 @@ public class PermissionDialogScopeTest {
   private void useApplicationScope() {
     ReflectionHelpers.setField(RuntimeEnvironment.getApplication(), "permissionScope", scope);
     scope.bind(service);
+  }
+
+  private void useAndroidController() {
+    org.robolectric.Shadows.shadowOf(context.getPackageManager())
+        .removePackage(PermissionControllerHost.GOOGLE.packageName);
+    PermissionControllerHostTest.install(PermissionControllerHost.ANDROID);
+    scope = new PermissionDialogScope(context, restarter);
+    useApplicationScope();
+  }
+
+  private AlertDialog warning(MainActivity activity) {
+    var fragment = (MainActivity.PermissionWarning) activity.getSupportFragmentManager()
+        .findFragmentByTag(MainActivity.PermissionWarning.TAG);
+    assertNotNull(fragment);
+    return (AlertDialog) fragment.requireDialog();
+  }
+
+  @Test public void androidControllerWarnsBeforeSavingAndTargetsOnlyTheSelectedPackage() {
+    useAndroidController();
+    service.packages = List.of(PermissionControllerHost.GOOGLE.packageName);
+    try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      permissionSwitch(screen.get()).performClick();
+      assertFalse(permissionSwitch(screen.get()).isChecked());
+      assertTrue(service.requests.isEmpty());
+      warning(screen.get()).getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+      ShadowLooper.idleMainLooper();
+      assertFalse(CombinedQsSettings.enabled(context, CombinedQsSettings.PERMISSION_DIALOG));
+      assertTrue(service.requests.isEmpty());
+      permissionSwitch(screen.get()).performClick();
+      screen.recreate();
+      ShadowLooper.idleMainLooper();
+      warning(screen.get()).getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+      ShadowLooper.idleMainLooper();
+      assertTrue(permissionSwitch(screen.get()).isChecked());
+      assertEquals(1, service.requests.size());
+      assertEquals("com.android.permissioncontroller", service.requestedPackage);
+      assertTrue(restarter.jobs.isEmpty());
+      service.approve(0);
+      ShadowLooper.idleMainLooper();
+      assertEquals(1, restarter.jobs.size());
+      assertSame(PermissionControllerHost.ANDROID, restarter.target);
+      restarter.finish(0, RootRestart.Result.REQUESTED);
+      ShadowLooper.idleMainLooper();
+      assertEquals(READY, scope.state());
+      assertEquals(View.GONE, status(screen.get()).getVisibility());
+      permissionSwitch(screen.get()).performClick();
+      assertEquals(OFF, scope.state());
+    }
+  }
+
+  @Test public void androidWarnsOnEveryEnableButNotWhenReopeningAnEnabledSetting() {
+    useAndroidController();
+    service.packages = List.of(PermissionControllerHost.ANDROID.packageName);
+    setEnabled(true);
+    try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      ShadowLooper.idleMainLooper();
+      var activity = screen.get();
+      var copy = new android.os.Bundle();
+      copy.putBoolean(CombinedQsSettings.PERMISSION_DIALOG, true);
+      assertEquals(activity.getString(R.string.restore_confirm), activity.restoreMessage(copy));
+      assertNull(activity.getSupportFragmentManager().findFragmentByTag(MainActivity.PermissionWarning.TAG));
+      assertTrue(permissionSwitch(activity).isChecked());
+      assertTrue(restarter.jobs.isEmpty());
+      for (int i = 0; i < 2; i++) {
+        permissionSwitch(activity).performClick();
+        assertFalse(permissionSwitch(activity).isChecked());
+        assertTrue(activity.restoreMessage(copy).contains(activity.getString(R.string.permission_unverified_message)));
+        permissionSwitch(activity).performClick();
+        assertFalse(permissionSwitch(activity).isChecked());
+        assertEquals(i, restarter.jobs.size());
+        warning(activity).getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        ShadowLooper.idleMainLooper();
+        assertTrue(service.requests.isEmpty());
+        assertSame(PermissionControllerHost.ANDROID, restarter.target);
+        assertEquals(i + 1, restarter.jobs.size());
+        restarter.finish(i, RootRestart.Result.REQUESTED);
+        ShadowLooper.idleMainLooper();
+        assertTrue(permissionSwitch(activity).isChecked());
+      }
+    }
+  }
+
+  @Test public void missingControllerCannotRequestScopeOrRestart() {
+    org.robolectric.Shadows.shadowOf(context.getPackageManager())
+        .removePackage(PermissionControllerHost.GOOGLE.packageName);
+    scope = new PermissionDialogScope(context, restarter);
+    scope.bind(service);
+    setEnabled(true);
+    scope.request();
+    assertNull(scope.host);
+    assertTrue(service.requests.isEmpty());
+    assertTrue(restarter.jobs.isEmpty());
   }
 
   private void startRequest() {
@@ -535,13 +629,15 @@ public class PermissionDialogScopeTest {
       return packages;
     }
 
-    @Override public void request(PermissionDialogScope.Result result) {
+    String requestedPackage;
+    @Override public void request(String packageName, PermissionDialogScope.Result result) {
+      requestedPackage = packageName;
       if (requestFailure) throw new IllegalStateException("Request unavailable");
       requests.add(result);
     }
 
     void approve(int request) {
-      packages = List.of(PermissionDialogHook.PACKAGE);
+      packages = List.of(requestedPackage);
       requests.get(request).approved(packages);
     }
   }
@@ -552,7 +648,9 @@ public class PermissionDialogScopeTest {
     final List<Job> jobs = new ArrayList<>();
     boolean throwOnStart;
 
-    @Override public void restart(BooleanSupplier allowed, PermissionDialogScope.RestartResult result) {
+    PermissionControllerHost target;
+    @Override public void restart(PermissionControllerHost host, BooleanSupplier allowed, PermissionDialogScope.RestartResult result) {
+      target = host;
       if (throwOnStart) throw new IllegalStateException("Unable to start root worker");
       jobs.add(new Job(allowed, result));
     }

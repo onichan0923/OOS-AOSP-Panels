@@ -44,7 +44,7 @@ public class RootRestartTest {
   public void permissionRestartTargetsOnlyTheGoogleControllerWithoutForceStoppingIt() throws Exception {
     FakeShell shell = new FakeShell("0", "OK");
     assertEquals(RootRestart.Result.REQUESTED,
-        RootRestart.runPermissionController(shell, 1000, 1000, () -> true));
+        RootRestart.runPermissionController(PermissionControllerHost.GOOGLE, shell, 1000, 1000, () -> true));
     String command = shell.commands();
     assertTrue(command.contains("/system/bin/pidof com.google.android.permissioncontroller"));
     assertTrue(command.contains("/system/bin/killall -TERM com.google.android.permissioncontroller"));
@@ -59,10 +59,23 @@ public class RootRestartTest {
   }
 
   @Test
+  public void androidPermissionRestartOnlyTargetsTheSelectedController() throws Exception {
+    FakeShell shell = new FakeShell("0", "OK");
+    assertEquals(RootRestart.Result.REQUESTED,
+        RootRestart.runPermissionController(PermissionControllerHost.ANDROID, shell, 1000, 1000, () -> true));
+    String command = shell.commands();
+    assertTrue(command.contains("/system/bin/pidof com.android.permissioncontroller"));
+    assertTrue(command.contains("/system/bin/killall -TERM com.android.permissioncontroller"));
+    assertFalse(command.contains("com.google.android.permissioncontroller"));
+    assertFalse(command.contains("com.oplus.securitypermission"));
+    assertEquals(1, shell.restartRequests);
+  }
+
+  @Test
   public void permissionRestartDenialDoesNotSendAnyTargetCommand() throws Exception {
     FakeShell shell = new FakeShell("2000", "OK");
     assertEquals(RootRestart.Result.DENIED,
-        RootRestart.runPermissionController(shell, 1000, 1000, () -> true));
+        RootRestart.runPermissionController(PermissionControllerHost.GOOGLE, shell, 1000, 1000, () -> true));
     assertFalse(shell.commands().contains("permissioncontroller"));
     assertFalse(shell.commands().contains("killall"));
     assertEquals(0, shell.restartRequests);
@@ -73,7 +86,7 @@ public class RootRestartTest {
   public void permissionRestartAuthorizationTimeoutCannotQueueALaterRestart() throws Exception {
     FakeShell shell = new FakeShell(null, "OK");
     assertEquals(RootRestart.Result.TIMEOUT,
-        RootRestart.runPermissionController(shell, 25, 1000, () -> true));
+        RootRestart.runPermissionController(PermissionControllerHost.GOOGLE, shell, 25, 1000, () -> true));
     assertFalse(shell.commands().contains("permissioncontroller"));
     assertFalse(shell.commands().contains("killall"));
     assertEquals(0, shell.restartRequests);
@@ -86,7 +99,7 @@ public class RootRestartTest {
     FakeShell shell = new FakeShell("0", "OK");
     shell.beforeAuthorizationReply = () -> allowed.set(false);
     assertEquals(RootRestart.Result.FAILED,
-        RootRestart.runPermissionController(shell, 1000, 1000, allowed::get));
+        RootRestart.runPermissionController(PermissionControllerHost.GOOGLE, shell, 1000, 1000, allowed::get));
     assertTrue(shell.probed);
     assertFalse(shell.commands().contains("permissioncontroller"));
     assertFalse(shell.commands().contains("killall"));
@@ -98,7 +111,7 @@ public class RootRestartTest {
   public void alreadyCancelledPermissionRestartDoesNotEvenSendTheRootProbe() throws Exception {
     FakeShell shell = new FakeShell("0", "OK");
     assertEquals(RootRestart.Result.FAILED,
-        RootRestart.runPermissionController(shell, 1000, 1000, () -> false));
+        RootRestart.runPermissionController(PermissionControllerHost.GOOGLE, shell, 1000, 1000, () -> false));
     assertEquals("", shell.commands());
     assertFalse(shell.probed);
     assertEquals(0, shell.restartRequests);
@@ -109,7 +122,7 @@ public class RootRestartTest {
   public void permissionRestartCommandTimeoutEndsTheShellWithoutRetry() throws Exception {
     FakeShell shell = new FakeShell("0", null);
     assertEquals(RootRestart.Result.TIMEOUT,
-        RootRestart.runPermissionController(shell, 1000, 25, () -> true));
+        RootRestart.runPermissionController(PermissionControllerHost.GOOGLE, shell, 1000, 25, () -> true));
     assertEquals(1, shell.restartRequests);
     assertTrue(shell.destroyed);
   }
@@ -118,7 +131,7 @@ public class RootRestartTest {
   public void permissionControllerAlreadyStoppedIsReportedWithoutRetry() throws Exception {
     FakeShell shell = new FakeShell("0", "NOT_RUNNING");
     assertEquals(RootRestart.Result.NOT_RUNNING,
-        RootRestart.runPermissionController(shell, 1000, 1000, () -> true));
+        RootRestart.runPermissionController(PermissionControllerHost.GOOGLE, shell, 1000, 1000, () -> true));
     assertEquals(1, shell.restartRequests);
     assertTrue(shell.destroyed);
   }
@@ -127,7 +140,7 @@ public class RootRestartTest {
   public void failedPermissionRestartDoesNotReportSuccessOrRetry() throws Exception {
     FakeShell shell = new FakeShell("0", "FAILED");
     assertEquals(RootRestart.Result.FAILED,
-        RootRestart.runPermissionController(shell, 1000, 1000, () -> true));
+        RootRestart.runPermissionController(PermissionControllerHost.GOOGLE, shell, 1000, 1000, () -> true));
     assertEquals(1, shell.restartRequests);
     assertTrue(shell.destroyed);
   }
