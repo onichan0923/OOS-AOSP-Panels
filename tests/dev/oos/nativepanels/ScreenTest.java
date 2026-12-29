@@ -879,8 +879,6 @@ public class ScreenTest {
       String version = GitHubUpdates.INSTALLED_LABEL;
       boolean ci = "ci".equals(BuildConfig.BUILD_TYPE);
       assertEquals(shortName, heading.getText().toString());
-      assertEquals(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, "ja".equals(tag) ? 30 : 34,
-          activity.getResources().getDisplayMetrics()), heading.getTextSize(), .5f);
       TextView number = decor.findViewWithTag("home_version");
       assertEquals(version + (ci ? "\u00a0CI" : ""), number.getText().toString());
       var spans = (android.text.Spanned) number.getText();
@@ -1114,6 +1112,8 @@ public class ScreenTest {
   private void assertTitleLayout(TextView title, TextView version) {
     View logo = title.getRootView().findViewWithTag("home_logo");
     assertTrue(logo.getHeight() >= 90 * title.getResources().getDisplayMetrics().density);
+    assertEquals(Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 44.5f,
+        title.getResources().getDisplayMetrics())), title.getHeight());
     assertTrue(logo.getBottom() <= title.getTop());
     assertTrue(title.getBottom() <= version.getTop());
     for (View v : new View[]{logo, title, version}) {

@@ -48,12 +48,8 @@ public class HomeTitleTest {
       Bitmap original = draw(title);
       Bitmap number = draw(version);
       assertEquals(japanese ? "しらさぎ" : "Shirasagi", label);
-      if (japanese) {
-        assertWordmark(title, original);
-      } else {
-        assertEquals(900, title.getTypeface().getWeight());
-        assertTrue(title.getTypeface().isItalic());
-      }
+      assertWordmark(title, original, japanese ? R.drawable.shirasagi_wordmark
+          : R.drawable.shirasagi_wordmark_latin);
       assertTrue(version.getTop() >= title.getBottom());
       assertTrue(version.getText().toString().startsWith(GitHubUpdates.INSTALLED_LABEL));
       float x = version.getWidth() / 2f, y = version.getHeight() / 2f;
@@ -79,11 +75,9 @@ public class HomeTitleTest {
       Rect egret = bounds(Bitmap.createBitmap(bird, textEnd, 0, group.right - textEnd, bird.getHeight()));
       assertTrue(egret.left > 0);
       assertEquals(title.getHeight() / 2f, egret.exactCenterY(), 2f);
-      if (japanese) {
-        // Visible spans in the original sign, excluding transparent vector margins.
-        assertEquals(762f / 1107f, (float)egret.width() / plain.width(), .02f);
-        assertEquals(329f / 349f, (float)egret.height() / plain.height(), .03f);
-      }
+      // Both wordmarks use the visible spans of the original sign.
+      assertEquals(762f / 1107f, (float)egret.width() / plain.width(), .02f);
+      assertEquals(329f / 349f, (float)egret.height() / plain.height(), .03f);
       assertEquals(label, title.getText().toString());
       assertTrue(number.sameAs(draw(version)));
 
@@ -140,8 +134,8 @@ public class HomeTitleTest {
     for (int i = 0; i < frames; i++) ShadowLooper.idleMainLooper(10, TimeUnit.MILLISECONDS);
   }
 
-  private static void assertWordmark(TextView title, Bitmap actual) {
-    Drawable wordmark = title.getContext().getDrawable(R.drawable.shirasagi_wordmark).mutate();
+  private static void assertWordmark(TextView title, Bitmap actual, int resource) {
+    Drawable wordmark = title.getContext().getDrawable(resource).mutate();
     wordmark.setTint(title.getCurrentTextColor());
     int height = title.getHeight();
     int width = Math.round(height * ((float)wordmark.getIntrinsicWidth() / wordmark.getIntrinsicHeight()));
