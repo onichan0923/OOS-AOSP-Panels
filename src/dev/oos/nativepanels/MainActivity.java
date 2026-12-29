@@ -352,13 +352,18 @@ public final class MainActivity extends AppCompatActivity {
         new Option(Protocol.QS_HIDE_ESTIMATE, R.string.qs_hide_estimate, R.drawable.ic_battery));
     featureNames.put(Protocol.FOOTER, R.string.notification_footer);
     feature(quick, CombinedQsSettings.HOME_BATTERY, R.string.home_battery, 0, R.drawable.ic_battery);
-    feature(quick, "channels", R.string.channels_long_press, 0, R.drawable.ic_channels);
-    feature(quick, Protocol.OPLUS_HAPTICS, R.string.oplus_haptics, R.string.oplus_haptics_desc, R.drawable.ic_vibration);
+    MaterialCardView channels = feature(quick, "channels", R.string.channels_long_press, 0, R.drawable.ic_channels);
+    var lastShape = channels.getShapeAppearanceModel();
+    MaterialCardView haptics = feature(quick, Protocol.OPLUS_HAPTICS, R.string.oplus_haptics,
+        R.string.oplus_haptics_desc, R.drawable.ic_vibration);
+    var innerShape = channels.getShapeAppearanceModel();
+    groups.add(new ExpandableSettings(haptics, this::hasHapticsTarget,
+        shown -> channels.setShapeAppearanceModel(shown ? innerShape : lastShape)));
 
     // Keep the heading and the preview hint inside the animated container.
     LinearLayout oosGroup = column();
     page.addView(oosGroup, new LinearLayout.LayoutParams(-1, -2));
-    groups.add(new ExpandableSettings(oosGroup, CombinedQsSettings.QUERY, false));
+    groups.add(new ExpandableSettings(oosGroup, () -> !CombinedQsSettings.enabled(this)));
     LinearLayout panels = section(oosGroup, R.string.section_oos);
     feature(panels, "internet", R.string.internet, 0, R.drawable.ic_wifi);
     feature(panels, "modes", R.string.modes, 0, R.drawable.ic_dnd);
@@ -454,7 +459,7 @@ public final class MainActivity extends AppCompatActivity {
     return list;
   }
 
-  private void addItem(LinearLayout list, View content) {
+  private MaterialCardView addItem(LinearLayout list, View content) {
     MaterialCardView item = card(color(com.google.android.material.R.attr.colorSurfaceBright), 28);
     int count = list.getChildCount();
     if (count > 0) {
@@ -467,6 +472,7 @@ public final class MainActivity extends AppCompatActivity {
     item.addView(content, new FrameLayout.LayoutParams(-1, -2));
     margin(item, count == 0 ? 0 : 2, 0);
     list.addView(item);
+    return item;
   }
 
   private void aboutAction(LinearLayout list, int title, int icon, View.OnClickListener listener) {
@@ -498,7 +504,7 @@ public final class MainActivity extends AppCompatActivity {
     return "combined_qs".equals(key) ? CombinedQsSettings.QUERY : key;
   }
 
-  private void feature(LinearLayout list, String key, int titleId, int description, int iconRes,
+  private MaterialCardView feature(LinearLayout list, String key, int titleId, int description, int iconRes,
       Option... options) {
     LinearLayout body = column();
     addFeatureRow(body, key, titleId, description, iconRes, false);
@@ -510,7 +516,7 @@ public final class MainActivity extends AppCompatActivity {
       body.addView(children, new LinearLayout.LayoutParams(-1, -2));
       for (Option option : options)
         addFeatureRow(children, option.key(), option.title(), option.description(), option.icon(), true);
-      groups.add(new ExpandableSettings(children, preferenceKey(key), true));
+      groups.add(new ExpandableSettings(children, () -> CombinedQsSettings.enabled(this, preferenceKey(key))));
     }
     String scope = switch (key) {
       case CombinedQsSettings.PERMISSION_DIALOG -> "permission";
@@ -522,7 +528,7 @@ public final class MainActivity extends AppCompatActivity {
       default -> null;
     };
     if (scope != null) addScopeControls(body, scope);
-    addItem(list, body);
+    return addItem(list, body);
   }
 
   private void addFeatureRow(LinearLayout body, String key, int titleId, int description, int iconRes,
@@ -539,15 +545,16 @@ public final class MainActivity extends AppCompatActivity {
     // Centre 24dp icons in the same 36dp column as the main icons.
     labelArea.setPaddingRelative(dp(compact ? 22 : 16), dp(10), dp(12), dp(10));
     int iconSize = dp(compact ? 24 : 36);
-    ImageView symbol = icon(iconRes, color(compact ? com.google.android.material.R.attr.colorOnSurfaceVariant
+    boolean plainIcon = compact || Protocol.OPLUS_HAPTICS.equals(key);
+    ImageView symbol = icon(iconRes, color(plainIcon ? com.google.android.material.R.attr.colorOnSurfaceVariant
         : com.google.android.material.R.attr.colorOnPrimaryContainer));
-    if (!compact) {
+    if (!plainIcon) {
       GradientDrawable circle = new GradientDrawable();
       circle.setShape(GradientDrawable.OVAL);
       circle.setColor(color(com.google.android.material.R.attr.colorPrimaryContainer));
       symbol.setBackground(circle);
-      symbol.setPadding(dp(7), dp(7), dp(7), dp(7));
     }
+    if (!compact) symbol.setPadding(dp(7), dp(7), dp(7), dp(7));
     labelArea.addView(symbol, new LinearLayout.LayoutParams(iconSize, iconSize));
     String title = getString(titleId);
     LinearLayout titles = column();
@@ -650,7 +657,7 @@ public final class MainActivity extends AppCompatActivity {
         R.drawable.ic_baseline_devices_24, true);
     addScopeControls(global, "framework");
     body.addView(global, new LinearLayout.LayoutParams(-1, -2));
-    groups.add(new ExpandableSettings(global, CombinedQsSettings.LAUNCHER_SHAPE, true));
+    groups.add(new ExpandableSettings(global, () -> LauncherIconShape.read(this) != LauncherIconShape.SYSTEM));
   }
 
   private Drawable shapePreview(LauncherIconShape shape) {
@@ -1290,7 +1297,7 @@ public final class MainActivity extends AppCompatActivity {
               report = DiagnosticReport.render(MainActivity.this, payload);
               DiagnosticSnapshot.remember(context, payload);
             } else report = offlineReport();
-            updateState();
+            updateState("set".equals(command) && "channels".equals(feature));
             if (restore != null) {
               if (result > 0) {
                 permissionScope.refresh();
@@ -1342,6 +1349,10 @@ public final class MainActivity extends AppCompatActivity {
     return true;
   }
 
+  private boolean hasHapticsTarget() {
+    return CombinedQsSettings.enabled(this) || Boolean.TRUE.equals(values.get("channels"));
+  }
+
   private void updateState() {
     updateState(false);
   }
@@ -1369,6 +1380,7 @@ public final class MainActivity extends AppCompatActivity {
         // An unavailable hook can still be turned off if the host confirms it was enabled.
         item.setEnabled(connected && !pendingSettings.contains(key)
             && (combined || !Protocol.qsOption(key))
+            && (!Protocol.OPLUS_HAPTICS.equals(key) || hasHapticsTarget())
             && (availableFeatures.getBoolean(key) || (stored && !"ime".equals(key))));
       }
     }

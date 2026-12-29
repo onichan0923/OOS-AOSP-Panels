@@ -417,20 +417,64 @@ public class ScreenTest {
     }
   }
 
-  @Test public void oplusFeedbackIsOneLiveOptionIndependentOfCombinedQs() throws Exception {
+  @Test public void oplusFeedbackFollowsEitherTargetAndRetainsItsValueWhileHidden() throws Exception {
     try (var host = new TestSystemUiReceiver();
-         var controller = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+         var controller = Robolectric.buildActivity(MainActivity.class)) {
+      host.runtime.channelsHook = true;
+      controller.setup().visible();
       ShadowLooper.idleMainLooper();
-      MaterialSwitch toggle = controller.get().getWindow().getDecorView().findViewWithTag(Protocol.OPLUS_HAPTICS);
-      assertTrue(toggle.isEnabled());
+      View root = controller.get().getWindow().getDecorView();
+      MaterialSwitch qs = root.findViewWithTag("combined_qs");
+      MaterialSwitch channels = root.findViewWithTag("channels");
+      MaterialSwitch toggle = root.findViewWithTag(Protocol.OPLUS_HAPTICS);
+      MaterialCardView card = itemFor(channels);
+      var bottom = card.getShapeAppearanceModel().getBottomLeftCornerSize();
+      var bounds = new android.graphics.RectF(0, 0, card.getWidth(), card.getHeight());
+      float density = root.getResources().getDisplayMetrics().density;
+      assertEquals(28 * density, bottom.getCornerSize(bounds), .5f);
+      assertEquals(View.GONE, itemFor(toggle).getVisibility());
+      assertFalse(toggle.isEnabled());
+
+      channels.performClick();
+      ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
+      assertTrue(toggle.isShown() && toggle.isEnabled());
       assertFalse(toggle.isChecked());
+      assertEquals(4 * density, card.getShapeAppearanceModel().getBottomLeftCornerSize().getCornerSize(bounds), .5f);
+      View icon = settingIcon(toggle);
+      View peer = settingIcon(channels);
+      assertNull(icon.getBackground());
+      assertNotNull(peer.getBackground());
+      assertEquals(peer.getWidth(), icon.getWidth());
+      assertEquals(peer.getPaddingStart(), icon.getPaddingStart());
       toggle.performClick();
       ShadowLooper.idleMainLooper();
       assertTrue(host.runtime.enabled(Protocol.OPLUS_HAPTICS));
+
+      qs.performClick();
+      ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
+      assertTrue(toggle.isShown() && toggle.isChecked());
+      channels.performClick();
+      ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
+      assertTrue(toggle.isShown() && toggle.isEnabled());
+      qs.performClick();
+      ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
+      assertEquals(View.GONE, itemFor(toggle).getVisibility());
+      assertFalse(toggle.isEnabled());
+      assertEquals(bottom, card.getShapeAppearanceModel().getBottomLeftCornerSize());
+      assertTrue(host.runtime.enabled(Protocol.OPLUS_HAPTICS));
+
+      qs.performClick();
+      ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
+      assertTrue(toggle.isShown() && toggle.isChecked());
       toggle.performClick();
       ShadowLooper.idleMainLooper();
       assertFalse(host.runtime.enabled(Protocol.OPLUS_HAPTICS));
     }
+  }
+
+  private View settingIcon(MaterialSwitch toggle) {
+    ViewGroup row = (ViewGroup)toggle.getParent();
+    return ((ViewGroup)row.getChildAt(0)).getChildAt(0);
   }
 
   @Test public void screenshotListOptionsSurviveRecreationWithoutSystemUi() throws Exception {
@@ -966,8 +1010,12 @@ public class ScreenTest {
       for (int i = 0; i < group.getChildCount(); i++) assertLabelsFit(group.getChildAt(i));
   }
 
-  @Test public void settingsFollowSectionOrderWithRoundedOutsideCorners() {
-    try (var controller = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+  @Test public void settingsFollowSectionOrderWithRoundedOutsideCorners() throws Exception {
+    try (var host = new TestSystemUiReceiver();
+         var controller = Robolectric.buildActivity(MainActivity.class)) {
+      host.runtime.channelsHook = true;
+      host.preferences.edit().putBoolean("channels", true).apply();
+      controller.setup().visible();
       ShadowLooper.idleMainLooper();
       MainActivity activity = controller.get();
       View root = activity.getWindow().getDecorView();

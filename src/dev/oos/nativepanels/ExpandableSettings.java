@@ -3,20 +3,32 @@ package dev.oos.nativepanels;
 import android.animation.ValueAnimator;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.LinearLayout;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /** One animation per group so the QS options and OOS section can slide in opposite directions. */
 final class ExpandableSettings {
-  private final LinearLayout group;
-  private final String preference;
-  private final boolean showWhenEnabled;
+  private final View group;
+  private final BooleanSupplier shouldShow;
+  private final Consumer<Boolean> visibilityChanged;
   private boolean hidden;
   private ValueAnimator motionAnimator;
 
-  ExpandableSettings(LinearLayout group, String preference, boolean showWhenEnabled) {
+  ExpandableSettings(View group, BooleanSupplier shouldShow) {
+    this(group, shouldShow, null);
+  }
+
+  ExpandableSettings(View group, BooleanSupplier shouldShow, Consumer<Boolean> visibilityChanged) {
     this.group = group;
-    this.preference = preference;
-    this.showWhenEnabled = showWhenEnabled;
+    this.shouldShow = shouldShow;
+    this.visibilityChanged = visibilityChanged;
+  }
+
+  private void setVisible(boolean visible) {
+    int visibility = visible ? View.VISIBLE : View.GONE;
+    if (group.getVisibility() == visibility) return;
+    group.setVisibility(visibility);
+    if (visibilityChanged != null) visibilityChanged.accept(visible);
   }
 
   void cancel() {
@@ -28,10 +40,7 @@ final class ExpandableSettings {
   }
 
   void refresh(boolean animate) {
-    boolean enabled = CombinedQsSettings.LAUNCHER_SHAPE.equals(preference)
-        ? LauncherIconShape.read(group.getContext()) != LauncherIconShape.SYSTEM
-        : CombinedQsSettings.enabled(group.getContext(), preference);
-    boolean hide = enabled != showWhenEnabled;
+    boolean hide = !shouldShow.getAsBoolean();
     if (hide == hidden) return;
     hidden = hide;
     int runningHeight = group.getLayoutParams().height;
@@ -46,7 +55,7 @@ final class ExpandableSettings {
       group.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
       lp.height = -2; group.setLayoutParams(lp);
       group.setAlpha(1f);
-      group.setVisibility(hide ? View.GONE : View.VISIBLE);
+      setVisible(!hide);
       return;
     }
     // A single clipped container also moves the settings below it. On reversal,
@@ -56,7 +65,7 @@ final class ExpandableSettings {
       View parent = (View)group.getParent();
       width = parent.getWidth() - parent.getPaddingStart() - parent.getPaddingEnd();
     }
-    group.setVisibility(View.VISIBLE);
+    setVisible(true);
     group.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
         View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
     int to = hide ? 0 : group.getMeasuredHeight();
@@ -76,7 +85,7 @@ final class ExpandableSettings {
     animator.addListener(new android.animation.AnimatorListenerAdapter() {
       @Override public void onAnimationEnd(android.animation.Animator ended) {
         motionAnimator = null;
-        group.setVisibility(hide ? View.GONE : View.VISIBLE);
+        setVisible(!hide);
         lp.height = -2; group.setLayoutParams(lp);
         group.setAlpha(1f);
         group.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
