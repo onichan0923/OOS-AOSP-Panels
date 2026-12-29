@@ -943,15 +943,15 @@ public final class MainActivity extends AppCompatActivity {
     retry.setOnClickListener(v -> frameworkScope.request());
   }
 
-  private record HostLabels(String tag, int requesting, int setup, int restart, int ready, int failed) {}
+  private record HostLabels(String tag, int requesting, int setup, int restart, int failed) {}
   private static final HostLabels SCREENSHOT = new HostLabels("screenshot", R.string.screenshot_scope_requesting,
-      R.string.screenshot_scope_setup, R.string.restart_screenshot, R.string.screenshot_restarted, R.string.screenshot_restart_failed);
+      R.string.screenshot_scope_setup, R.string.restart_screenshot, R.string.screenshot_restart_failed);
   private static final HostLabels LAUNCHER = new HostLabels("launcher", R.string.launcher_scope_requesting,
-      R.string.launcher_scope_setup, R.string.restart_launcher, R.string.launcher_restarted, R.string.launcher_restart_failed);
+      R.string.launcher_scope_setup, R.string.restart_launcher, R.string.launcher_restart_failed);
   private static final HostLabels APP_INFO = new HostLabels("appInfo", R.string.app_info_scope_requesting,
-      R.string.app_info_scope_setup, R.string.restart_settings, R.string.settings_restarted, R.string.settings_restart_failed);
+      R.string.app_info_scope_setup, R.string.restart_settings, R.string.settings_restart_failed);
   private static final HostLabels SHARE = new HostLabels("share", R.string.share_scope_requesting,
-      R.string.share_scope_setup, R.string.restart_share, R.string.share_restarted, R.string.share_restart_failed);
+      R.string.share_scope_setup, R.string.restart_share, R.string.share_restart_failed);
 
   private void updateHostScope(OptionalSettingsScope.State state, OptionalSettingsScope scope) {
     HostLabels labels = scope == appInfoScope ? APP_INFO : scope == shareScope ? SHARE
@@ -961,10 +961,9 @@ public final class MainActivity extends AppCompatActivity {
     if (status == null) return;
     MaterialButton retry = pageHost.findViewWithTag(tag + "_scope_retry");
     int text = switch (state) {
-      case OFF, ADDED -> 0;
+      case OFF, ADDED, READY -> 0;
       case CONNECTING -> R.string.permission_scope_connecting;
       case REQUESTING -> labels.requesting();
-      case READY -> labels.ready();
       case ROOT_PENDING -> R.string.root_pending;
       case ROOT_DENIED -> R.string.root_denied;
       case ROOT_TIMEOUT -> R.string.root_timeout;

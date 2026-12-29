@@ -480,16 +480,20 @@ public class LauncherIconRefreshTest {
     try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       screen.get().getWindow().getDecorView().findViewWithTag(SettingsPage.LAUNCHER).performClick();
       settle();
-      android.widget.Button button = screen.get().getWindow().getDecorView().findViewWithTag("launcher_restart");
+      var root = screen.get().getWindow().getDecorView();
+      android.widget.Button button = root.findViewWithTag("launcher_restart");
+      var status = root.findViewWithTag("launcher_scope_status");
       assertEquals(screen.get().getString(R.string.restart_launcher), button.getText());
       assertTrue(button.isShown());
       button.performClick();
+      assertTrue(status.isShown());
       assertFalse(button.isEnabled());
       scope.restart();
       assertEquals(1, jobs.size());
       jobs.get(0).completed(RootRestart.Result.REQUESTED);
       settle();
       assertFalse(button.isShown());
+      assertFalse(status.isShown());
       assertEquals(OptionalSettingsScope.State.READY, scope.state());
       scope.request(); // Shape changes are delivered live to an already scoped launcher.
       assertFalse(button.isShown());
