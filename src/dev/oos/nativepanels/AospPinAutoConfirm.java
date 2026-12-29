@@ -1,10 +1,12 @@
 package dev.oos.nativepanels;
 
 import static androidx.constraintlayout.widget.ConstraintSet.VISIBILITY_MODE_IGNORE;
+import android.content.Context;
 import android.view.View;
 import io.github.libxposed.api.XposedInterface;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Collections;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -14,6 +16,7 @@ final class AospPinAutoConfirm {
   private static final long PIN_LENGTH_UNAVAILABLE = -1;
   private final Set<Object> controllers = Collections.newSetFromMap(new WeakHashMap<>());
   private Field length;
+  private Method currentUser, numericLength;
   volatile boolean ready;
 
   void install(PanelRuntime runtime) {
@@ -35,7 +38,42 @@ final class AospPinAutoConfirm {
             return chain.proceed();
           });
       ready = true;
-    } catch (ReflectiveOperationException | RuntimeException unavailable) { /* Leave the system setting intact. */ }
+    } catch (ReflectiveOperationException | RuntimeException unavailable) { return; }
+
+    // Optional on other ROMs. AOSP and fixed PINs do not depend on either method.
+    try {
+      resolveQuickUnlock(runtime.type("com.android.keyguard.KeyguardUpdateMonitor"),
+          runtime.type("com.oplus.keyguard.utils.KeyguardPasswordUtils"));
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) { /* Manual fallback. */ }
+  }
+
+  void resolveQuickUnlock(Class<?> monitor, Class<?> utils) throws NoSuchMethodException {
+    Method user = Reflect.method(monitor, "getCurrentUser");
+    Method numeric = Reflect.method(utils, "getNumericPwdLength", Context.class, int.class);
+    if (!Modifier.isStatic(user.getModifiers()) || user.getReturnType() != int.class
+        || !Modifier.isStatic(numeric.getModifiers()) || numeric.getReturnType() != int.class) return;
+    currentUser = user;
+    numericLength = numeric;
+  }
+
+  // Use the same per-user metadata as OPlus Quick Unlock once at creation, never on a key press.
+  private void supplyMissingLength(Object controller, Object securityMode) throws ReflectiveOperationException {
+    if (AospCredentialBouncer.fixedPinIndex(securityMode) == AospCredentialBouncer.FIXED_SIX_INDEX) {
+      length.setLong(controller, 6);
+      return;
+    }
+    if (numericLength == null || !(securityMode instanceof Enum<?> mode) || !"PIN".equals(mode.name())
+        || AospCredentialBouncer.modeIndex(mode) != 2) return;
+    Class<?> type = length.getDeclaringClass();
+    if (Reflect.field(type, "mSecurityMode").get(controller) != mode
+        || !(Reflect.field(type, "mOkButton").get(controller) instanceof View button)) return;
+    Object users = Reflect.field(type, "mSelectedUserInteractor").get(controller);
+    if (users == null) return;
+    int selected = (int) Reflect.method(users.getClass(), "getSelectedUserId").invoke(users);
+    if (selected < 0 || selected != (int) currentUser.invoke(null)) return;
+    int reported = (int) numericLength.invoke(null, button.getContext(), selected);
+    // OPlus uses separate modes for 4 and 6 digits and allows up to 16 for a custom PIN.
+    if (reported > 6 && reported <= 16) length.setLong(controller, reported);
   }
 
   void track(Object controller, Object securityMode, boolean enabled) {
@@ -43,12 +81,9 @@ final class AospPinAutoConfirm {
     controllers.add(controller);
     if (!enabled) return;
     try {
-      // Before first unlock LockSettings can withhold the PIN length. OPlus selects
-      // PINSix explicitly for the current user. Supply that mode's length only to
-      // this newly created controller, before SystemUI configures its own actions.
-      if (length.getLong(controller) == PIN_LENGTH_UNAVAILABLE
-          && AospCredentialBouncer.fixedPinIndex(securityMode) == AospCredentialBouncer.FIXED_SIX_INDEX)
-        length.setLong(controller, 6);
+      // LockSettings may not have the length before first unlock. Only fill its
+      // unavailable sentinel on this new controller, before SystemUI configures the keys.
+      if (length.getLong(controller) == PIN_LENGTH_UNAVAILABLE) supplyMissingLength(controller, securityMode);
       if (!eligible(controller)) return;
       Class<?> type = length.getDeclaringClass();
       if (!(Reflect.field(type, "mBackspaceKey").get(controller) instanceof View delete)
@@ -70,8 +105,8 @@ final class AospPinAutoConfirm {
         mode.invoke(constraints, delete.getId(), VISIBILITY_MODE_IGNORE);
         mode.invoke(constraints, enter.getId(), VISIBILITY_MODE_IGNORE);
       }
-    } catch (ReflectiveOperationException | RuntimeException unavailable) {
-      // An unfamiliar keyboard layout keeps its own visibility handling.
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+      // Unknown vendor APIs and layouts keep SystemUI's own behavior.
     }
   }
 

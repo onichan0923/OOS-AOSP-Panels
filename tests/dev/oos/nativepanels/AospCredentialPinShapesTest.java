@@ -2,6 +2,7 @@ package dev.oos.nativepanels;
 
 import static org.junit.Assert.*;
 import android.app.Activity;
+import android.content.Context;
 import android.graphics.Canvas;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -28,7 +29,24 @@ public class AospCredentialPinShapesTest {
 
   private static final class Controller {
     long mPinLength = -1;
+    FixedMode mSecurityMode = FixedMode.PIN;
+    Users mSelectedUserInteractor = new Users();
     View mBackspaceKey, mOkButton;
+  }
+
+  private static final class Users {
+    int selected = 10;
+    int getSelectedUserId() { return selected; }
+  }
+
+  private static final class QuickUnlock {
+    static int reported, reads;
+    static int getCurrentUser() { return 10; }
+    static int getNumericPwdLength(Context context, int user) {
+      reads++;
+      if (context == null || user != 10 || reported == -2) throw new IllegalStateException();
+      return reported;
+    }
   }
 
   private static AospPinAutoConfirm autoConfirm() throws Exception {
@@ -51,7 +69,7 @@ public class AospCredentialPinShapesTest {
     assertFalse(feature.eligible(new Object()));
   }
 
-  @Test public void firstUnlockUsesOnlyTheVerifiedFixedSixModeWhenLengthIsUnavailable() throws Exception {
+  @Test public void firstUnlockRespectsTheVerifiedFixedSixModeWithoutVendorApis() throws Exception {
     var feature = autoConfirm();
     Keypad pad = new Keypad(-1);
     feature.track(pad.controller, FixedMode.PINSix, true);
@@ -87,6 +105,47 @@ public class AospCredentialPinShapesTest {
       assertEquals(length, controller.mPinLength);
       assertEquals(length >= 6, feature.eligible(controller));
     }
+  }
+
+  @Test public void customFirstUnlockUsesTheVendorLengthOnlyAtBinding() throws Exception {
+    var feature = autoConfirm();
+    feature.resolveQuickUnlock(QuickUnlock.class, QuickUnlock.class);
+    QuickUnlock.reads = 0;
+    for (int reported : new int[]{7, 8, 16, -2, -1, 0, 4, 5, 6, 17, Integer.MAX_VALUE}) {
+      Keypad pad = new Keypad(-1);
+      QuickUnlock.reported = reported;
+      int previous = QuickUnlock.reads;
+      feature.track(pad.controller, FixedMode.PIN, true);
+      boolean eligible = reported >= 7 && reported <= 16;
+      assertEquals(eligible ? reported : -1, pad.controller.mPinLength);
+      assertEquals(eligible, feature.eligible(pad.controller));
+      assertEquals(eligible ? ConstraintSet.VISIBILITY_MODE_IGNORE : ConstraintSet.VISIBILITY_MODE_NORMAL,
+          pad.portrait.getVisibilityMode(pad.enter.getId()));
+      assertEquals(previous + 1, QuickUnlock.reads);
+    }
+  }
+
+  @Test public void vendorLookupSkipsDisabledKnownMismatchedAndOtherUsers() throws Exception {
+    var feature = autoConfirm();
+    feature.resolveQuickUnlock(QuickUnlock.class, QuickUnlock.class);
+    QuickUnlock.reported = 8;
+    QuickUnlock.reads = 0;
+    Keypad pad = new Keypad(-1);
+    feature.track(pad.controller, FixedMode.PIN, false);
+    for (FixedMode mode : FixedMode.values()) {
+      if (mode != FixedMode.PIN && mode != FixedMode.PINSix) feature.track(pad.controller, mode, true);
+    }
+    pad.controller.mSecurityMode = FixedMode.SimPin;
+    feature.track(pad.controller, FixedMode.PIN, true);
+    pad.controller.mSecurityMode = FixedMode.PIN;
+    pad.controller.mSelectedUserInteractor.selected = 0;
+    feature.track(pad.controller, FixedMode.PIN, true);
+    assertEquals(-1, pad.controller.mPinLength);
+    pad.controller.mSelectedUserInteractor.selected = 10;
+    pad.controller.mPinLength = 7;
+    feature.track(pad.controller, FixedMode.PIN, true);
+    assertEquals(7, pad.controller.mPinLength);
+    assertEquals(0, QuickUnlock.reads);
   }
 
   private final class Keypad {
