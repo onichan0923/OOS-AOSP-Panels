@@ -214,6 +214,7 @@
     <string name="launcher_shape">Home screen icon shape</string>
     <string name="launcher_presets">Also apply to default OPlus icons</string>
     <string name="system_icon_mask">Also apply to system icons</string>
+    <string name="system_icon_mask_desc">Also change icons that use the system mask, such as app splash screen icons</string>
     <string name="framework_scope_requesting">Approve System Framework in the LSPosed scope request.</string>
     <string name="framework_scope_setup">Tap Continue setup or select System Framework in LSPosed, then restart your phone.</string>
     <string name="framework_scope_reboot">Restart your phone after granting System Framework access for the first time.</string>

@@ -48,7 +48,12 @@ public class HomeTitleTest {
       Bitmap original = draw(title);
       Bitmap number = draw(version);
       assertEquals(japanese ? "しらさぎ" : "Shirasagi", label);
-      if (japanese) assertWordmark(title, original);
+      if (japanese) {
+        assertWordmark(title, original);
+      } else {
+        assertEquals(900, title.getTypeface().getWeight());
+        assertTrue(title.getTypeface().isItalic());
+      }
       assertTrue(version.getTop() >= title.getBottom());
       assertTrue(version.getText().toString().startsWith(GitHubUpdates.INSTALLED_LABEL));
       float x = version.getWidth() / 2f, y = version.getHeight() / 2f;
@@ -70,6 +75,15 @@ public class HomeTitleTest {
       // The resting title is shifted intact, with no resampling or overlap.
       Bitmap text = Bitmap.createBitmap(original, plain.left, 0, plain.width(), original.getHeight());
       assertTrue(text.sameAs(Bitmap.createBitmap(bird, group.left, 0, plain.width(), bird.getHeight())));
+      int textEnd = group.left + plain.width();
+      Rect egret = bounds(Bitmap.createBitmap(bird, textEnd, 0, group.right - textEnd, bird.getHeight()));
+      assertTrue(egret.left > 0);
+      assertEquals(title.getHeight() / 2f, egret.exactCenterY(), 2f);
+      if (japanese) {
+        // Visible spans in the original sign, excluding transparent vector margins.
+        assertEquals(762f / 1107f, (float)egret.width() / plain.width(), .02f);
+        assertEquals(329f / 349f, (float)egret.height() / plain.height(), .03f);
+      }
       assertEquals(label, title.getText().toString());
       assertTrue(number.sameAs(draw(version)));
 

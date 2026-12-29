@@ -211,6 +211,7 @@
     <string name="launcher_shape">桌面圖示形狀</string>
     <string name="launcher_presets">也套用到歐加預設圖示</string>
     <string name="system_icon_mask">也套用到系統圖示</string>
+    <string name="system_icon_mask_desc">套用到使用系統遮罩的圖示，例如應用程式啟動畫面上的圖示</string>
     <string name="framework_scope_requesting">請在 LSPosed 的作用域請求中允許「系統框架」。</string>
     <string name="framework_scope_setup">點選「繼續設定」，或在 LSPosed 中勾選「系統框架」，然後重新啟動手機。</string>
     <string name="framework_scope_reboot">首次允許「系統框架」後，請重新啟動手機。</string>

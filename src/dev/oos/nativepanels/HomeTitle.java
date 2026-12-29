@@ -6,7 +6,9 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.graphics.fonts.FontStyle;
 import android.os.SystemClock;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
@@ -18,6 +20,8 @@ import com.google.android.material.textview.MaterialTextView;
 final class HomeTitle extends MaterialTextView {
   private static final String EGRET = "egret";
   private static final int TAPS = 7, MAX_GAP_MS = 700;
+  // The egret and wordmark viewports use the same units in the original artwork.
+  private static final float EGRET_HEIGHT_RATIO = 332.5f / 352f;
   private final SharedPreferences preferences;
   private final Drawable wordmark, egret;
   private ValueAnimator flight;
@@ -30,6 +34,8 @@ final class HomeTitle extends MaterialTextView {
     preferences = context.getSharedPreferences("home_title", Context.MODE_PRIVATE);
     showingEgret = preferences.getBoolean(EGRET, false);
     boolean japanese = "ja".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
+    setTypeface(japanese ? Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        : Typeface.create(Typeface.SANS_SERIF, FontStyle.FONT_WEIGHT_BLACK, true));
     wordmark = japanese ? context.getDrawable(R.drawable.shirasagi_wordmark).mutate() : null;
     egret = context.getDrawable(R.drawable.shirasagi_egret).mutate();
   }
@@ -104,7 +110,8 @@ final class HomeTitle extends MaterialTextView {
 
     int save = canvas.save();
     if (phase > 0 && phase < 2) {
-      float birdHeight = .82f * Math.min(getLineHeight(), h);
+      int titleHeight = wordmark != null ? wordmark.getBounds().height() : Math.min(getLineHeight(), h);
+      float birdHeight = EGRET_HEIGHT_RATIO * titleHeight;
       float birdWidth = birdHeight * egret.getIntrinsicWidth() / egret.getIntrinsicHeight();
       float gap = .32f * birdHeight;
       float fit = Math.min(1f, w / (titleWidth + gap + birdWidth));

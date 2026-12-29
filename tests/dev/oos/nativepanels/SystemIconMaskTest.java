@@ -186,6 +186,8 @@ public class SystemIconMaskTest {
       View root = screen.get().getWindow().getDecorView();
       toggle = root.findViewWithTag(CombinedQsSettings.SYSTEM_ICON_MASK);
       assertTrue(toggle.isShown());
+      assertEquals(app.getString(R.string.system_icon_mask) + "\n" + app.getString(R.string.system_icon_mask_desc),
+          toggle.getContentDescription());
       assertFalse(toggle.isChecked());
       assertTrue(requests.isEmpty());
       toggle.performClick();

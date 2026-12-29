@@ -212,6 +212,7 @@
     <string name="launcher_shape">ホーム画面のアイコンの形</string>
     <string name="launcher_presets">OPlus の標準アイコンにも適用</string>
     <string name="system_icon_mask">システムアイコンにも適用</string>
+    <string name="system_icon_mask_desc">アプリの起動画面など、システムのマスクを使う場所に反映</string>
     <string name="framework_scope_requesting">LSPosed のスコープ要求で「システムフレームワーク」を許可してください。</string>
     <string name="framework_scope_setup">「設定を続ける」をタップするか、LSPosed で「システムフレームワーク」を選択し、端末を再起動してください。</string>
     <string name="framework_scope_reboot">初めて「システムフレームワーク」を許可した後は、端末を再起動してください。</string>

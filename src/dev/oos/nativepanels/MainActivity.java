@@ -373,7 +373,6 @@ public final class MainActivity extends AppCompatActivity {
     title.setText(R.string.launcher_name);
     title.setTextSize(30);
     title.setTag("home_title");
-    title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
     title.setTextColor(color(com.google.android.material.R.attr.colorOnSurface));
     title.setIncludeFontPadding(false);
     title.setGravity(Gravity.CENTER);
@@ -779,8 +778,8 @@ public final class MainActivity extends AppCompatActivity {
     LinearLayout options = column();
     addFeatureRow(options, CombinedQsSettings.LAUNCHER_PRESETS, R.string.launcher_presets, 0,
         R.drawable.ic_apps, true);
-    addFeatureRow(options, CombinedQsSettings.SYSTEM_ICON_MASK, R.string.system_icon_mask, 0,
-        R.drawable.ic_baseline_devices_24, true);
+    addFeatureRow(options, CombinedQsSettings.SYSTEM_ICON_MASK, R.string.system_icon_mask,
+        R.string.system_icon_mask_desc, R.drawable.ic_baseline_devices_24, true);
     addScopeControls(options, "framework");
     body.addView(options, new LinearLayout.LayoutParams(-1, -2));
     groups.add(new ExpandableSettings(options, () -> LauncherIconShape.read(this) != LauncherIconShape.SYSTEM));
