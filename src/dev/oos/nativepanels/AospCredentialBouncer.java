@@ -34,6 +34,7 @@ final class AospCredentialBouncer {
   private final Set<Object> selectedModes = new HashSet<>();
   private final Map<Resources, Configuration> profiles = new WeakHashMap<>();
   private final AospBouncerBack back = new AospBouncerBack();
+  private final AospFingerprintPrompt fingerprintPrompt = new AospFingerprintPrompt(this);
   private final AospPasswordIme passwordIme = new AospPasswordIme(back::exiting);
   final AospPinAutoConfirm autoConfirm = new AospPinAutoConfirm();
   private final Set<Object> themedInflaters = java.util.Collections.synchronizedSet(
@@ -140,6 +141,7 @@ final class AospCredentialBouncer {
     messages.install(runtime);
     autoConfirm.install(runtime);
     back.install(runtime);
+    fingerprintPrompt.install(runtime, inflated);
     // Install the factory guard first. Until a verified native selection, it is inert.
     runtime.module.hook(create).setId("native-panels:credential-native-controller")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
@@ -238,6 +240,10 @@ final class AospCredentialBouncer {
     runtime.module.hook(select).setId("native-panels:credential-native-inflate")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
           if (!ready || !Boolean.TRUE.equals(enabled)) return chain.proceed();
+          if (fingerprintPrompt.useSystemPage(chain.getArg(1), chain.getArg(0))) {
+            surface.entering.clear();
+            return chain.proceed();
+          }
           if (fixedPinIndex(chain.getArg(0)) >= 0) {
             Context host;
             Object parent;
@@ -442,6 +448,7 @@ final class AospCredentialBouncer {
     return "ready=" + ready + " enabled=" + enabled + " selections=" + selections
         + " controllers=" + controllers + " fixedInflations=" + fixedInflations
         + " layouts=" + layoutUpdates + " density=" + windowDensity + back.report() + passwordIme.report()
-        + " mode=" + lastMode + " error=" + (problem.isEmpty() ? "none" : problem) + "\n" + layout.report();
+        + fingerprintPrompt.report() + " mode=" + lastMode
+        + " error=" + (problem.isEmpty() ? "none" : problem) + "\n" + layout.report();
   }
 }
