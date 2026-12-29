@@ -70,6 +70,68 @@ public class AospCredentialMotionTest {
   }
 
   enum Mode { Correct, Wrong }
+
+  @Test public void pinRisesAsOneLayerOnlyOnceAndEndsCleanlyOnInterruption() {
+    Key key = new Key(activity);
+    screen.addView(key);
+    var clock = ValueAnimator.ofFloat(0, 1);
+    var entrance = new AospPinMotion.Entrance(screen, clock);
+    entrance.onViewAttachedToWindow(screen);
+    entrance.onPreDraw();
+    assertEquals(250, clock.getDuration());
+    assertEquals(0, screen.getAlpha(), 0);
+    assertEquals(48, screen.getTranslationY(), 0);
+    clock.setCurrentPlayTime(125);
+    float halfway = screen.getAlpha();
+    assertTrue(halfway > 0 && halfway < 1);
+    assertEquals(48 * (1 - halfway), screen.getTranslationY(), .01f);
+    entrance.onPreDraw();
+    assertEquals(halfway, screen.getAlpha(), 0);
+    assertEquals(1, key.getAlpha(), 0);
+    assertEquals(0, key.getTranslationY(), 0);
+    assertFalse(key.mAnimator.mExpandAnimatorSet.isStarted());
+    flipper.setDisplayedChild(1);
+    entrance.onPreDraw();
+    assertFalse(clock.isStarted());
+    assertEquals(1, screen.getAlpha(), 0);
+    assertEquals(0, screen.getTranslationY(), 0);
+    flipper.setDisplayedChild(0);
+    entrance.onPreDraw();
+    assertTrue(clock.isStarted());
+    entrance.onViewDetachedFromWindow(screen);
+    assertFalse(clock.isStarted());
+    assertEquals(1, screen.getAlpha(), 0);
+    assertEquals(0, screen.getTranslationY(), 0);
+  }
+
+  @Test public void sharedTopLockRestoresAfterTheLastPageAndKeepsOemStateChanges() {
+    var icon = new FrameLayout(activity);
+    icon.setClickable(true);
+    icon.setLongClickable(true);
+    icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+    icon.setTransitionAlpha(.75f);
+    AospBouncerSurface.LockIcon.hide(icon);
+    AospBouncerSurface.LockIcon.hide(icon);
+    icon.setAlpha(.4f);
+    AospBouncerSurface.LockIcon.release(icon);
+    assertEquals(0, icon.getTransitionAlpha(), 0);
+    assertFalse(icon.isClickable());
+    assertFalse(icon.isLongClickable());
+    assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, icon.getImportantForAccessibility());
+    icon.setVisibility(View.INVISIBLE);
+    AospBouncerSurface.LockIcon.release(icon);
+    assertEquals(View.INVISIBLE, icon.getVisibility());
+    assertEquals(.4f, icon.getAlpha(), 0);
+    assertEquals(.75f, icon.getTransitionAlpha(), 0);
+    assertTrue(icon.isClickable());
+    assertTrue(icon.isLongClickable());
+    assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES, icon.getImportantForAccessibility());
+    AospBouncerSurface.LockIcon.hide(icon);
+    icon.setTransitionAlpha(.3f);
+    AospBouncerSurface.LockIcon.release(icon);
+    assertEquals(.3f, icon.getTransitionAlpha(), 0);
+  }
+
   static final class Dot {
     float alpha = 1, translationY, radius = 8;
   }

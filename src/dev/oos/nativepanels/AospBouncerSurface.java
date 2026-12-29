@@ -8,6 +8,7 @@ import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 import android.widget.ViewFlipper;
 import java.lang.reflect.Method;
+import java.util.WeakHashMap;
 
 /** Keep the AOSP scrim behind the content scaled by the system's predictive Back callback. */
 final class AospBouncerSurface {
@@ -74,12 +75,49 @@ final class AospBouncerSurface {
     return content;
   }
 
+  // The OPlus lock is a sibling of the bouncer, shared by every flipper page.
+  // Keep its controller's own alpha, visibility and animation state intact.
+  static final class LockIcon {
+    private static final WeakHashMap<View, LockIcon> hidden = new WeakHashMap<>();
+    private final float alpha;
+    private final int accessibility;
+    private final boolean clickable, longClickable;
+    private int users;
+
+    private LockIcon(View view) {
+      alpha = view.getTransitionAlpha();
+      accessibility = view.getImportantForAccessibility();
+      clickable = view.isClickable();
+      longClickable = view.isLongClickable();
+    }
+
+    static void hide(View view) {
+      if (hidden.computeIfAbsent(view, LockIcon::new).users++ != 0) return;
+      view.setTransitionAlpha(0f);
+      view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+      view.setClickable(false);
+      view.setLongClickable(false);
+    }
+
+    static void release(View view) {
+      LockIcon state = hidden.get(view);
+      if (state == null || --state.users > 0) return;
+      hidden.remove(view);
+      if (view.getTransitionAlpha() == 0f) view.setTransitionAlpha(state.alpha);
+      if (view.getImportantForAccessibility() == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS)
+        view.setImportantForAccessibility(state.accessibility);
+      if (state.clickable) view.setClickable(true);
+      if (state.longClickable) view.setLongClickable(true);
+    }
+  }
+
   static final class Binding implements View.OnAttachStateChangeListener, ViewTreeObserver.OnGlobalLayoutListener {
     private final View screen;
     private final int outerId, contentId;
     private final Surface surface;
     private final Surface transparent = new Surface(0);
-    private View host, content;
+    private View host, content, lockIcon;
+    private boolean iconHidden;
     private ViewTreeObserver observer;
 
     Binding(View screen, int outerId, int contentId, int color) {
@@ -101,6 +139,11 @@ final class AospBouncerSurface {
         if (outerId != 0 && ancestor.getId() == outerId) { host = ancestor; break; }
       }
       // On layouts without a dedicated bouncer parent, keep the original placement.
+      if (host != null && host.getParent() instanceof View parent) {
+        View icon = AospCredentialLayout.find(parent, "lock_icon_view");
+        if (icon != null && icon.getParent() == parent
+            && "com.android.keyguard.OplusLockIconView".equals(icon.getClass().getName())) lockIcon = icon;
+      }
       if (host == null) {
         host = content != null ? content : screen;
         content = null;
@@ -116,6 +159,10 @@ final class AospBouncerSurface {
           && flipper.getCurrentView() != screen)) {
         restore();
       } else {
+        if (lockIcon != null && !iconHidden) {
+          LockIcon.hide(lockIcon);
+          iconHidden = true;
+        }
         surface.apply(host);
         // The security container can supply its own opaque fallback when blur is off.
         if (content != null && content.getBackground() != null) transparent.apply(content);
@@ -124,6 +171,10 @@ final class AospBouncerSurface {
 
     // A SIM view can reuse the same flipper. Never leave the credential scrim behind.
     private void restore() {
+      if (iconHidden) {
+        LockIcon.release(lockIcon);
+        iconHidden = false;
+      }
       transparent.restore(content);
       surface.restore(host);
     }
@@ -134,6 +185,7 @@ final class AospBouncerSurface {
       observer = null;
       host = null;
       content = null;
+      lockIcon = null;
     }
   }
 }
