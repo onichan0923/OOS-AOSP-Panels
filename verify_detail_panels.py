@@ -96,6 +96,9 @@ check(body(guts, "initializeNotificationInfo"), "->isBlockable()Z", "->ALL:Landr
 check(body(read(rows + "NotificationInfo"), "bindInlineControls"), "->mIsNonblockable:Z")
 check(body(read(rows + "NotificationGuts"), "onDraw"), "->mBackground:Landroid/graphics/drawable/Drawable;")
 check(body(read(rows + "NotificationGuts"), "setGutsContent"), "->removeAllViews()", "->addView(")
+check(read(rows + "ExpandableNotificationRow"), " getCustomClipPath(Landroid/view/View;)Landroid/graphics/Path;")
+check(body(read(rows + "ExpandableNotificationRow"), "getCustomClipPath"), "/NotificationGuts;", "->getClipPath(Z)")
+check(body(read(rows + "ExpandableOutlineView"), "drawChild"), "->getCustomClipPath(", "->clipPath(")
 check(body(read(rows + "ActivatableNotificationView"), "applyRoundnessAndInvalidate"),
       "->mBackgroundNormal:", "->getTopCornerRadius()", "->getBottomCornerRadius()", "->setRadius(")
 background = read(rows + "NotificationBackgroundView")

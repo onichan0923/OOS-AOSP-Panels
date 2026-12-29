@@ -2,9 +2,14 @@ package one.dot.couiexpressive.hooks.systemui;
 
 import android.text.Editable;
 import android.text.TextWatcher;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /** Test double for the runtime surface exposed through COE's section label. */
 public class NotificationHook {
+  public final Map<Object, DrawState> drawStates = new WeakHashMap<>();
+  public record DrawState(float[] getCornerRadii) {}
+
   public boolean enableCustomNotificationMonetBackground = true;
   public String notificationLightMonetColor = "system_accent2_100";
   public String notificationDarkMonetColor = "system_accent3_800";

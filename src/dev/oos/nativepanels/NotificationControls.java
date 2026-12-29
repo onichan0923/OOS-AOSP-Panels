@@ -1,8 +1,10 @@
 package dev.oos.nativepanels;
 
 import android.content.Context;
+import android.graphics.Path;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
 import io.github.libxposed.api.XposedInterface;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
@@ -15,8 +17,32 @@ final class NotificationControls {
   private static final String ITEM = "com.android.systemui.plugins.statusbar.NotificationMenuRowPlugin$MenuItem";
   private final PanelRuntime runtime;
   private final WeakHashMap<View, Press> origins = new WeakHashMap<>();
+  private String corners = "idle";
+  private boolean clipInstalled;
 
   NotificationControls(PanelRuntime runtime) { this.runtime = runtime; }
+
+  String corners() { return corners; }
+
+  // Only devices with COE corners tighter than the parent mask need this hook.
+  private void installClip() {
+    if (clipInstalled) return;
+    try {
+      Class<?> guts = runtime.type(ROW + "NotificationGuts");
+      Method path = runtime.type(ROW + "ExpandableNotificationRow").getDeclaredMethod("getCustomClipPath", View.class);
+      if (path.getReturnType() != Path.class) return;
+      runtime.module.hook(path).setId("native-panels:notification-controls-clip")
+          .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
+            Object result = chain.proceed();
+            if (result instanceof Path original && chain.getArg(0) instanceof ViewGroup child && guts.isInstance(child))
+              return NotificationControlCorners.clip(child, original);
+            return result;
+          });
+      clipInstalled = true;
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+      // The panel background can still follow the visible card.
+    }
+  }
 
   record Press(WeakReference<Object> entry, int x, int y) {
     boolean matches(Object current, View row) {
@@ -101,7 +127,7 @@ final class NotificationControls {
         || !(runtime.type(Kind.NORMAL.type).isInstance(view) || runtime.type(Kind.PARTIAL.type).isInstance(view)
         || runtime.type(Kind.CONVERSATION.type).isInstance(view))) return null;
     isolateEditor(view);
-    NotificationControlCorners.bind(view);
+    corners = NotificationControlCorners.bind(view, row, runtime.notificationFooter.notificationHook(), this::installClip);
     String type = view.getClass().getSimpleName();
     Method open = Reflect.method(manager.getClass(), "openGuts", View.class, int.class, int.class, contract);
     return new Request(manager, open, item, x, y, type);

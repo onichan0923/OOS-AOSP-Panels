@@ -67,6 +67,7 @@ final class NotificationFooter {
         && clear instanceof View && settings instanceof View;
   }
 
+  Object notificationHook() { return colors.notificationHook(); }
   String state() { return state; }
   String report() { return state + " colors=" + colors.status(); }
 }

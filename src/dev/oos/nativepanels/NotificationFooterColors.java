@@ -14,7 +14,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 
-/** Follow the notification palette COE has loaded in this SystemUI process. */
+/** Observe COE's live notification hook through the section label and follow its palette. */
 final class NotificationFooterColors {
   private static final String HOOK = "one.dot.couiexpressive.hooks.systemui.NotificationHook";
   private WeakReference<Object> source = new WeakReference<>(null);
@@ -22,6 +22,8 @@ final class NotificationFooterColors {
   private Method refresh;
   private Field[] buttons;
   private volatile Tint applied;
+
+  Object notificationHook() { return source.get(); }
 
   void install(PanelRuntime runtime, Class<?> footer, Field... fields) throws ReflectiveOperationException {
     Class<?> header = runtime.type("com.android.systemui.statusbar.notification.stack.SectionHeaderView");

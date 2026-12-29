@@ -129,7 +129,7 @@ final class ChannelPanel {
   String report() {
     return "hook=" + hook + " enabled=" + r.enabled("channels")
         + " presses=" + presses + " last=" + last + installError
-        + (overlay == null ? "" : " overlay=" + overlay.stage);
+        + (overlay == null ? "" : " overlay=" + overlay.stage) + " corners=" + controls.corners();
   }
 
   boolean tryShow(View row) {
