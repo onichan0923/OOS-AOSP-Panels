@@ -973,11 +973,11 @@ public class ScreenTest {
       View root = activity.getWindow().getDecorView();
       float density = activity.getResources().getDisplayMetrics().density;
       String[][] groups = {
-          {"combined_qs", CombinedQsSettings.HOME_BATTERY},
+          {"combined_qs", CombinedQsSettings.HOME_BATTERY, "channels", Protocol.OPLUS_HAPTICS},
           {"internet", "modes", "bluetooth", "media", "users", "privacy", "flashlight"},
-          {"channels", CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, Protocol.LOCK_OVERFLOW, Protocol.LOCK_CAPSULE_COLORS, Protocol.LOCK_CAPSULE_TEXT},
+          {CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, Protocol.LOCK_OVERFLOW, Protocol.LOCK_CAPSULE_COLORS, Protocol.LOCK_CAPSULE_TEXT},
           {Protocol.CLIPBOARD, CombinedQsSettings.SCREENSHOT, Protocol.CLIPBOARD_TOAST},
-          {Protocol.OPLUS_HAPTICS, CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, AppInfoOpenSettingsProvider.KEY,
+          {CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, AppInfoOpenSettingsProvider.KEY,
               CombinedQsSettings.BLUETOOTH_DETAILS, "ime",
               CombinedQsSettings.LAUNCHER_ICONS}
       };

@@ -352,6 +352,8 @@ public final class MainActivity extends AppCompatActivity {
         new Option(Protocol.QS_HIDE_ESTIMATE, R.string.qs_hide_estimate, R.drawable.ic_battery));
     featureNames.put(Protocol.FOOTER, R.string.notification_footer);
     feature(quick, CombinedQsSettings.HOME_BATTERY, R.string.home_battery, 0, R.drawable.ic_battery);
+    feature(quick, "channels", R.string.channels_long_press, 0, R.drawable.ic_channels);
+    feature(quick, Protocol.OPLUS_HAPTICS, R.string.oplus_haptics, R.string.oplus_haptics_desc, R.drawable.ic_vibration);
 
     // Keep the heading and the preview hint inside the animated container.
     LinearLayout oosGroup = column();
@@ -367,7 +369,6 @@ public final class MainActivity extends AppCompatActivity {
     feature(panels, "flashlight", R.string.flashlight, 0, R.drawable.ic_flashlight);
 
     LinearLayout notifications = section(page, R.string.section_notifications);
-    feature(notifications, "channels", R.string.channels_long_press, 0, R.drawable.ic_channels);
     feature(notifications, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, R.string.aosp_credential_bouncer,
         R.string.aosp_credential_bouncer_desc, R.drawable.ic_privacy,
         new Option(Protocol.PIN_AUTO_CONFIRM, R.string.pin_auto_confirm, R.drawable.ic_pin, R.string.pin_auto_confirm_desc));
@@ -385,7 +386,6 @@ public final class MainActivity extends AppCompatActivity {
     feature(previews, Protocol.CLIPBOARD_TOAST, R.string.clipboard_sync_toast, 0, R.drawable.ic_dnd);
 
     LinearLayout system = section(page, R.string.section_system);
-    feature(system, Protocol.OPLUS_HAPTICS, R.string.oplus_haptics, R.string.oplus_haptics_desc, R.drawable.ic_vibration);
     feature(system, CombinedQsSettings.PERMISSION_DIALOG, R.string.permission_dialogs, 0, R.drawable.ic_privacy);
     feature(system, CombinedQsSettings.SHARE_SHEET, R.string.share_sheet, 0, R.drawable.ic_screenshot_share);
     feature(system, AppInfoOpenSettingsProvider.KEY, R.string.app_info_open, 0, R.drawable.ic_app_info);
