@@ -2,16 +2,12 @@ package dev.oos.nativepanels;
 
 import android.content.*;
 import android.content.res.ColorStateList;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.Typeface;
-import android.graphics.drawable.BitmapDrawable;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.ShapeDrawable;
+import android.graphics.drawable.shapes.PathShape;
 import android.graphics.text.LineBreakConfig;
 import android.net.Uri;
 import android.os.*;
@@ -80,7 +76,7 @@ public final class MainActivity extends AppCompatActivity {
   private OnBackPressedCallback back;
   private MaterialButton restartButton;
   private MaterialCardView stateCard;
-  private ImageView stateIcon, stateArrow;
+  private ImageView stateIcon, stateArrow, homeLogo;
   private boolean appliedQs, appliedBattery, revisionChanged, restartRequired;
   private UpdateCheckDialog.Check updates;
   private boolean showIntro;
@@ -364,18 +360,14 @@ public final class MainActivity extends AppCompatActivity {
     }
     page.addView(top);
     // Render the launcher vector directly, without the adaptive icon's overscan.
-    ImageView logo = icon(0, color(com.google.android.material.R.attr.colorOnPrimary));
-    logo.setImageDrawable(new InsetDrawable(getDrawable(R.drawable.ic_panels), -dp(22)));
-    logo.setScaleType(ImageView.ScaleType.FIT_XY);
-    GradientDrawable tile = new GradientDrawable();
-    tile.setColor(color(androidx.appcompat.R.attr.colorPrimary));
-    tile.setCornerRadius(dp(32));
-    logo.setBackground(tile);
-    logo.setTag("home_logo");
+    homeLogo = icon(0, color(com.google.android.material.R.attr.colorOnPrimary));
+    homeLogo.setImageDrawable(new InsetDrawable(getDrawable(R.drawable.ic_panels), -dp(22)));
+    homeLogo.setScaleType(ImageView.ScaleType.FIT_XY);
+    homeLogo.setTag("home_logo");
     var logoParams = new LinearLayout.LayoutParams(dp(100), dp(100));
     logoParams.gravity = Gravity.CENTER_HORIZONTAL;
     logoParams.setMargins(0, dp(4), 0, dp(10));
-    page.addView(logo, logoParams);
+    page.addView(homeLogo, logoParams);
 
     HomeTitle title = new HomeTitle(this);
     title.setText(R.string.launcher_name);
@@ -766,7 +758,11 @@ public final class MainActivity extends AppCompatActivity {
     Runnable update = () -> {
       LauncherIconShape current = LauncherIconShape.read(this);
       value.setText(labels[current.ordinal()]);
-      preview.setImageDrawable(shapePreview(current));
+      boolean system = current == LauncherIconShape.SYSTEM;
+      if (system) preview.setImageResource(R.drawable.ic_combined_qs);
+      else preview.setImageDrawable(shapePreview(current));
+      // The home logo has its own circular fallback. Leave the launcher's default untouched.
+      homeLogo.setBackground(shapePreview(system ? LauncherIconShape.CIRCLE : current));
     };
     update.run();
     var fragments = getSupportFragmentManager();
@@ -798,18 +794,12 @@ public final class MainActivity extends AppCompatActivity {
     addItem(list, body);
   }
 
-  private Drawable shapePreview(LauncherIconShape shape) {
-    Path path = shape.mask();
-    if (path == null) return getDrawable(R.drawable.ic_combined_qs);
-    int size = dp(24);
-    Bitmap thumbnail = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-    Canvas canvas = new Canvas(thumbnail);
-    float scale = size / LauncherIconShape.SIZE;
-    canvas.scale(scale, scale);
-    Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    fill.setColor(android.graphics.Color.WHITE);
-    canvas.drawPath(path, fill);
-    return new BitmapDrawable(getResources(), thumbnail);
+  private ShapeDrawable shapePreview(LauncherIconShape shape) {
+    float size = LauncherIconShape.SIZE;
+    ShapeDrawable icon = new ShapeDrawable(new PathShape(shape.mask(), size, size));
+    icon.getPaint().setAntiAlias(true);
+    icon.getPaint().setColor(color(androidx.appcompat.R.attr.colorPrimary));
+    return icon;
   }
 
   private void ripple(View view) {

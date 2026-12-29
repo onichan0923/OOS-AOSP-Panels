@@ -67,6 +67,62 @@ public class ScreenTest {
     return image;
   }
 
+  @Test @Config(qualifiers = "ja-rJP-w411dp-h891dp-xhdpi")
+  public void homeLogoFollowsOnlySavedShapesAndDefaultsToCircle() throws Exception {
+    try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      settlePage();
+      View root = screen.get().getWindow().getDecorView();
+      View logo = root.findViewWithTag("home_logo");
+      Bitmap circle = drawShape(logo);
+      assertLogoMask(circle, LauncherIconShape.CIRCLE);
+      assertEquals(LauncherIconShape.SYSTEM, LauncherIconShape.read(screen.get()));
+      for (LauncherIconShape shape : LauncherIconShape.values()) {
+        if (shape == LauncherIconShape.SYSTEM) continue;
+        Bitmap before = drawShape(logo);
+        openPage(root, SettingsPage.LAUNCHER);
+        root.findViewWithTag(CombinedQsSettings.LAUNCHER_SHAPE).performClick();
+        AlertDialog picker = (AlertDialog)ShadowDialog.getLatestDialog();
+        picker.getWindow().getDecorView().findViewWithTag(shape).performClick();
+        assertTrue(before.sameAs(drawShape(logo)));
+        picker.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+        settlePage();
+        screen.get().getOnBackPressedDispatcher().onBackPressed();
+        settlePage();
+        assertTrue(logo.isShown());
+        assertLogoMask(drawShape(logo), shape);
+        if (shape == LauncherIconShape.COOKIE_7) captureLayout(root, "home-cookie-ja.png");
+      }
+      screen.recreate();
+      settlePage();
+      root = screen.get().getWindow().getDecorView();
+      logo = root.findViewWithTag("home_logo");
+      assertLogoMask(drawShape(logo), LauncherIconShape.GHOSTISH);
+      openPage(root, SettingsPage.LAUNCHER);
+      root.findViewWithTag(CombinedQsSettings.LAUNCHER_SHAPE).performClick();
+      AlertDialog picker = (AlertDialog)ShadowDialog.getLatestDialog();
+      picker.getButton(DialogInterface.BUTTON_NEUTRAL).performClick();
+      picker.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+      settlePage();
+      screen.get().getOnBackPressedDispatcher().onBackPressed();
+      settlePage();
+      assertTrue(circle.sameAs(drawShape(logo)));
+      assertEquals(LauncherIconShape.SYSTEM, LauncherIconShape.read(screen.get()));
+    }
+  }
+
+  private static void assertLogoMask(Bitmap logo, LauncherIconShape shape) {
+    int size = logo.getWidth();
+    Bitmap mask = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+    Canvas canvas = new Canvas(mask);
+    canvas.scale(size / LauncherIconShape.SIZE, size / LauncherIconShape.SIZE);
+    canvas.drawPath(shape.mask(), new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG));
+    for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) {
+      int expected = Color.alpha(mask.getPixel(x, y));
+      if (expected == 0 || expected == 255)
+        assertEquals(shape.name(), expected, Color.alpha(logo.getPixel(x, y)));
+    }
+  }
+
   @Test public void shapePickerOutlinesFollowTheConcaveEdges() {
     try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       openPage(screen.get().getWindow().getDecorView(), SettingsPage.LAUNCHER);
