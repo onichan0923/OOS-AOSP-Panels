@@ -17,6 +17,9 @@
     <string name="restart_required">System UI restart required</string>
     <string name="diagnostics">Diagnostics</string>
     <string name="help_title">Usage notes</string>
+    <string name="intro_warning_title">System compatibility</string>
+    <string name="intro_continue">Continue</string>
+    <string name="intro_warning_message">The current system version has not been tested.</string>
     <string name="help_scope">Tested only on the global version of ColorOS 17. Only the Classic Quick Settings layout is supported.</string>
     <string name="help_companions">We recommend using Shirasagi with Material You for ColorOS and COUI Expressive.</string>
     <string name="help_myfc" translatable="false">MYFC</string>
@@ -46,7 +49,7 @@
     <string name="share_restart_failed">Could not restart the share panel. Check root access and try again.</string>
     <string name="permission_dialogs">AOSP permission dialogs</string>
     <string name="permission_unverified_title">Unverified feature</string>
-    <string name="permission_unverified_message">This device uses the Android permission controller. AOSP permission dialogs have not been tested on this version. If a dialog looks wrong or does not appear, turn this feature off.</string>
+    <string name="permission_unverified_message">AOSP permission dialogs have not been tested on the CN version. If a dialog looks wrong or does not appear, turn this feature off.</string>
     <string name="permission_unverified_enable">Enable anyway</string>
     <string name="permission_controller_missing">Could not identify a supported system permission controller.</string>
     <string name="permission_dialogs_not_seen">No new permission dialog has been reported yet.</string>

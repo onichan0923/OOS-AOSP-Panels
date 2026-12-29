@@ -194,11 +194,13 @@ public final class MainActivity extends AppCompatActivity {
         || !getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)
         || getSupportFragmentManager().isStateSaved()) return;
     var fragments = getSupportFragmentManager();
-    if (fragments.findFragmentByTag(PermissionWarning.TAG) != null
+    if (fragments.findFragmentByTag(IntroWarning.TAG) != null
+        || fragments.findFragmentByTag(PermissionWarning.TAG) != null
         || fragments.findFragmentByTag(HelpDialog.TAG) != null
         || fragments.findFragmentByTag(LauncherShapeDialog.TAG) != null
         || fragments.findFragmentByTag(UpdateCheckDialog.TAG) != null) return;
     if (showIntro) {
+      if (IntroWarning.showIfNeeded(this)) return;
       showHelp();
       return;
     }
@@ -934,7 +936,7 @@ public final class MainActivity extends AppCompatActivity {
     static final String TAG = "permission_warning";
 
     @Override public android.app.Dialog onCreateDialog(Bundle state) {
-      return new MaterialAlertDialogBuilder(requireContext())
+      return new MaterialAlertDialogBuilder(requireContext(), R.style.WarningDialog)
           .setTitle(R.string.permission_unverified_title)
           .setMessage(R.string.permission_unverified_message)
           .setNegativeButton(R.string.cancel, null)

@@ -16,6 +16,9 @@
     <string name="restart_required">需要重啟系統介面</string>
     <string name="diagnostics">診斷記錄</string>
     <string name="help_title">使用說明</string>
+    <string name="intro_warning_title">系統相容性提醒</string>
+    <string name="intro_continue">繼續</string>
+    <string name="intro_warning_message">當前系統版本尚未經過測試。</string>
     <string name="help_scope">僅在 ColorOS 17 國際版上測試。快速設定僅支援「經典」樣式。</string>
     <string name="help_companions">建議搭配 Material You for ColorOS 和 COUI Expressive 使用。</string>
     <string name="help_telegram">在 Telegram 開啟 %1$s 群組</string>
@@ -43,7 +46,7 @@
     <string name="share_restart_failed">無法重新啟動分享面板，請檢查 Root 權限後重試。</string>
     <string name="permission_dialogs">AOSP 權限視窗</string>
     <string name="permission_unverified_title">尚未驗證的功能</string>
-    <string name="permission_unverified_message">偵測到 Android 版權限控制器。原生權限視窗尚未在此版本上驗證。若視窗顯示異常或未出現，請關閉這項功能。</string>
+    <string name="permission_unverified_message">原生權限視窗尚未在中國版系統上測試。若視窗未出現或顯示異常，請關閉這項功能。</string>
     <string name="permission_unverified_enable">仍要啟用</string>
     <string name="permission_controller_missing">無法辨識支援的系統權限控制器。</string>
     <string name="permission_dialogs_not_seen">尚未收到新的權限視窗記錄。</string>

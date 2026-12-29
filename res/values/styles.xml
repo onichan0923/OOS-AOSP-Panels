@@ -14,6 +14,15 @@
         <item name="buttonBarPositiveButtonStyle">@style/DialogPrimary</item>
     </style>
 
+    <style name="WarningDialog" parent="AppDialog">
+        <item name="buttonBarPositiveButtonStyle">@style/DialogWarning</item>
+    </style>
+
+    <style name="DialogWarning" parent="DialogPrimary">
+        <item name="backgroundTint">?attr/colorError</item>
+        <item name="android:textColor">?attr/colorOnError</item>
+    </style>
+
     <style name="DialogTitle" parent="MaterialAlertDialog.Material3Expressive.Title.Text" />
     <style name="DialogMessage" parent="MaterialAlertDialog.Material3.Body.Text" />
 

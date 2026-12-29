@@ -8,6 +8,7 @@ import android.os.Looper;
 import android.view.View;
 import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
+import com.google.android.material.color.MaterialColors;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import java.util.ArrayList;
 import java.util.List;
@@ -529,7 +530,10 @@ public class PermissionDialogScopeTest {
       permissionSwitch(screen.get()).performClick();
       screen.recreate();
       ShadowLooper.idleMainLooper();
-      warning(screen.get()).getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+      var confirm = warning(screen.get()).getButton(AlertDialog.BUTTON_POSITIVE);
+      assertEquals(MaterialColors.getColor(confirm, androidx.appcompat.R.attr.colorError),
+          confirm.getBackgroundTintList().getDefaultColor());
+      confirm.performClick();
       ShadowLooper.idleMainLooper();
       assertTrue(permissionSwitch(screen.get()).isChecked());
       assertEquals(1, service.requests.size());

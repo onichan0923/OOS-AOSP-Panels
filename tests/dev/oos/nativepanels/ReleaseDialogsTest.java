@@ -8,6 +8,7 @@ import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.DialogFragment;
 import androidx.lifecycle.ViewModelProvider;
+import com.google.android.material.color.MaterialColors;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -17,6 +18,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.shadows.ShadowSystemProperties;
 import org.robolectric.util.ReflectionHelpers;
 
 @RunWith(RobolectricTestRunner.class)
@@ -43,7 +45,75 @@ public class ReleaseDialogsTest {
     shadowOf(app.getPackageManager()).installPackage(info);
   }
 
-  @Test public void freshInstallOpensHelpOnlyOnceAndDefersAnAvailableUpdate() throws Exception {
+  @Test public void cnAndOlderTogetherShowOneWarningThenHelpThenTheUpdate() throws Exception {
+    installation(1000, 1000);
+    ShadowSystemProperties.override("ro.vendor.oplus.regionmark", "CN");
+    ShadowSystemProperties.override("ro.build.version.oplusrom", "V16.0");
+    var newer = new GitHubUpdates.Release(GitHubUpdates.Version.parse("1.2.0"), "v1.2.0");
+    ShadowGitHubUpdates.response = new GitHubUpdates.Result(GitHubUpdates.Status.AVAILABLE, newer);
+    try (var ui = Robolectric.buildActivity(MainActivity.class).setup().visible().windowFocusChanged(true)) {
+      finishCheck(ui.get());
+      assertEquals(ui.get().getString(R.string.intro_warning_message), message(dialog(ui.get(), IntroWarning.TAG)));
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(HelpDialog.TAG));
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(UpdateCheckDialog.TAG));
+
+      ui.recreate().visible().windowFocusChanged(true);
+      ShadowLooper.idleMainLooper();
+      assertTrue(dialog(ui.get(), IntroWarning.TAG).isShowing());
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(HelpDialog.TAG));
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(UpdateCheckDialog.TAG));
+      var action = dialog(ui.get(), IntroWarning.TAG).getButton(AlertDialog.BUTTON_POSITIVE);
+      assertEquals(MaterialColors.getColor(action, androidx.appcompat.R.attr.colorError),
+          action.getBackgroundTintList().getDefaultColor());
+      assertEquals(MaterialColors.getColor(action, com.google.android.material.R.attr.colorOnError),
+          action.getCurrentTextColor());
+      action.performClick();
+      ShadowLooper.idleMainLooper();
+      ui.windowFocusChanged(true);
+      ShadowLooper.idleMainLooper();
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(IntroWarning.TAG));
+      assertTrue(dialog(ui.get(), HelpDialog.TAG).isShowing());
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(UpdateCheckDialog.TAG));
+
+      dialog(ui.get(), HelpDialog.TAG).dismiss();
+      ShadowLooper.idleMainLooper();
+      ui.windowFocusChanged(true);
+      ShadowLooper.idleMainLooper();
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(HelpDialog.TAG));
+      assertTrue(dialog(ui.get(), UpdateCheckDialog.TAG).isShowing());
+    }
+    ShadowGitHubUpdates.reset();
+    try (var ui = Robolectric.buildActivity(MainActivity.class).setup().visible().windowFocusChanged(true)) {
+      finishCheck(ui.get());
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(IntroWarning.TAG));
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(HelpDialog.TAG));
+      ui.get().getWindow().getDecorView().findViewWithTag("help").performClick();
+      assertTrue(dialog(ui.get(), HelpDialog.TAG).isShowing());
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(IntroWarning.TAG));
+    }
+  }
+
+  @Test public void cancellingLegacyWarningStillOpensUsageNotes() throws Exception {
+    installation(1000, 1000);
+    ShadowSystemProperties.override("ro.vendor.oplus.regionmark", "EU");
+    ShadowSystemProperties.override("ro.build.version.oplusrom", "V16.0");
+    try (var ui = Robolectric.buildActivity(MainActivity.class).setup().visible().windowFocusChanged(true)) {
+      finishCheck(ui.get());
+      AlertDialog warning = dialog(ui.get(), IntroWarning.TAG);
+      assertEquals(ui.get().getString(R.string.intro_warning_message), message(warning));
+      warning.cancel();
+      ShadowLooper.idleMainLooper();
+      ui.windowFocusChanged(true);
+      ShadowLooper.idleMainLooper();
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(IntroWarning.TAG));
+      assertTrue(dialog(ui.get(), HelpDialog.TAG).isShowing());
+    }
+  }
+
+  @Test @Config(qualifiers = "zh-rCN")
+  public void freshInstallOpensHelpOnlyOnceAndDefersAnAvailableUpdate() throws Exception {
+    ShadowSystemProperties.override("ro.vendor.oplus.regionmark", "EU");
+    ShadowSystemProperties.override("ro.build.version.oplusrom", "V17.0");
     installation(1000, 1000);
     var newer = new GitHubUpdates.Release(GitHubUpdates.Version.parse("1.2.0"), "v1.2.0");
     ShadowGitHubUpdates.response = new GitHubUpdates.Result(GitHubUpdates.Status.AVAILABLE, newer);
@@ -72,9 +142,11 @@ public class ReleaseDialogsTest {
 
   @Test public void upgradeFromBeforeTheIntroDoesNotShowIt() throws Exception {
     installation(1000, 2000);
+    ShadowSystemProperties.override("ro.vendor.oplus.regionmark", "CN");
     try (var ui = Robolectric.buildActivity(MainActivity.class).setup().visible().windowFocusChanged(true)) {
       finishCheck(ui.get());
       assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(HelpDialog.TAG));
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(IntroWarning.TAG));
     }
   }
 
