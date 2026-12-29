@@ -371,7 +371,6 @@ public final class MainActivity extends AppCompatActivity {
 
     HomeTitle title = new HomeTitle(this);
     title.setText(R.string.launcher_name);
-    title.setTextSize(30);
     title.setTag("home_title");
     title.setTextColor(color(com.google.android.material.R.attr.colorOnSurface));
     title.setIncludeFontPadding(false);

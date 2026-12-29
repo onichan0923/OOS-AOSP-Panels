@@ -10,6 +10,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.text.LineBreakConfig;
 import android.text.Layout;
+import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -878,6 +879,8 @@ public class ScreenTest {
       String version = GitHubUpdates.INSTALLED_LABEL;
       boolean ci = "ci".equals(BuildConfig.BUILD_TYPE);
       assertEquals(shortName, heading.getText().toString());
+      assertEquals(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, "ja".equals(tag) ? 30 : 34,
+          activity.getResources().getDisplayMetrics()), heading.getTextSize(), .5f);
       TextView number = decor.findViewWithTag("home_version");
       assertEquals(version + (ci ? "\u00a0CI" : ""), number.getText().toString());
       var spans = (android.text.Spanned) number.getText();

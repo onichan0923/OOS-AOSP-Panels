@@ -34,6 +34,8 @@ final class HomeTitle extends MaterialTextView {
     preferences = context.getSharedPreferences("home_title", Context.MODE_PRIVATE);
     showingEgret = preferences.getBoolean(EGRET, false);
     boolean japanese = "ja".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
+    // Match the width of the Japanese wordmark at the default font scale.
+    setTextSize(japanese ? 30 : 34);
     setTypeface(japanese ? Typeface.create("sans-serif-medium", Typeface.NORMAL)
         : Typeface.create(Typeface.SANS_SERIF, FontStyle.FONT_WEIGHT_BLACK, true));
     wordmark = japanese ? context.getDrawable(R.drawable.shirasagi_wordmark).mutate() : null;
