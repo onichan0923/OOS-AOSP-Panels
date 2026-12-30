@@ -632,6 +632,8 @@ public final class MainActivity extends AppCompatActivity {
     button.setIconPadding(dp(16));
     button.setInsetTop(0);
     button.setInsetBottom(0);
+    // SettingsCard clips the whole row. A second pill mask leaves gaps at the inner corners.
+    button.setCornerRadius(0);
     button.setMinHeight(dp(60));
     button.setPaddingRelative(dp(20), dp(10), dp(16), dp(10));
     button.setOnClickListener(listener);

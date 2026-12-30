@@ -1258,6 +1258,39 @@ public class ScreenTest {
     return position[1];
   }
 
+  @Test @Config(qualifiers = "zh-rCN-w360dp-h800dp-night-xhdpi")
+  public void aboutRippleMaskCoversEachGroupedRow() {
+    try (var controller = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      View root = controller.get().getWindow().getDecorView();
+      settlePage();
+      openPage(root, SettingsPage.ABOUT);
+      for (int label : new int[]{R.string.settings_backup, R.string.check_updates,
+          R.string.license_title, R.string.github_project}) {
+        String name = controller.get().getString(label);
+        View row = findText(root, name);
+        MaterialCardView card = itemFor(row);
+        Bitmap surface = drawShape(card);
+        var ripple = (android.graphics.drawable.RippleDrawable) row.getBackground();
+        var mask = ripple.findDrawableByLayerId(android.R.id.mask);
+        assertNotNull(name, mask);
+        int inset = Math.round(5 * root.getResources().getDisplayMetrics().density);
+        int width = surface.getWidth(), height = surface.getHeight();
+        for (boolean pressed : new boolean[]{true, false}) {
+          row.setPressed(pressed);
+          settlePage();
+          Bitmap coverage = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+          mask.draw(new Canvas(coverage));
+          for (int x : new int[]{inset, width - 1 - inset}) {
+            for (int y : new int[]{inset, height - 1 - inset}) {
+              if (Color.alpha(surface.getPixel(x, y)) == 255)
+                assertEquals(name + " at " + x + "," + y, 255, Color.alpha(coverage.getPixel(x, y)));
+            }
+          }
+        }
+      }
+    }
+  }
+
   @Test @Config(qualifiers = "ja-rJP-w411dp-h891dp-night-xhdpi")
   public void pressedRowsFollowTheCardCorners() throws Exception {
     try (var host = new TestSystemUiReceiver();
