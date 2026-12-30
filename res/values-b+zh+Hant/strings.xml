@@ -50,7 +50,7 @@
     <string name="share_restart_failed">無法重新啟動分享面板，請檢查 Root 權限後重試。</string>
     <string name="permission_dialogs">AOSP 權限視窗</string>
     <string name="permission_unverified_title">尚未驗證的功能</string>
-    <string name="permission_unverified_message">原生權限視窗尚未在中國版系統上測試。若視窗未出現或顯示異常，請關閉這項功能。</string>
+    <string name="permission_unverified_message">AOSP 權限視窗尚未在中國版系統上測試。若視窗未出現或顯示異常，請關閉這項功能。</string>
     <string name="permission_unverified_enable">仍要啟用</string>
     <string name="permission_controller_missing">無法辨識支援的系統權限控制器。</string>
     <string name="permission_dialogs_not_seen">尚未收到新的權限視窗記錄。</string>
