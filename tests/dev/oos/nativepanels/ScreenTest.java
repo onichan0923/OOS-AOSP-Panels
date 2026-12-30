@@ -1217,7 +1217,9 @@ public class ScreenTest {
       View up = root.findViewWithTag("back_QUICK");
       TextView title = (TextView)findText((View)up.getParent(), "QS とステータスバー");
       assertNotNull(title);
-      assertEquals(1, title.getLineCount());
+      assertEquals(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 24,
+          title.getResources().getDisplayMetrics()), title.getTextSize(), .5f);
+      assertLabelsFit(title);
       int upY = screenY(up);
       int titleY = screenY(title);
       int listY = screenY(detail.getChildAt(0));
