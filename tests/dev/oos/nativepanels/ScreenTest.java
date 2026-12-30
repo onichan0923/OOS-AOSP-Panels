@@ -3,6 +3,7 @@ package dev.oos.nativepanels;
 import static org.junit.Assert.*;
 
 import android.content.DialogInterface;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -1258,9 +1259,40 @@ public class ScreenTest {
     return position[1];
   }
 
+  @Test public void settingsRowsUseExpressiveTextButtonFeedback() {
+    try (var controller = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      assertRowRippleColors(controller.get());
+    }
+  }
+
+  private void assertRowRippleColors(MainActivity activity) {
+    View root = activity.getWindow().getDecorView();
+    MaterialButton about = (MaterialButton)findText(root, activity.getString(R.string.github_project));
+    ColorStateList expected = about.getRippleColor();
+    MaterialCardView home = root.findViewWithTag(SettingsPage.QUICK);
+    MaterialCardView status = root.findViewWithTag("system_ui_status_card");
+    View setting = (View)root.findViewWithTag("combined_qs").getParent();
+    View preview = root.findViewWithTag("preview_internet");
+    View shape = root.findViewWithTag(CombinedQsSettings.LAUNCHER_SHAPE);
+    for (ColorStateList colors : new ColorStateList[]{home.getRippleColor(), status.getRippleColor(),
+        rippleColors(setting), rippleColors(preview), rippleColors(shape)}) {
+      for (int state : new int[]{android.R.attr.state_pressed, android.R.attr.state_focused,
+          android.R.attr.state_hovered}) {
+        int[] enabled = {android.R.attr.state_enabled, state};
+        assertEquals(expected.getColorForState(enabled, 0), colors.getColorForState(enabled, 0));
+      }
+    }
+  }
+
+  private static ColorStateList rippleColors(View row) {
+    // RippleDrawable exposes setColor but has no public getter on this test SDK.
+    return ReflectionHelpers.getField(row.getBackground().getConstantState(), "mColor");
+  }
+
   @Test @Config(qualifiers = "zh-rCN-w360dp-h800dp-night-xhdpi")
   public void aboutRippleMaskCoversEachGroupedRow() {
     try (var controller = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      assertRowRippleColors(controller.get());
       View root = controller.get().getWindow().getDecorView();
       settlePage();
       openPage(root, SettingsPage.ABOUT);

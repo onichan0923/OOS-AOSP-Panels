@@ -4,8 +4,10 @@ import android.content.*;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.ShapeDrawable;
 import android.graphics.drawable.shapes.PathShape;
 import android.graphics.text.LineBreakConfig;
@@ -15,7 +17,6 @@ import android.text.Layout;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.transition.TransitionManager;
-import android.util.TypedValue;
 import android.view.*;
 import android.widget.*;
 import androidx.activity.OnBackPressedCallback;
@@ -36,11 +37,14 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.textview.MaterialTextView;
+import com.google.android.material.theme.overlay.MaterialThemeOverlay;
 import com.google.android.material.transition.platform.MaterialSharedAxis;
 import java.io.IOException;
 import java.util.*;
 
 public final class MainActivity extends AppCompatActivity {
+  private static final int ROW_BUTTON_STYLE = androidx.appcompat.R.attr.borderlessButtonStyle;
+  private ColorStateList rowRippleColors;
   private final Handler handler = new Handler(Looper.getMainLooper());
   private final List<ExpandableSettings> groups = new ArrayList<>();
   private record SettingRow(String key, MaterialSwitch toggle, View clickableRow, View childLabel) {
@@ -312,6 +316,7 @@ public final class MainActivity extends AppCompatActivity {
     pages.clear();
     reportView = null;
     currentPage = null;
+    rowRippleColors = resolveRowRippleColors();
     pageHost = new FrameLayout(this);
     pageHost.setBackgroundColor(color(com.google.android.material.R.attr.colorSurfaceContainer));
     ViewCompat.setOnApplyWindowInsetsListener(pageHost, (view, insets) -> {
@@ -618,8 +623,7 @@ public final class MainActivity extends AppCompatActivity {
   }
 
   private void aboutAction(LinearLayout list, int title, int icon, View.OnClickListener listener) {
-    MaterialButton button = new MaterialButton(this, null,
-        androidx.appcompat.R.attr.borderlessButtonStyle);
+    MaterialButton button = new MaterialButton(this, null, ROW_BUTTON_STYLE);
     button.setText(title);
     button.setTextSize(16);
     button.setAllCaps(false);
@@ -817,10 +821,21 @@ public final class MainActivity extends AppCompatActivity {
     return icon;
   }
 
+  private ColorStateList resolveRowRippleColors() {
+    // Resolve the same state list as the About buttons, including the M3E text button overlay.
+    Context themed = MaterialThemeOverlay.wrap(this, null, ROW_BUTTON_STYLE, 0);
+    var attrs = themed.obtainStyledAttributes(null,
+        new int[]{com.google.android.material.R.attr.rippleColor}, ROW_BUTTON_STYLE, 0);
+    try {
+      return attrs.getColorStateList(0);
+    } finally {
+      attrs.recycle();
+    }
+  }
+
   private void ripple(View view) {
-    TypedValue ripple = new TypedValue();
-    if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true))
-      view.setBackgroundResource(ripple.resourceId);
+    // Bound the effect to this click target. SettingsCard clips the outer corners.
+    view.setBackground(new RippleDrawable(rowRippleColors, null, new ColorDrawable(Color.WHITE)));
   }
 
   private void preview(String key) {
@@ -1636,6 +1651,7 @@ public final class MainActivity extends AppCompatActivity {
   private MaterialCardView card(int background, int radius) {
     MaterialCardView c = new SettingsCard(this);
     c.setCardBackgroundColor(background);
+    c.setRippleColor(rowRippleColors);
     c.setRadius(dp(radius));
     c.setCardElevation(0);
     c.setStrokeWidth(0);
