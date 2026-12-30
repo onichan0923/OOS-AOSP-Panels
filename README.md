@@ -8,7 +8,7 @@
   <strong>繁體中文</strong> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a>
 </p>
 
-**Shirasagi · OPlus AOSP Panels** 是為 ColorOS 17 國際版設計的 LSPosed 模組，為系統介面加入 AOSP 快速設定、通知面板與狀態列元件。快速設定僅支援「經典」樣式。
+**Shirasagi** 是為 ColorOS 17 國際版設計的 LSPosed 模組，為系統介面加入 AOSP 快速設定、通知面板與狀態列元件。快速設定僅支援「經典」樣式。
 
 [下載正式版（GitHub Releases）](https://github.com/onichan0923/OOS-AOSP-Panels/releases) · [下載測試版（GitHub Actions）](https://github.com/onichan0923/OOS-AOSP-Panels/actions/workflows/build-apk.yml)
 
