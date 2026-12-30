@@ -5,6 +5,7 @@ import android.view.View;
 import android.view.ViewParent;
 import io.github.libxposed.api.XposedInterface;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 
 /** Preserves QS Expandable objects; media searches its source hierarchy for a LaunchableView. */
 final class PanelMotion {
@@ -36,14 +37,29 @@ final class PanelMotion {
   }
 
   Object mediaController(View view) throws Throwable {
-    Object expandable = fromSourceOrView(view);
-    if (expandable == null) return null;
-    Class<?> cuj = r.type("com.android.systemui.animation.DialogCuj");
-    Object marker = cuj.getConstructor(int.class, String.class).newInstance(58, "media_output");
-    return Reflect.invoke(
-        Reflect.method(expandable.getClass(), "dialogTransitionController", cuj),
-        expandable,
-        marker);
+    Object controller = dialogController(fromSourceOrView(view), "media_output");
+    if (controller == null || view == null || source.get() != null) return controller;
+    try {
+      Class<?> card = r.type("com.oplus.systemui.qs.media.OplusQsBaseMediaPanelView");
+      if (!card.isInstance(view)) return controller;
+      return mediaCardExit(r.type("com.android.systemui.animation.DialogTransitionAnimator$Controller"), controller);
+    } catch (ClassNotFoundException | RuntimeException | LinkageError unsupported) {
+      return controller;
+    }
+  }
+
+  // OPlus passes the entire QS player as the launch source. Ghosting it again
+  // on return can expose the stock background underneath a themed card.
+  // AnimatedDialog restores the real source via onExitAnimationCancelled and
+  // fades its own window when shouldAnimateExit is false.
+  static Object mediaCardExit(Class<?> type, Object controller) {
+    return Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
+        (proxy, method, args) -> switch (method.getName()) {
+          case "shouldAnimateExit" -> false;
+          case "equals" -> proxy == args[0];
+          case "hashCode" -> System.identityHashCode(proxy);
+          default -> Reflect.invoke(method, controller, args);
+        });
   }
 
   void showFromTile(Dialog dialog, Object source, Object delegate, String tag) throws Throwable {
