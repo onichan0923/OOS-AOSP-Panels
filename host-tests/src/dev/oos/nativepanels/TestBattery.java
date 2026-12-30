@@ -16,27 +16,22 @@ public class TestBattery {
   set(h,"currentIcon",Meter.class.getMethod("getBatteryIcon"));set(h,"tintColor",Meter.class.getMethod("color"));set(h,"contentOffset",Meter.class.getMethod("offset"));
   set(h,"bounds",new RectF());set(h,"chargingIndicator",new HomeStatusBattery.ChargingIndicator(null));BatteryFrameSize frameSize=new BatteryFrameSize(24f,13f,1.5f);set(h,"frameSize",frameSize);
   ShadeBattery bat=TestGesture.alloc(ShadeBattery.class);set(bat,"view",rendered);set(h,"battery",bat);
-  // TestGesture.alloc bypasses the constructor, including the status signal measurement.
-  StatusIconSize signal = new StatusIconSize(0, 0, 0);
-  set(h, "signal", signal);
-  for (int height : new int[]{26, 39}) for (int pixels : new int[]{0, 26, 39}) for (int rtl : new int[]{0, 1}) {
-   set(signal, "pixels", pixels);
-   int target = pixels == 0 ? height : pixels;
+  for (float density : new float[]{1f, 2f, 3f, 3.5f, 4f}) for (int slotHeight : new int[]{18, 48}) for (int rtl : new int[]{0, 1}) {
+   h.getResources().getDisplayMetrics().density = density;
    h.rtl = rtl;
-   icon.w = frameSize.normalWidth(target);
-   icon.h = target;
-   rendered.h = height;
-   int normal = frameSize.normalWidth(height);
-   rendered.w = normal;
-   float scale = (float)target / height;
+   icon.h = slotHeight;
+   rendered.h = Math.round(BatteryFrameSize.HEIGHT_DP * density);
+   int normal = frameSize.normalWidth(rendered.h);
+   icon.w = rendered.w = normal;
+   rendered.sx = rendered.sy = 1f;
    expect(h.onPreDraw() && original.list.size() == 3, "neutral layout");
-   expect(rendered.sx == scale && rendered.sy == scale, "match the measured signal or native height");
+   expect(rendered.sx == 1f && rendered.sy == 1f, "preserve Compose size");
+   expect(rendered.ty == (slotHeight - rendered.h) / 2f, "center in the OEM slot");
    float position = rendered.tx;
    rendered.w += 9;
-   // The renderer rounds the full canvas at each endpoint, not the delta.
-   int extra = Math.round(rendered.w * scale) - Math.round(normal * scale);
+   int extra = rendered.w - normal;
    expect(!h.onPreDraw(), "remeasure after plug");
-   expect(rendered.sx == scale && rendered.sy == scale, "same painted body height");
+   expect(rendered.sx == 1f && rendered.sy == 1f, "same painted body height");
    expect(Math.abs(rendered.tx + (rtl == 0 ? 0 : extra) - position) < .001f, "same body anchor");
    expect(original.list.get(2) == spacer && original.list.get(3) == percentage, "bolt space before percentage");
    expect(spacer.params.width == extra && h.onPreDraw(), "charging layout settles");
@@ -44,6 +39,6 @@ public class TestBattery {
    expect(!h.onPreDraw() && h.onPreDraw() && original.list.size() == 3, "unplug releases bolt width");
    expect(rendered.tx == position, "unplug restores the neutral anchor");
   }
-  System.out.println("PASS: native and signal-relative battery sizes, charging width and anchoring in LTR and RTL.");
+  System.out.println("PASS: fixed dp battery sizing, charging width and anchoring in LTR and RTL.");
  }
 }

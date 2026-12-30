@@ -37,7 +37,6 @@ final class HomeStatusBattery extends FrameLayout implements ViewTreeObserver.On
   private final ShadeBattery battery;
   private final BatteryAccessibility accessibility;
   private final BatteryFrameSize frameSize;
-  private final StatusIconSize signal;
   private final Space attributionSpace;
   private int extraWidth;
   private final Method currentIcon, tintColor, contentOffset;
@@ -91,15 +90,12 @@ final class HomeStatusBattery extends FrameLayout implements ViewTreeObserver.On
     tintColor = Reflect.method(currentIcon.getReturnType(), "getTintColor");
     contentOffset = Reflect.method(original.getClass(), "getTransXForCoord");
     frameSize = BatteryFrameSize.read(r);
-    signal = new StatusIconSize(getResources());
     attributionSpace = new Space(ctx);
     attributionSpace.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     battery = new ShadeBattery(r, ctx, Color.WHITE);
     battery.view.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
     accessibility = new BatteryAccessibility(original,
         description -> ready ? battery.completedDescription(description) : description);
-    battery.view.setPivotX(0);
-    battery.view.setPivotY(0);
     // Composite the AOSP fill and track before applying the status icon's alpha.
     battery.view.setLayerType(View.LAYER_TYPE_HARDWARE, null);
     setClipChildren(false);
@@ -253,17 +249,14 @@ final class HomeStatusBattery extends FrameLayout implements ViewTreeObserver.On
       bounds.offset(original.getLeft(), original.getTop());
       View view = battery.view;
       if (view.getWidth() <= 0 || view.getHeight() <= 0) return false;
-      float scale = BatteryFrameSize.scale(signal.height(), view.getHeight());
-      int neutralWidth = frameSize.normalWidth(Math.round(view.getHeight() * scale));
+      int neutralWidth = frameSize.normalWidth(view.getHeight());
       if (neutralWidth <= 0 || bounds.isEmpty()) return false;
-      view.setScaleX(scale);
-      view.setScaleY(scale);
-      int rendered = Math.round(view.getWidth() * scale);
+      int rendered = view.getWidth();
       requiredExtraWidth = extraWidth(rendered, neutralWidth, slot.getWidth());
       boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
       float left = batteryLeft(bounds, neutralWidth, rendered, rtl);
       view.setTranslationX(artworkLeft(left, keyguard, rtl, getResources().getDisplayMetrics().density));
-      view.setTranslationY(bounds.centerY() - view.getHeight() * scale / 2f);
+      view.setTranslationY(bounds.centerY() - view.getHeight() / 2f);
       view.setAlpha(artworkAlpha(color, original.getAlpha(), slot.getAlpha()));
       return true;
     } catch (Exception e) { fallback(e); return false; }
@@ -314,7 +307,6 @@ final class HomeStatusBattery extends FrameLayout implements ViewTreeObserver.On
   }
 
   void neighbour(String slot, boolean mobile) {
-    if (icons != null) signal.update(icons);
     adjacentSlot = slot;
     mobileAdjacent = mobile;
     scheduleGap();
@@ -359,7 +351,8 @@ final class HomeStatusBattery extends FrameLayout implements ViewTreeObserver.On
   String spacingReport() {
     if (icons == null) return "no icon container";
     return "slot=" + adjacentSlot + " replacement=" + ready + " base=" + endPadding.base
-        + "px extra=" + endPadding.extra + "px actualEnd=" + icons.getPaddingEnd() + "px signal=" + signal.report();
+        + "px extra=" + endPadding.extra + "px actualEnd=" + icons.getPaddingEnd()
+        + "px batteryHeight=" + battery.view.getHeight() + "px";
   }
 
   static int cellInset(boolean replacement, boolean mobile, float density) {

@@ -14,12 +14,12 @@ final class ShadeBattery {
   private final PanelRuntime r;
   final View view;
   private final Context context;
-  private final Object tintState, percentState, chargedState, modifier, localDensity, unit;
-  private final Method get, set, remember, consume, toDp, height, batteryHeight, layout, description;
+  private final Object tintState, percentState, chargedState, modifier, unit;
+  private final Method get, set, remember, layout, description;
   private final Method level, full, glyphs, attribution, profile, contentDescription, dark, light;
   private final Method toArgb, pack;
   private final Constructor<?> modelConstructor;
-  private final Object interactor, companion, create, levelSource, fullSource, glyphSource, colorSource;
+  private final Object interactor, create, levelSource, fullSource, glyphSource, colorSource;
   private final Object normalDark, normalLight;
   private final Object chargingGlyph;
   private final BatteryChargeState chargeState;
@@ -44,7 +44,8 @@ final class ShadeBattery {
     Class<?> zero = r.type("kotlin.jvm.functions.Function0"), two = r.type("kotlin.jvm.functions.Function2");
     Class<?> composer = r.type("androidx.compose.runtime.Composer");
     Class<?> base = r.type("androidx.compose.ui.Modifier");
-    modifier = base.getField("Companion").get(null);
+    modifier = r.type("androidx.compose.foundation.layout.SizeKt").getMethod("height-3ABfNKs", base, float.class)
+        .invoke(null, base.getField("Companion").get(null), BatteryFrameSize.HEIGHT_DP);
     unit = r.type("kotlin.Unit").getField("INSTANCE").get(null);
     Class<?> viewType = r.type("androidx.compose.ui.platform.ComposeView");
     view = (View)viewType.getConstructor(Context.class).newInstance(context);
@@ -99,12 +100,6 @@ final class ShadeBattery {
       return themedPalettes.getOrDefault(nativeColors.getClass(), nativeColors);
     });
 
-    companion = vm.getField("Companion").get(null);
-    batteryHeight = companion.getClass().getMethod("getStatusBarBatteryHeight-kPz2Gy4", Context.class);
-    localDensity = r.type("androidx.compose.ui.platform.CompositionLocalsKt").getMethod("getLocalDensity").invoke(null);
-    consume = composer.getMethod("consume", r.type("androidx.compose.runtime.CompositionLocal"));
-    toDp = r.type("androidx.compose.ui.unit.FontScaling").getMethod("toDp-GaN1DYA", long.class);
-    height = r.type("androidx.compose.foundation.layout.SizeKt").getMethod("height-3ABfNKs", base, float.class);
     description = r.type("com.android.systemui.common.ui.compose.ContentDescriptionKt").getMethod("load",
         contentDescription.getReturnType(), composer, int.class);
     layout = r.type(PIPELINE + "ui.composable.UnifiedBatteryKt").getMethod("BatteryLayout", attribution.getReturnType(),
@@ -119,13 +114,11 @@ final class ShadeBattery {
     // Default mask 6 selects Unit and LocalCoroutineContext, as in BatteryWithEstimate.
     // rememberViewModel starts collection on composition entry and cancels it on disposal.
     model = Reflect.invoke(remember, null, "BatteryWithEstimate", null, null, create, composer, 0, 6);
-    float dp = (float)toDp.invoke(consume.invoke(composer, localDensity), batteryHeight.invoke(companion, context));
-    Object sized = height.invoke(null, modifier, dp);
     String label = (String)description.invoke(null, contentDescription.invoke(model), composer, 0);
     boolean completed = completedCharging();
     if (completed) label = completedDescription(context, (Integer)level.invoke(model), label);
     Reflect.invoke(layout, null, completed ? null : attribution.invoke(model), levelSource, fullSource, glyphSource, colorSource,
-        sized, label == null ? "" : label, composer, 0, 0);
+        modifier, label == null ? "" : label, composer, 0, 0);
   }
 
   private boolean completedCharging() throws ReflectiveOperationException {

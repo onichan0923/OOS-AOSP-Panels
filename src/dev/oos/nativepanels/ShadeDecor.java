@@ -208,7 +208,6 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     }
     date = headerClock(context, true);
     battery = new TextView(context);
-    battery.setTextSize(14);
     estimateLabel = new TextView(context);
     estimateLabel.setPaddingRelative(dp(4), 0, 0, 0);
     estimate = new QsBatteryEstimate(context, estimateLabel);
@@ -227,7 +226,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     header.addView(details, new LinearLayout.LayoutParams(-2, -2));
     header.addView(estimateLabel, new LinearLayout.LayoutParams(-2, -2));
     details.addView(battery);
-    statusIcons = runtime == null ? null : new CombinedStatusIcons(runtime, details, battery, this::sizeEstimate);
+    statusIcons = runtime == null ? null : new CombinedStatusIcons(runtime, details, battery);
     header.setVisibility(View.INVISIBLE);
   }
 
@@ -243,19 +242,11 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     date.setTextSize(14f);
     estimateLabel.setTypeface(medium);
     estimateLabel.setLetterSpacing(0f);
-    sizeEstimate(statusIcons == null ? 0 : statusIcons.signalHeight());
+    estimateLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, BatteryFrameSize.LABEL_DP);
+    battery.setTextSize(TypedValue.COMPLEX_UNIT_DIP, BatteryFrameSize.LABEL_DP);
     int size = id("status_bar_clock_size", "dimen");
     if (size == 0) clock.setTextSize(14f);
     else clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, context.getResources().getDimension(size));
-  }
-
-  void sizeEstimate(int signalHeight) {
-    if (signalHeight > 0) {
-      estimateLabel.setTextSize(TypedValue.COMPLEX_UNIT_PX, signalHeight * 14f / 13f);
-    } else {
-      int factor = id("status_bar_icon_scale_factor", "dimen");
-      estimateLabel.setTextSize(14f * (factor == 0 ? 1f : context.getResources().getFloat(factor)));
-    }
   }
 
   ImageButton createBrightnessButton(Context host) {

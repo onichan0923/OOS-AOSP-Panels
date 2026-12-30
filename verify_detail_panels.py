@@ -327,7 +327,8 @@ assert box_open < draw_track < box_close
 check(container, "Landroidx/compose/foundation/layout/BoxKt;")
 check(read("androidx.compose.foundation.layout.BoxScopeInstance"), " INSTANCE:", " align(Landroidx/compose/ui/Modifier;Landroidx/compose/ui/Alignment;)")
 check(read("androidx.compose.ui.Alignment$Companion"), " getCenterEnd()")
-check(read("androidx.compose.foundation.layout.SizeKt"), " size-3ABfNKs(Landroidx/compose/ui/Modifier;F)")
+check(read("androidx.compose.foundation.layout.SizeKt"), " size-3ABfNKs(Landroidx/compose/ui/Modifier;F)",
+      " height-3ABfNKs(Landroidx/compose/ui/Modifier;F)Landroidx/compose/ui/Modifier;")
 check(read("androidx.compose.ui.Modifier"), " then(Landroidx/compose/ui/Modifier;)")
 interop = read("androidx.compose.ui.viewinterop.AndroidView_androidKt")
 check(interop, " AndroidView(Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V")
@@ -565,7 +566,7 @@ vm = battery + "ui.viewmodel.BatteryViewModel"
 shade_header = "com.android.systemui.shade.ui."
 check(body(read(shade_header + "composable.ShadeHeaderKt"), "BatteryInfo-FHprtrg"), "->getBatteryViewModelFactory(", "->BatteryWithEstimate-FU0evQE(")
 check(read(shade_header + "viewmodel.ShadeHeaderViewModel"), "batteryViewModelFactory:" + descriptor(vm + "$AlwaysShowPercent$Factory"))
-check(body(read(ui + "BatteryWithEstimateKt"), "BatteryWithEstimate-FU0evQE"), "->rememberViewModel(", "->getStatusBarBatteryHeight-kPz2Gy4(", "->toDp-GaN1DYA(", "->height-3ABfNKs(", "->UnifiedBattery(")
+check(body(read(ui + "BatteryWithEstimateKt"), "BatteryWithEstimate-FU0evQE"), "->rememberViewModel(", "->UnifiedBattery(")
 unified = read(ui + "UnifiedBatteryKt")
 check(body(unified, "UnifiedBattery"), "->getAttribution()", "->getContentDescription()", "->load(", "->BatteryLayout(")
 zero = "Lkotlin/jvm/functions/Function0;"
@@ -585,8 +586,7 @@ for theme in ("DarkTheme","LightTheme"):
         check(read(colors + "$" + theme + "$" + status), " getFill-0d7_KjU()J")
 check(graph, ".field public batteryInteractorProvider:Ldagger/internal/Provider;")
 constructor(vm + "$AlwaysShowPercent", battery + "domain.interactor.BatteryInteractor", "android.content.Context")
-check(read(vm + "$Companion"), " getStatusBarBatteryHeight-kPz2Gy4(Landroid/content/Context;)J")
-check(read(vm), " getAttribution()", " getLevel()", " isFull()Z", " getGlyphList()", " getColorProfile()", " getContentDescription()", " Companion:")
+check(read(vm), " getAttribution()", " getLevel()", " isFull()Z", " getGlyphList()", " getColorProfile()", " getContentDescription()")
 check(read("androidx.compose.ui.platform.ComposeView"), " <init>(Landroid/content/Context;)V", " setContent(Lkotlin/jvm/functions/Function2;)V")
 check(read("androidx.compose.runtime.SnapshotStateKt"), " mutableStateOf$default(Ljava/lang/Object;)")
 check(read("androidx.compose.runtime.State"), " getValue()")
@@ -789,12 +789,8 @@ check(body(read(phone + "LegacyActivityStarterInternalImpl$executeRunnableDismis
 check(body(read(phone + "StatusBarTransitionAnimatorController"), "onTransitionAnimationStart"), "if-nez p1,", "->collapseWithDuration(I)V")
 check(body(read("com.android.systemui.qs.composefragment.FrameLayoutTouchPassthrough"), "dispatchDraw"),
       "->dispatchDraw(Landroid/graphics/Canvas;)V")
-# Current display scale and the actual split-column bounds are taken from SystemUI.
-battery_vm = "com.android.systemui.statusbar.pipeline.battery.ui.viewmodel.BatteryViewModel$Companion"
-check(body(read(battery_vm), "getStatusBarBatteryHeight-kPz2Gy4"), "->getResources()", "->getFloat(I)F", "->pack(FJ)J")
-check(read("com.android.systemui.statusbar.pipeline.battery.ui.composable.BatteryWithEstimateKt"),
-      "->getStatusBarBatteryHeight-kPz2Gy4(", "->height-3ABfNKs(")
-check(dims, 'name="status_bar_icon_scale_factor"', 'name="qs_privacy_to_header_view_margin"')
+# SystemUI supplies the privacy chip margin and split-column bounds.
+check(dims, 'name="qs_privacy_to_header_view_margin"')
 chip = read("com.android.systemui.privacy.OngoingPrivacyChip")
 check(chip, " getLocationOnly()Z", " setPrivacyList(", " onConfigurationChanged(")
 check((layouts / "notification_stack_scroll_layout.xml").read_text(), 'android:id="@id/notification_stack_scroller"')
@@ -815,7 +811,7 @@ bp = "com.android.systemui.statusbar.pipeline.battery."
 check(read(bp+"shared.ui.BatteryFrame"), " getBodyPathSpec()", " getCapPathSpec()")
 check(read(bp+"shared.ui.PathSpec"), " viewportWidth:F", " viewportHeight:F")
 measure=body(read(bp+"ui.composable.BatteryMeasurePolicy"), "measure-3p2s80s")
-check(measure, "->getBodyPathSpec()", "->getCapPathSpec()", "LayoutId$Attribution;->getWrapped()", "->getWidth()I", "->roundToInt(F)I")
+check(measure, "->getMaxHeight-impl(J)I", "->getBodyPathSpec()", "->getCapPathSpec()", "LayoutId$Attribution;->getWrapped()", "->getWidth()I", "->roundToInt(F)I")
 stack_view = read("com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout")
 check(stack_view, " getTopPadding()I", " getOwnScrollY()I", " getFirstChildNotGone()", " getScrollRange()I", " mMaxLayoutHeight:I", " mContentHeight:I")
 check(body(stack_view, "getScrollRange"), "->getContentHeight()I", "->mMaxLayoutHeight:I")

@@ -39,7 +39,7 @@ public class CombinedInputTest {
     shade.addView(second);
     first.addView(group);
     var runtime = new PanelRuntime(null, getClass().getClassLoader());
-    var icons = new CombinedStatusIcons(runtime, group, new View(activity), pixels -> {});
+    var icons = new CombinedStatusIcons(runtime, group, new View(activity));
     Reflect.field(CombinedStatusIcons.class, "icons").set(icons, group);
     Reflect.field(CombinedStatusIcons.class, "manager").set(icons, group);
     var controller = new SubscriptionController();

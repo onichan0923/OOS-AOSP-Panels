@@ -2,6 +2,12 @@ package dev.oos.nativepanels;
 
 /** Geometry of the neutral SystemUI battery, including its cap. */
 record BatteryFrameSize(float bodyWidth, float bodyHeight, float capWidth) {
+  // Visible height of MYFC's 16dp Wi-Fi vector without its transparent rows.
+  // Let Compose convert dp to pixels using the density of the current display.
+  static final float HEIGHT_DP = 11.5f;
+  // Preserve the 14:13 ratio of the estimate to the AOSP icon.
+  static final float LABEL_DP = HEIGHT_DP * 14f / 13f;
+
   static BatteryFrameSize read(PanelRuntime r) throws ReflectiveOperationException {
     Object frame = r.type("com.android.systemui.statusbar.pipeline.battery.shared.ui.BatteryFrame").getField("INSTANCE").get(null);
     Object body = Reflect.method(frame.getClass(), "getBodyPathSpec").invoke(frame);
@@ -10,10 +16,6 @@ record BatteryFrameSize(float bodyWidth, float bodyHeight, float capWidth) {
     float bodyHeight = body.getClass().getField("viewportHeight").getFloat(body);
     float capWidth = cap.getClass().getField("viewportWidth").getFloat(cap);
     return new BatteryFrameSize(bodyWidth, bodyHeight, capWidth);
-  }
-
-  static float scale(int signalHeight, int nativeHeight) {
-    return signalHeight > 0 && nativeHeight > 0 ? signalHeight / (float)nativeHeight : 1f;
   }
 
   // BatteryMeasurePolicy uses the same frame in both states. Only its trailing

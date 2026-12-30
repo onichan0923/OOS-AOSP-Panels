@@ -220,6 +220,24 @@ public class QsBatteryEstimateTest {
     }
   }
 
+  @Test public void estimateAndPercentFallbackFollowBatteryDensityRegardlessOfFontScale() {
+    for (int dpi : new int[]{320, 480, 560, 640}) {
+      var config = new android.content.res.Configuration();
+      config.densityDpi = dpi;
+      config.fontScale = 1.5f;
+      Context display = app.createConfigurationContext(config);
+      ShadeDecor decor = new ShadeDecor(new FrameLayout(display), null, null);
+      decor.install();
+      LinearLayout row = (LinearLayout) decor.createHeaderHost(display).getChildAt(0);
+      TextView percent = (TextView) ((LinearLayout) row.getChildAt(2)).getChildAt(0);
+      TextView remaining = (TextView) row.getChildAt(3);
+      float expected = 11.5f * dpi / 160f * 14f / 13f;
+      assertEquals(expected, remaining.getTextSize(), .01f);
+      assertEquals(expected, percent.getTextSize(), .01f);
+      decor.dispose();
+    }
+  }
+
   @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
   public void oversizedEstimateYieldsToIconsAndReturnsWhenSpaceAllows() {
     ShadeDecor decor = new ShadeDecor(new FrameLayout(app), null, null);
@@ -229,13 +247,9 @@ public class QsBatteryEstimateTest {
     TextView date = (TextView) row.getChildAt(1);
     LinearLayout details = (LinearLayout) row.getChildAt(2);
     TextView estimate = (TextView) row.getChildAt(3);
-    assertEquals(date.getTextSize(), estimate.getTextSize(), 0f);
+    assertEquals(11.5f * 14f / 13f * app.getResources().getDisplayMetrics().density, estimate.getTextSize(), .01f);
     assertEquals(date.getTypeface(), estimate.getTypeface());
     assertEquals(date.getLetterSpacing(), estimate.getLetterSpacing(), 0f);
-    decor.sizeEstimate(39);
-    assertEquals(42f, estimate.getTextSize(), .01f);
-    decor.sizeEstimate(0);
-    assertEquals(date.getTextSize(), estimate.getTextSize(), 0f);
     details.addView(new View(app), 96, 22);
     date.setText("12月27日(日)");
     estimate.setText("18:45 まで");
