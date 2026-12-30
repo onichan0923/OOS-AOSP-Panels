@@ -32,6 +32,7 @@
     <string name="modes">Do Not Disturb</string>
     <string name="bluetooth">Bluetooth devices</string>
     <string name="media">Media output</string>
+    <string name="media_output_myfc">MYFC compatibility mode</string>
     <string name="channels">AOSP notification controls</string>
     <string name="channels_long_press">AOSP notification controls on long press</string>
     <string name="flashlight">Flashlight brightness</string>

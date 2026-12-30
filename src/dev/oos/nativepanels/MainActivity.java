@@ -504,7 +504,8 @@ public final class MainActivity extends AppCompatActivity {
     // Keep the heading and the preview hint inside the animated container.
     LinearLayout oosGroup = column();
     page.addView(oosGroup, new LinearLayout.LayoutParams(-1, -2));
-    groups.add(new ExpandableSettings(oosGroup, () -> !CombinedQsSettings.enabled(this)));
+    groups.add(new ExpandableSettings(oosGroup, () -> !CombinedQsSettings.enabled(this)
+        || (connected && liveState.getBoolean(Protocol.SEPARATE_QS))));
     MaterialTextView heading = label(getString(R.string.section_oos), 14, true);
     ViewCompat.setAccessibilityHeading(heading, true);
     heading.setTextColor(color(androidx.appcompat.R.attr.colorPrimary));
@@ -517,7 +518,8 @@ public final class MainActivity extends AppCompatActivity {
     feature(panels, "internet", R.string.internet, 0, R.drawable.ic_wifi);
     feature(panels, "modes", R.string.modes, 0, R.drawable.ic_dnd);
     feature(panels, "bluetooth", R.string.bluetooth, 0, R.drawable.ic_bluetooth);
-    feature(panels, "media", R.string.media, 0, R.drawable.ic_audio);
+    feature(panels, "media", R.string.media, 0, R.drawable.ic_audio,
+        new Option(Protocol.MEDIA_OUTPUT_MYFC, R.string.media_output_myfc, R.drawable.ic_media_transition));
     feature(panels, "users", R.string.users, 0, R.drawable.ic_users);
     feature(panels, "privacy", R.string.privacy, 0, R.drawable.ic_privacy);
     feature(panels, "flashlight", R.string.flashlight, 0, R.drawable.ic_flashlight);
@@ -660,7 +662,8 @@ public final class MainActivity extends AppCompatActivity {
       body.addView(children, new LinearLayout.LayoutParams(-1, -2));
       for (Option option : options)
         addFeatureRow(children, option.key(), option.title(), 0, option.icon(), true);
-      groups.add(new ExpandableSettings(children, () -> CombinedQsSettings.enabled(this, preferenceKey(key))));
+      groups.add(new ExpandableSettings(children, () -> Protocol.isFeature(key)
+          ? Boolean.TRUE.equals(values.get(key)) : CombinedQsSettings.enabled(this, preferenceKey(key))));
     }
     String scope = switch (key) {
       case CombinedQsSettings.PERMISSION_DIALOG -> "permission";
@@ -1192,6 +1195,8 @@ public final class MainActivity extends AppCompatActivity {
       boolean active = effective.getBoolean(key);
       if (Protocol.PIN_AUTO_CONFIRM.equals(key) && !liveState.getBoolean(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER))
         return R.string.disabled_label;
+      if (Protocol.MEDIA_OUTPUT_MYFC.equals(key) && !effective.getBoolean("media"))
+        return R.string.disabled_label;
       if (!active && !saved && !"ime".equals(key)) return R.string.disabled_label;
       if (!availableFeatures.getBoolean(key) || (saved && !active)) return R.string.unreadable;
       if (active && !saved) return R.string.state_via_qs;
@@ -1527,7 +1532,7 @@ public final class MainActivity extends AppCompatActivity {
               report = DiagnosticReport.render(MainActivity.this, payload);
               DiagnosticSnapshot.remember(context, payload);
             } else report = offlineReport();
-            updateState("set".equals(command) && "channels".equals(feature));
+            updateState("set".equals(command) && ("channels".equals(feature) || "media".equals(feature)));
             if (restore != null) {
               if (result > 0) {
                 permissionScope.refresh();
@@ -1614,6 +1619,7 @@ public final class MainActivity extends AppCompatActivity {
             && (!Protocol.PIN_AUTO_CONFIRM.equals(key)
                 || CombinedQsSettings.enabled(this, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER))
             && (!Protocol.OPLUS_HAPTICS.equals(key) || hasHapticsTarget())
+            && (!Protocol.MEDIA_OUTPUT_MYFC.equals(key) || Boolean.TRUE.equals(values.get("media")))
             && (availableFeatures.getBoolean(key) || (stored && !"ime".equals(key))));
       }
     }

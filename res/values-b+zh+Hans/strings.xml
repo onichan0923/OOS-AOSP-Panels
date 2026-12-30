@@ -29,6 +29,7 @@
     <string name="modes">勿扰模式</string>
     <string name="bluetooth">蓝牙设备</string>
     <string name="media">媒体输出</string>
+    <string name="media_output_myfc">MYFC 兼容模式</string>
     <string name="channels">原生通知控制</string>
     <string name="channels_long_press">长按通知显示原生通知控制</string>
     <string name="flashlight">手电筒亮度</string>

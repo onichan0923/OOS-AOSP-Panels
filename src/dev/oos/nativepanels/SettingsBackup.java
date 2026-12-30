@@ -68,6 +68,8 @@ final class SettingsBackup {
         } else throw new IOException("Unknown preference");
       }
       json.endObject();
+      if (!copy.containsKey(Protocol.MEDIA_OUTPUT_MYFC))
+        copy.putBoolean(Protocol.MEDIA_OUTPUT_MYFC, false);
       if (!copy.containsKey(Protocol.OPLUS_HAPTICS))
         copy.putBoolean(Protocol.OPLUS_HAPTICS, false);
       if (!copy.containsKey(Protocol.QS_HIDE_ESTIMATE))

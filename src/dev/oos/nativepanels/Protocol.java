@@ -11,6 +11,7 @@ final class Protocol {
   static final String QS_CLOCK_SECONDS = "qs_clock_seconds";
   static final String QS_HIDE_ESTIMATE = "qs_hide_estimate";
   static final String OPLUS_HAPTICS = "oplus_haptics";
+  static final String MEDIA_OUTPUT_MYFC = "media_output_myfc";
   static final String CLIPBOARD = "clipboard_overlay";
   static final String CLIPBOARD_TOAST = "clipboard_sync_toast";
   static final String LOCK_OVERFLOW = "lock_overflow";
@@ -20,12 +21,13 @@ final class Protocol {
   static final String PILL_TEST_CHANNEL = "lock_overflow_test";
   static final String[] KEYS = {"internet", "modes", "bluetooth", "media", "channels", "flashlight", "ime", "privacy", "users",
       QS_CLOCK_SECONDS, QS_HIDE_ESTIMATE, CLIPBOARD, CLIPBOARD_TOAST, LOCK_OVERFLOW, LOCK_CAPSULE_COLORS, LOCK_CAPSULE_TEXT,
-      PIN_AUTO_CONFIRM, OPLUS_HAPTICS};
+      PIN_AUTO_CONFIRM, OPLUS_HAPTICS, MEDIA_OUTPUT_MYFC};
 
   static boolean qsOption(String key) {
     return QS_CLOCK_SECONDS.equals(key) || QS_HIDE_ESTIMATE.equals(key);
   }
 
+  static final String SEPARATE_QS = "separateQs";
   static final String REVISION = "systemUiRevision";
   static final String AVAILABLE = "availableFeatures";
   static final String EFFECTIVE = "effectiveFeatures";

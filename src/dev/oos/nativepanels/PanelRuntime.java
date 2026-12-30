@@ -75,6 +75,7 @@ final class PanelRuntime {
   }
 
   boolean enabled(String key) {
+    if (Protocol.MEDIA_OUTPUT_MYFC.equals(key)) return saved(key) && enabled("media");
     if (Protocol.PIN_AUTO_CONFIRM.equals(key))
       return Boolean.TRUE.equals(credentialBouncer.choice()) && saved(key);
     if (combinedQs.layout.hasCombinedGrid() && Protocol.oosPanel(key)) return !failedInGrid.contains(key);
@@ -223,6 +224,7 @@ final class PanelRuntime {
     // Report only settings actually applied in this process. The saved startup cache
     // may already contain the user's next choice, or QS may be in separate mode.
     int panel = combinedQs.status;
+    values.putBoolean(Protocol.SEPARATE_QS, panel == R.string.combined_separate);
     if (panel == R.string.combined_selected || panel == R.string.combined_oos)
       values.putBoolean(CombinedQsSettings.QUERY, panel == R.string.combined_selected);
     Boolean credentials = credentialBouncer.choice();
@@ -253,7 +255,8 @@ final class PanelRuntime {
     for (String key : Protocol.KEYS) {
       if ("ime".equals(key)) continue;
       // Dependent options may become available only after restoring their parent.
-      boolean dependent = Protocol.qsOption(key) || Protocol.PIN_AUTO_CONFIRM.equals(key);
+      boolean dependent = Protocol.qsOption(key) || Protocol.PIN_AUTO_CONFIRM.equals(key)
+          || Protocol.MEDIA_OUTPUT_MYFC.equals(key);
       boolean on = input.getBoolean(key);
       if (on && !dependent && !available(key) && !saved(key)) skipped = true;
       else editor.putBoolean(key, on);
@@ -297,7 +300,7 @@ final class PanelRuntime {
       case "ime" -> imeMenu != null;
       case "internet" -> graph != null && (wifiHook || detailsHook);
       case "bluetooth" -> graph != null && detailsHook;
-      case "media" -> graph != null && mediaHook;
+      case "media", Protocol.MEDIA_OUTPUT_MYFC -> graph != null && mediaHook;
       case "modes" -> graph != null && modesHook;
       case "channels" -> graph != null && channelsHook;
       case Protocol.OPLUS_HAPTICS -> graph != null;
@@ -368,6 +371,12 @@ final class PanelRuntime {
 
   UserHandle currentUser() throws Throwable {
     return (UserHandle) Reflect.call(provider("provideUserTrackerProvider"), "getUserHandle");
+  }
+
+  // SystemUI's player can request the chooser on the lock screen. Its ActivityStarter
+  // handles unlock for destinations such as pairing a new device or opening the app.
+  boolean shouldReplaceMediaOutput() {
+    return graph != null && Looper.myLooper() == main.getLooper() && enabled("media");
   }
 
   void testMedia() throws Throwable {
@@ -511,6 +520,7 @@ final class PanelRuntime {
       case "modes" -> R.string.modes;
       case "bluetooth" -> R.string.bluetooth;
       case "media" -> R.string.media;
+      case Protocol.MEDIA_OUTPUT_MYFC -> R.string.media_output_myfc;
       case "users" -> R.string.users;
       case "privacy" -> R.string.privacy;
       case "channels" -> R.string.channels;

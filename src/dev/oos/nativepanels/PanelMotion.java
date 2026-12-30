@@ -1,14 +1,18 @@
 package dev.oos.nativepanels;
 
 import android.app.Dialog;
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewParent;
 import io.github.libxposed.api.XposedInterface;
 import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 
 /** Preserves QS Expandable objects; media searches its source hierarchy for a LaunchableView. */
 final class PanelMotion {
+  private static final int OUTPUT_ANCHOR = 0x7e000000 | View.generateViewId();
   final ThreadLocal<Object> source = new ThreadLocal<>();
   private final PanelRuntime r;
 
@@ -37,29 +41,56 @@ final class PanelMotion {
   }
 
   Object mediaController(View view) throws Throwable {
-    Object controller = dialogController(fromSourceOrView(view), "media_output");
-    if (controller == null || view == null || source.get() != null) return controller;
+    if (view != null && source.get() == null && r.enabled(Protocol.MEDIA_OUTPUT_MYFC)
+        && isOplusPlayer(view)) return outputController(view);
+    return dialogController(fromSourceOrView(view), "media_output");
+  }
+
+  private boolean isOplusPlayer(View view) {
     try {
-      Class<?> card = r.type("com.oplus.systemui.qs.media.OplusQsBaseMediaPanelView");
-      if (!card.isInstance(view)) return controller;
-      return mediaCardExit(r.type("com.android.systemui.animation.DialogTransitionAnimator$Controller"), controller);
-    } catch (ClassNotFoundException | RuntimeException | LinkageError unsupported) {
-      return controller;
+      return r.type("com.oplus.systemui.qs.media.OplusQsBaseMediaPanelView").isInstance(view);
+    } catch (ClassNotFoundException | LinkageError unsupported) {
+      return false;
     }
   }
 
-  // OPlus passes the entire QS player as the launch source. Ghosting it again
-  // on return can expose the stock background underneath a themed card.
-  // AnimatedDialog restores the real source via onExitAnimationCancelled and
-  // fades its own window when shouldAnimateExit is false.
-  static Object mediaCardExit(Class<?> type, Object controller) {
-    return Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
-        (proxy, method, args) -> switch (method.getName()) {
-          case "shouldAnimateExit" -> false;
-          case "equals" -> proxy == args[0];
-          case "hashCode" -> System.identityHashCode(proxy);
-          default -> Reflect.invoke(method, controller, args);
-        });
+  private Object outputController(View card) {
+    try {
+      View button = (View) Reflect.call(card, "getMediaOutputSwitchBtn");
+      if (button == null || !button.isShown() || button.getWidth() <= 0 || button.getHeight() <= 0)
+        return null;
+      Class<? extends View> type = r.type("com.android.systemui.animation.view.LaunchableFrameLayout")
+          .asSubclass(View.class);
+      View anchor = outputAnchor(button, type);
+      if (anchor == null || !anchor.isAttachedToWindow()
+          || !r.type("com.android.systemui.animation.LaunchableView").isInstance(anchor)) return null;
+      return dialogController(fromSourceOrView(anchor), "media_output");
+    } catch (Throwable unsupported) {
+      // Missing animation support must not disable the output chooser or ghost the whole card.
+      return null;
+    }
+  }
+
+  // The real output button is a plain ImageButton. Give SystemUI a launchable surface
+  // at its bounds without hiding or reparenting the themed player. A transient view
+  // stays out of ConstraintLayout, hit testing and the normal child list.
+  static View outputAnchor(View button, Class<? extends View> type) throws ReflectiveOperationException {
+    if (!(button.getParent() instanceof ViewGroup parent)) return null;
+    View anchor = (View) parent.getTag(OUTPUT_ANCHOR);
+    if (anchor == null) {
+      anchor = type.getConstructor(Context.class).newInstance(button.getContext());
+      anchor.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+      GradientDrawable shape = new GradientDrawable();
+      shape.setColor(Color.TRANSPARENT);
+      anchor.setBackground(shape);
+      Reflect.method(ViewGroup.class, "addTransientView", View.class, int.class).invoke(parent, anchor, 0);
+      parent.setTag(OUTPUT_ANCHOR, anchor);
+    }
+    int width = button.getWidth(), height = button.getHeight();
+    int x = Math.round(button.getX()), y = Math.round(button.getY());
+    ((GradientDrawable) anchor.getBackground()).setCornerRadius(Math.min(width, height) / 2f);
+    anchor.layout(x, y, x + width, y + height);
+    return anchor;
   }
 
   void showFromTile(Dialog dialog, Object source, Object delegate, String tag) throws Throwable {

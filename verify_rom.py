@@ -54,9 +54,9 @@ method(media, 'dismiss()V')
 field('com.android.systemui.media.dialog.MediaSwitchingType', 'OUTPUT')
 media_card = 'com.oplus.systemui.qs.media.OplusQsBaseMediaPanelView'
 method(media_card, 'access$handleClickMediaOutputBtn(Lcom/oplus/systemui/qs/media/OplusQsBaseMediaPanelView;Lcom/android/systemui/media/controls/shared/model/MediaData;)V')
-dialog_controller = 'com.android.systemui.animation.DialogTransitionAnimator$Controller'
-method(dialog_controller, 'shouldAnimateExit()Z')
-method(dialog_controller, 'onExitAnimationCancelled()V')
+method(media_card, 'getMediaOutputSwitchBtn()Landroid/view/View;')
+method('com.android.systemui.animation.view.LaunchableFrameLayout', '<init>(Landroid/content/Context;)V')
+method('android.view.ViewGroup', 'addTransientView(Landroid/view/View;I)V', 'framework')
 method('android.media.session.MediaSessionManager', 'getActiveSessionsForUser(Landroid/content/ComponentName;Landroid/os/UserHandle;)Ljava/util/List;', 'framework')
 method('kotlinx.coroutines.SupervisorKt', 'SupervisorJob(Lkotlinx/coroutines/Job;)Lkotlinx/coroutines/CompletableJob;')
 method('kotlinx.coroutines.CoroutineScopeKt', 'CoroutineScope(Lkotlin/coroutines/CoroutineContext;)Lkotlinx/coroutines/CoroutineScope;')

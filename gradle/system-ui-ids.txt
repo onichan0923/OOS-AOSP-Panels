@@ -56,6 +56,7 @@ dev.oos.nativepanels:string/lock_capsule_colors = 0x7f0f0187
 dev.oos.nativepanels:string/lock_capsule_text = 0x7f0f0188
 dev.oos.nativepanels:string/lock_overflow = 0x7f0f0185
 dev.oos.nativepanels:string/media = 0x7f0f00d3
+dev.oos.nativepanels:string/media_output_myfc = 0x7f0f018c
 dev.oos.nativepanels:string/media_open = 0x7f0f00d5
 dev.oos.nativepanels:string/missing = 0x7f0f00d6
 dev.oos.nativepanels:string/modes = 0x7f0f00d7

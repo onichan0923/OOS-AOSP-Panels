@@ -560,6 +560,58 @@ public class ScreenTest {
     }
   }
 
+  @Test public void mediaOutputMyfcIsOptInAndOnlyShownWithTheReplacement() throws Exception {
+    try (var host = new TestSystemUiReceiver();
+         var controller = Robolectric.buildActivity(MainActivity.class)) {
+      host.runtime.mediaHook = true;
+      controller.setup().visible();
+      ShadowLooper.idleMainLooper();
+      View root = controller.get().getWindow().getDecorView();
+      openPage(root, SettingsPage.QUICK);
+      MaterialSwitch media = root.findViewWithTag("media");
+      MaterialSwitch myfc = root.findViewWithTag(Protocol.MEDIA_OUTPUT_MYFC);
+      assertSame(itemFor(media), itemFor(myfc));
+      assertFalse(myfc.isShown());
+      assertFalse(myfc.isEnabled());
+      media.performClick();
+      settlePage();
+      assertTrue(myfc.isShown() && myfc.isEnabled());
+      assertFalse(myfc.isChecked());
+      assertNull(settingIcon(myfc).getBackground());
+      myfc.performClick();
+      ShadowLooper.idleMainLooper();
+      assertTrue(host.runtime.enabled(Protocol.MEDIA_OUTPUT_MYFC));
+      media.performClick();
+      settlePage();
+      assertFalse(myfc.isShown());
+      assertFalse(host.runtime.enabled(Protocol.MEDIA_OUTPUT_MYFC));
+      media.performClick();
+      settlePage();
+      assertTrue(myfc.isShown() && myfc.isChecked());
+      assertTrue(host.runtime.enabled(Protocol.MEDIA_OUTPUT_MYFC));
+    }
+  }
+
+  @Test public void separateModeKeepsMediaOptionsAccessibleWithAospCombinedPreference() throws Exception {
+    try (var host = new TestSystemUiReceiver();
+         var controller = Robolectric.buildActivity(MainActivity.class)) {
+      host.runtime.combinedQs.status = R.string.combined_separate;
+      host.runtime.mediaHook = true;
+      host.preferences.edit().putBoolean("media", true).apply();
+      assertTrue(CombinedQsSettings.setEnabled(controller.get(), CombinedQsSettings.QUERY, true));
+      controller.setup().visible();
+      ShadowLooper.idleMainLooper();
+      View root = controller.get().getWindow().getDecorView();
+      openPage(root, SettingsPage.QUICK);
+      MaterialSwitch myfc = root.findViewWithTag(Protocol.MEDIA_OUTPUT_MYFC);
+      assertTrue(myfc.isShown() && myfc.isEnabled());
+      assertFalse(myfc.isChecked());
+      myfc.performClick();
+      ShadowLooper.idleMainLooper();
+      assertTrue(host.runtime.enabled(Protocol.MEDIA_OUTPUT_MYFC));
+    }
+  }
+
   @Test public void oplusFeedbackFollowsEitherTargetAndRetainsItsValueWhileHidden() throws Exception {
     try (var host = new TestSystemUiReceiver();
          var controller = Robolectric.buildActivity(MainActivity.class)) {

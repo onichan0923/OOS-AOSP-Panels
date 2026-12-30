@@ -30,6 +30,7 @@
     <string name="modes">サイレント モード</string>
     <string name="bluetooth">Bluetooth デバイス</string>
     <string name="media">メディア出力</string>
+    <string name="media_output_myfc">MYFC 互換モード</string>
     <string name="channels">AOSP の通知コントロール</string>
     <string name="channels_long_press">長押しで AOSP の通知コントロールを表示</string>
     <string name="flashlight">ライトの明るさ</string>

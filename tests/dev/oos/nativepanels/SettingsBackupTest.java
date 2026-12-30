@@ -83,6 +83,21 @@ public class SettingsBackupTest {
     assertTrue(SettingsBackup.systemUi(enabled).getBoolean(Protocol.LOCK_CAPSULE_TEXT));
   }
 
+  @Test public void mediaMyfcIsOffForOldBackupsAndRetainedWhileThePlayerOptionIsOff() throws Exception {
+    String json = document();
+    String entry = "\"" + Protocol.MEDIA_OUTPUT_MYFC + "\": false,";
+    assertTrue(json.contains(entry));
+    assertFalse(parse(json.replace(entry, "")).getBoolean(Protocol.MEDIA_OUTPUT_MYFC, true));
+    Bundle enabled = parse(json.replace(entry, entry.replace("false", "true")));
+    try (var host = new TestSystemUiReceiver()) {
+      var ime = new ImeMenuStyle(app.getContentResolver(), host.preferences, app::getString);
+      Reflect.field(PanelRuntime.class, "imeMenu").set(host.runtime, ime);
+      assertEquals(1, restore(host, SettingsBackup.systemUi(enabled)).code());
+      assertTrue(host.preferences.getBoolean(Protocol.MEDIA_OUTPUT_MYFC, false));
+      assertFalse(host.runtime.enabled(Protocol.MEDIA_OUTPUT_MYFC));
+    }
+  }
+
   @Test public void oplusFeedbackIsOptInAndRestoresAsOneSetting() throws Exception {
     String json = document();
     String entry = "\"" + Protocol.OPLUS_HAPTICS + "\": false,";

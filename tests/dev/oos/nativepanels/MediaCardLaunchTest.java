@@ -62,6 +62,23 @@ public class MediaCardLaunchTest {
         });
   }
 
+  @Test public void lockScreenPlayerCanOpenOutputWhenEnabledAndSystemUiIsReady() throws Throwable {
+    var runtime = new PanelRuntime(null, getClass().getClassLoader());
+    var prefs = user.getSharedPreferences("media-test", Context.MODE_PRIVATE);
+    Reflect.field(PanelRuntime.class, "app").set(runtime, user);
+    Reflect.field(PanelRuntime.class, "prefs").set(runtime, prefs);
+    shadowOf(user.getSystemService(KeyguardManager.class)).setKeyguardLocked(true);
+    assertTrue(runtime.locked());
+
+    prefs.edit().putBoolean("media", true).apply();
+    assertFalse(runtime.shouldReplaceMediaOutput());
+    runtime.graph = new Object();
+    assertTrue(runtime.shouldReplaceMediaOutput());
+    assertTrue(runtime.locked());
+    prefs.edit().putBoolean("media", false).apply();
+    assertFalse(runtime.shouldReplaceMediaOutput());
+  }
+
   @Test public void keepsNativeIntentsAndOnlyFillsMissingOnesInUnlockedQuickSettings() throws Throwable {
     installPlayer(true);
     var runtime = new PanelRuntime(null, getClass().getClassLoader());

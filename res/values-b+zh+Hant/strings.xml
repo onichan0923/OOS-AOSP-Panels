@@ -29,6 +29,7 @@
     <string name="modes">勿擾模式</string>
     <string name="bluetooth">藍牙裝置</string>
     <string name="media">媒體輸出</string>
+    <string name="media_output_myfc">MYFC 相容模式</string>
     <string name="channels">AOSP 通知控制</string>
     <string name="channels_long_press">長按通知顯示 AOSP 通知控制</string>
     <string name="flashlight">手電筒亮度</string>

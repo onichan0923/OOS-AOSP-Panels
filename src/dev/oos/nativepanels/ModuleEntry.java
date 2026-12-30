@@ -2,7 +2,6 @@ package dev.oos.nativepanels;
 
 import android.app.Application;
 import android.media.session.MediaSession;
-import android.os.Looper;
 import android.util.Log;
 import android.view.View;
 import io.github.libxposed.api.XposedInterface;
@@ -226,9 +225,7 @@ public final class ModuleEntry extends XposedModule {
                   c -> {
                     // The OEM API returns an animation view. Native dialogs own their own window;
                     // callers in the supplied ROM explicitly accept null and skip OEM animation.
-                    if (!runtime.enabled("media")
-                        || runtime.locked()
-                        || Looper.myLooper() != Looper.getMainLooper()) return c.proceed();
+                    if (!runtime.shouldReplaceMediaOutput()) return c.proceed();
                     try {
                       runtime.showMedia(
                           c.getThisObject(),
