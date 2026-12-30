@@ -1116,8 +1116,11 @@ public class ScreenTest {
         openPage(decor, page);
         assertFalse(decor.findViewWithTag("home_logo").isShown());
         ScrollView detail = (ScrollView)scrollField.get(activity);
-        assertNotNull(findText(detail, activity.getString(page.title)));
-        assertLabelsFit(detail);
+        View category = (View)detail.getParent();
+        View title = findText(category, activity.getString(page.title));
+        assertNotNull(page.name(), title);
+        assertTrue(page.name(), title.isShown());
+        assertLabelsFit(category);
         captureLayout(decor, "settings-" + page.name() + (dark ? "-dark.png" : "-light.png"));
         activity.getOnBackPressedDispatcher().onBackPressed();
         settlePage();
@@ -1211,9 +1214,19 @@ public class ScreenTest {
       assertTrue(indexY > 0);
       openPage(root, SettingsPage.QUICK);
       ScrollView detail = (ScrollView)Reflect.get(activity, "scroll");
+      View up = root.findViewWithTag("back_QUICK");
+      View title = findText((View)up.getParent(), activity.getString(SettingsPage.QUICK.title));
+      int upY = screenY(up);
+      int titleY = screenY(title);
+      int listY = screenY(detail.getChildAt(0));
       detail.scrollTo(0, 150);
       int detailY = detail.getScrollY();
       assertTrue(detailY > 0);
+      assertEquals(listY - detailY, screenY(detail.getChildAt(0)));
+      assertEquals(upY, screenY(up));
+      assertEquals(titleY, screenY(title));
+      assertTrue(screenY(detail) >= Math.max(upY + up.getHeight(), titleY + title.getHeight()));
+      captureLayout(root, "settings-QUICK-scrolled-ja.png");
       controller.recreate();
       settlePage();
       activity = controller.get();
@@ -1233,6 +1246,12 @@ public class ScreenTest {
       settlePage();
       assertFalse(root.findViewWithTag("quick_restart").isShown());
     }
+  }
+
+  private static int screenY(View view) {
+    int[] position = new int[2];
+    view.getLocationOnScreen(position);
+    return position[1];
   }
 
   @Test @Config(qualifiers = "ja-rJP-w411dp-h891dp-night-xhdpi")

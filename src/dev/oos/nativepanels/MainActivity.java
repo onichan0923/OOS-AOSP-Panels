@@ -62,7 +62,8 @@ public final class MainActivity extends AppCompatActivity {
   private final ActivityResultLauncher<String[]> openBackup = registerForActivityResult(
       new ActivityResultContracts.OpenDocument(), this::importSettings);
   private MaterialTextView stateTitle, stateDetail, reportView;
-  private final Map<SettingsPage, ScrollView> pages = new EnumMap<>(SettingsPage.class);
+  private record PageViews(View root, ScrollView scroll) {}
+  private final Map<SettingsPage, PageViews> pages = new EnumMap<>(SettingsPage.class);
   private FrameLayout pageHost;
   private SettingsPage currentPage, diagnosticsParent = SettingsPage.HOME;
   private ScrollView scroll;
@@ -156,7 +157,7 @@ public final class MainActivity extends AppCompatActivity {
     out.putBoolean(CombinedQsSettings.HOME_BATTERY, appliedBattery);
     out.putString("settingsPage", currentPage.name());
     out.putString("diagnosticsParent", diagnosticsParent.name());
-    pages.forEach((key, view) -> out.putInt("scroll." + key.name(), view.getScrollY()));
+    pages.forEach((key, page) -> out.putInt("scroll." + key.name(), page.scroll.getScrollY()));
     if (pendingExport != null) out.putBundle("pendingExport", pendingExport);
   }
 
@@ -250,14 +251,14 @@ public final class MainActivity extends AppCompatActivity {
     LinearLayout content = column();
     content.setPadding(dp(20), dp(12), dp(20), dp(24));
     ScrollView view = new ScrollView(this);
-    view.setVisibility(View.GONE);
     view.setFillViewport(true);
     view.setVerticalScrollBarEnabled(false);
     view.addView(content);
-    pages.put(key, view);
-    pageHost.addView(view);
+    View root = view;
     if (key != SettingsPage.HOME) {
+      LinearLayout page = column();
       LinearLayout toolbar = row();
+      toolbar.setPadding(dp(20), dp(12), dp(20), dp(8));
       MaterialButton up = iconButton(R.drawable.ic_back, getString(R.string.back));
       up.setTag("back_" + key.name());
       up.setOnClickListener(v -> navigateBack());
@@ -267,9 +268,13 @@ public final class MainActivity extends AppCompatActivity {
       wrapText(title);
       ViewCompat.setAccessibilityHeading(title, true);
       toolbar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-      margin(toolbar, 0, 20);
-      content.addView(toolbar);
+      page.addView(toolbar);
+      page.addView(view, new LinearLayout.LayoutParams(-1, 0, 1));
+      root = page;
     }
+    root.setVisibility(View.GONE);
+    pages.put(key, new PageViews(root, view));
+    pageHost.addView(root);
     return content;
   }
 
@@ -279,26 +284,28 @@ public final class MainActivity extends AppCompatActivity {
 
   private void navigate(SettingsPage target, boolean forward) {
     if (currentPage == target) return;
+    PageViews next = pages.get(target);
     if (currentPage != null) {
+      View previous = pages.get(currentPage).root;
       TransitionManager.endTransitions(pageHost);
       if (pageHost.isLaidOut() && android.animation.ValueAnimator.areAnimatorsEnabled()) {
         var motion = new MaterialSharedAxis(MaterialSharedAxis.X, forward);
-        motion.addTarget(scroll);
-        motion.addTarget(pages.get(target));
+        motion.addTarget(previous);
+        motion.addTarget(next.root);
         TransitionManager.beginDelayedTransition(pageHost, motion);
       }
-      scroll.setVisibility(View.GONE);
+      previous.setVisibility(View.GONE);
     }
     currentPage = target;
-    scroll = pages.get(target);
-    scroll.setVisibility(View.VISIBLE);
-    ViewCompat.setAccessibilityPaneTitle(scroll, getString(target.title));
+    scroll = next.scroll;
+    next.root.setVisibility(View.VISIBLE);
+    ViewCompat.setAccessibilityPaneTitle(next.root, getString(target.title));
     back.setEnabled(target != SettingsPage.HOME);
   }
 
   private void buildPages(Bundle state) {
     // Keep the existing controls and observers alive across navigation. Only the active
-    // scroll view participates in layout, and each page retains its own scroll position.
+    // page participates in layout, and each list retains its own scroll position.
     settings.clear();
     featureNames.clear();
     clearGroups();
@@ -324,9 +331,9 @@ public final class MainActivity extends AppCompatActivity {
       initial = SettingsPage.restore(state.getString("settingsPage"));
       diagnosticsParent = SettingsPage.restore(state.getString("diagnosticsParent"));
       if (initial == SettingsPage.DIAGNOSTICS) buildDiagnostics(createPage(initial));
-      pages.forEach((key, view) -> {
+      pages.forEach((key, page) -> {
         int offset = state.getInt("scroll." + key.name());
-        if (offset > 0) view.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+        if (offset > 0) page.scroll.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
           @Override public void onLayoutChange(View v, int l, int t, int r, int b,
               int oldL, int oldT, int oldR, int oldB) {
             v.removeOnLayoutChangeListener(this);
