@@ -6,7 +6,10 @@ import android.content.ContextWrapper;
 import android.os.UserHandle;
 import android.view.ContextThemeWrapper;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.view.ViewTreeObserver;
+import android.widget.FrameLayout;
 import io.github.libxposed.api.XposedInterface;
 import java.lang.reflect.Method;
 
@@ -87,8 +90,10 @@ final class PrivacyPanel {
             Object result = c.proceed();
             if (ui) {
               Dialog dialog = (Dialog) Reflect.get(owner.get(task), "dialog");
-              if (dialog != null && dialog.isShowing()) r.note(R.string.privacy_opened);
-              else r.message(R.string.privacy_empty);
+              if (dialog != null && dialog.isShowing()) {
+                restoreOutsideDismiss(dialog.getWindow().getDecorView());
+                r.note(R.string.privacy_opened);
+              } else r.message(R.string.privacy_empty);
               pending = null;
             }
             return result;
@@ -102,6 +107,32 @@ final class PrivacyPanel {
             return null;
           }
         });
+  }
+
+  static void restoreOutsideDismiss(View decor) {
+    // PrivacyDialogDelegateV2 forces fullscreen before AnimatedDialog can take ownership
+    // of the temporary touch guard. Keep the original backdrop's dismiss listener.
+    if (!(decor instanceof ViewGroup root) || !(root.getChildAt(0) instanceof FrameLayout backdrop)
+        || !backdrop.hasOnClickListeners() || backdrop.getChildCount() != 2
+        || !(backdrop.getChildAt(0) instanceof FrameLayout guard)
+        || !(backdrop.getChildAt(1) instanceof FrameLayout card)
+        || guard.getClass() != card.getClass() || !card.isClickable()
+        || card.findViewById(android.R.id.content) == null
+        || !guard.isClickable() || guard.hasOnClickListeners() || guard.getChildCount() != 0
+        || guard.getBackground() != null || guard.getVisibility() != View.VISIBLE
+        || guard.getImportantForAccessibility() != View.IMPORTANT_FOR_ACCESSIBILITY_NO) return;
+
+    // During a chip launch SystemUI draws a ghost while the real card is invisible.
+    // Wait for the actual content, including when animations are disabled.
+    decor.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+      @Override public boolean onPreDraw() {
+        if (card.getParent() == backdrop && !card.isShown()) return true;
+        decor.getViewTreeObserver().removeOnPreDrawListener(this);
+        if (card.getParent() == backdrop && guard.getParent() == backdrop)
+          guard.setVisibility(View.GONE);
+        return true;
+      }
+    });
   }
 
   void show(View anchor, boolean preview) throws Throwable {
