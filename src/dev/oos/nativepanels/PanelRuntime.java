@@ -410,6 +410,9 @@ final class PanelRuntime {
     mediaManager = manager;
     Class<?> switching = type("com.android.systemui.media.dialog.MediaSwitchingType");
     Object output = switching.getField("OUTPUT").get(null);
+    // SystemUI also finds the player's session by package when the token is absent.
+    // Only the app-independent routing dialog hides the playback header.
+    boolean includePlaybackAndAppMetadata = packageName != null && !packageName.isEmpty();
     Reflect.invoke(
         Reflect.method(
             manager.getClass(),
@@ -427,7 +430,7 @@ final class PanelRuntime {
         packageName,
         above,
         motion.mediaController(sourceView),
-        false,
+        includePlaybackAndAppMetadata,
         token,
         output,
         false);
