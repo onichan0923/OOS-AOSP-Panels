@@ -8,7 +8,7 @@ public final class PanelApplication extends Application {
   private SettingsPublisher publisher;
   private PermissionDialogScope permissionScope;
   private BluetoothDetailsScope bluetoothDetailsScope;
-  private OptionalSettingsScope launcherScope, screenshotScope, frameworkScope, shareScope, appInfoScope;
+  private OptionalSettingsScope launcherScope, screenshotScope, frameworkScope, shareScope, appInfoScope, vpnScope;
 
   @Override public void onCreate() {
     super.onCreate();
@@ -17,6 +17,16 @@ public final class PanelApplication extends Application {
   }
 
   SettingsPublisher publisher() { return publisher; }
+
+  OptionalSettingsScope vpnScope() {
+    if (vpnScope == null) {
+      // Never stop Network services. The hook reads the switch on every new suggestion.
+      vpnScope = new OptionalSettingsScope(this, VpnSuggestionHook.KEY,
+          java.util.List.of(VpnSuggestionHook.PACKAGE), null, false);
+      vpnScope.connect();
+    }
+    return vpnScope;
+  }
 
   OptionalSettingsScope appInfoScope() {
     if (appInfoScope == null) {

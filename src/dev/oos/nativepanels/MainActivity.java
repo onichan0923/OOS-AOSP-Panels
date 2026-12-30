@@ -92,12 +92,13 @@ public final class MainActivity extends AppCompatActivity {
   private final BluetoothDetailsScope.Observer bluetoothScopeObserver = this::updateBluetoothScope;
   private MaterialTextView bluetoothScopeStatus;
   private MaterialButton bluetoothScopeRetry;
-  private OptionalSettingsScope launcherScope, screenshotScope, frameworkScope, shareScope, appInfoScope;
+  private OptionalSettingsScope launcherScope, screenshotScope, frameworkScope, shareScope, appInfoScope, vpnScope;
   private final OptionalSettingsScope.Observer frameworkScopeObserver = this::updateFrameworkScope;
   private final Runnable recheckMask = () -> updateFrameworkScope(frameworkScope.state());
   private final OptionalSettingsScope.Observer screenshotScopeObserver = state -> updateHostScope(state, screenshotScope);
   private final OptionalSettingsScope.Observer shareScopeObserver = state -> updateHostScope(state, shareScope);
   private final OptionalSettingsScope.Observer appInfoScopeObserver = state -> updateHostScope(state, appInfoScope);
+  private final OptionalSettingsScope.Observer vpnScopeObserver = state -> updateHostScope(state, vpnScope);
   private final OptionalSettingsScope.Observer launcherScopeObserver = state -> updateHostScope(state, launcherScope);
 
   @Override
@@ -122,6 +123,7 @@ public final class MainActivity extends AppCompatActivity {
     screenshotScope = ((PanelApplication)getApplication()).screenshotScope();
     shareScope = ((PanelApplication)getApplication()).shareScope();
     appInfoScope = ((PanelApplication)getApplication()).appInfoScope();
+    vpnScope = ((PanelApplication)getApplication()).vpnScope();
     WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
     getWindow().setStatusBarColor(Color.TRANSPARENT);
     getWindow().setNavigationBarColor(Color.TRANSPARENT);
@@ -176,6 +178,7 @@ public final class MainActivity extends AppCompatActivity {
     screenshotScope.refresh();
     shareScope.refresh();
     appInfoScope.refresh();
+    vpnScope.refresh();
     request("status", null, false);
   }
 
@@ -227,6 +230,7 @@ public final class MainActivity extends AppCompatActivity {
     screenshotScope.observe(screenshotScopeObserver);
     shareScope.observe(shareScopeObserver);
     appInfoScope.observe(appInfoScopeObserver);
+    vpnScope.observe(vpnScopeObserver);
   }
 
   @Override protected void onStop() {
@@ -237,6 +241,7 @@ public final class MainActivity extends AppCompatActivity {
     screenshotScope.removeObserver(screenshotScopeObserver);
     shareScope.removeObserver(shareScopeObserver);
     appInfoScope.removeObserver(appInfoScopeObserver);
+    vpnScope.removeObserver(vpnScopeObserver);
     bluetoothDetailsScope.removeObserver(bluetoothScopeObserver);
     super.onStop();
   }
@@ -340,6 +345,7 @@ public final class MainActivity extends AppCompatActivity {
     updateHostScope(screenshotScope.state(), screenshotScope);
     updateHostScope(shareScope.state(), shareScope);
     updateHostScope(appInfoScope.state(), appInfoScope);
+    updateHostScope(vpnScope.state(), vpnScope);
     updateState();
   }
 
@@ -536,6 +542,7 @@ public final class MainActivity extends AppCompatActivity {
     feature(system, CombinedQsSettings.BLUETOOTH_DETAILS, R.string.bluetooth_details,
         R.string.bluetooth_details_desc, R.drawable.ic_bluetooth);
     feature(system, "ime", R.string.ime, 0, R.drawable.ic_keyboard);
+    feature(system, VpnSuggestionHook.KEY, R.string.hide_vpn_suggestion, 0, R.drawable.ic_vpn_key);
     feature(system, AppInfoOpenSettingsProvider.KEY, R.string.app_info_open, 0, R.drawable.ic_app_info);
     feature(system, CombinedQsSettings.SHARE_SHEET, R.string.share_sheet, 0, R.drawable.ic_screenshot_share);
     restartAction(page, "permission", R.string.restart_permission, permissionScope::restart);
@@ -646,6 +653,7 @@ public final class MainActivity extends AppCompatActivity {
       case CombinedQsSettings.PERMISSION_DIALOG -> "permission";
       case CombinedQsSettings.BLUETOOTH_DETAILS -> "bluetooth";
       case CombinedQsSettings.SHARE_SHEET -> "share";
+      case VpnSuggestionHook.KEY -> VPN.tag();
       case AppInfoOpenSettingsProvider.KEY -> "appInfo";
       case CombinedQsSettings.SCREENSHOT -> "screenshot";
       case CombinedQsSettings.LAUNCHER_ICONS -> "launcher";
@@ -726,7 +734,8 @@ public final class MainActivity extends AppCompatActivity {
     int iconSize = dp(compact ? 24 : 36);
     // Reserve the filled icon container for AOSP features, including conditional rows like PIN.
     boolean plainIcon = compact || Protocol.OPLUS_HAPTICS.equals(key) || CombinedQsSettings.LAUNCHER_ICONS.equals(key)
-        || AppInfoOpenSettingsProvider.KEY.equals(key) || CombinedQsSettings.SHARE_SHEET.equals(key);
+        || VpnSuggestionHook.KEY.equals(key) || AppInfoOpenSettingsProvider.KEY.equals(key)
+        || CombinedQsSettings.SHARE_SHEET.equals(key);
     ImageView symbol = icon(iconRes, color(plainIcon ? com.google.android.material.R.attr.colorOnSurfaceVariant
         : com.google.android.material.R.attr.colorOnPrimaryContainer));
     if (!plainIcon) symbol.setBackground(iconCircle(color(com.google.android.material.R.attr.colorPrimaryContainer)));
@@ -904,6 +913,11 @@ public final class MainActivity extends AppCompatActivity {
       else confirmPermissionController();
       return;
     }
+    if (checked && VpnSuggestionHook.KEY.equals(key) && !VpnSuggestionHook.supported(this)) {
+      updateState();
+      notice(R.string.vpn_suggestion_missing);
+      return;
+    }
     boolean combined = "combined_qs".equals(key);
     if (!CombinedQsSettings.setEnabled(this, preferenceKey(key), checked)) {
       updateState();
@@ -915,6 +929,7 @@ public final class MainActivity extends AppCompatActivity {
     else if (CombinedQsSettings.BLUETOOTH_DETAILS.equals(key)) bluetoothDetailsScope.request();
     else if (CombinedQsSettings.SHARE_SHEET.equals(key)) shareScope.request();
     else if (AppInfoOpenSettingsProvider.KEY.equals(key)) appInfoScope.request();
+    else if (VpnSuggestionHook.KEY.equals(key)) vpnScope.request();
     else if (CombinedQsSettings.LAUNCHER_ICONS.equals(key) || CombinedQsSettings.LAUNCHER_PRESETS.equals(key))
       launcherScope.request();
     else if (CombinedQsSettings.SYSTEM_ICON_MASK.equals(key)) {
@@ -1001,9 +1016,12 @@ public final class MainActivity extends AppCompatActivity {
   private static final HostLabels SHARE = new HostLabels("share", R.string.share_scope_requesting,
       R.string.share_scope_setup, R.string.restart_share, R.string.share_restart_failed);
 
+  private static final HostLabels VPN = new HostLabels("vpn", R.string.vpn_scope_requesting,
+      R.string.vpn_scope_setup, 0, 0);
+
   private void updateHostScope(OptionalSettingsScope.State state, OptionalSettingsScope scope) {
     HostLabels labels = scope == appInfoScope ? APP_INFO : scope == shareScope ? SHARE
-        : scope == screenshotScope ? SCREENSHOT : LAUNCHER;
+        : scope == vpnScope ? VPN : scope == screenshotScope ? SCREENSHOT : LAUNCHER;
     String tag = labels.tag();
     MaterialTextView status = pageHost.findViewWithTag(tag + "_scope_status");
     if (status == null) return;
@@ -1022,7 +1040,7 @@ public final class MainActivity extends AppCompatActivity {
     if (text != 0) status.setText(text);
     updateSetupButton(retry, state, R.string.permission_scope_retry, scope::request);
     if (scope == appInfoScope) updateSettingsRestarts();
-    else showRestart(tag, scope.needsRestart());
+    else if (labels.restart() != 0) showRestart(tag, scope.needsRestart());
   }
 
   private void updatePermissionScope(OptionalSettingsScope.State state) {
@@ -1172,6 +1190,7 @@ public final class MainActivity extends AppCompatActivity {
       case CombinedQsSettings.PERMISSION_DIALOG -> permissionScope.state();
       case CombinedQsSettings.SHARE_SHEET -> shareScope.state();
       case AppInfoOpenSettingsProvider.KEY -> appInfoScope.state();
+      case VpnSuggestionHook.KEY -> vpnScope.state();
       case CombinedQsSettings.BLUETOOTH_DETAILS -> bluetoothDetailsScope.state();
       case CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.LAUNCHER_SHAPE,
           CombinedQsSettings.LAUNCHER_PRESETS -> launcherScope.state();
@@ -1494,6 +1513,7 @@ public final class MainActivity extends AppCompatActivity {
                 screenshotScope.refresh();
                 shareScope.refresh();
                 appInfoScope.refresh();
+                vpnScope.refresh();
                 buildPages(null);
                 request("status", null, false);
               }
@@ -1559,7 +1579,7 @@ public final class MainActivity extends AppCompatActivity {
         item.setEnabled(CombinedQsSettings.enabled(this, CombinedQsSettings.SCREENSHOT));
         toggle.setChecked(switchValue(key, CombinedQsSettings.enabled(this, key)));
       } else if ("combined_qs".equals(key) || CombinedQsSettings.standalone(key)
-          || AppInfoOpenSettingsProvider.KEY.equals(key)) {
+          || AppInfoOpenSettingsProvider.KEY.equals(key) || VpnSuggestionHook.KEY.equals(key)) {
         toggle.setChecked(CombinedQsSettings.enabled(this, preferenceKey(key)));
       } else {
         boolean stored = Boolean.TRUE.equals(values.get(key));

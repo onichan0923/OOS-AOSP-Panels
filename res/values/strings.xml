@@ -36,6 +36,10 @@
     <string name="channels_long_press">AOSP notification controls on long press</string>
     <string name="flashlight">Flashlight brightness</string>
     <string name="ime">AOSP keyboard picker</string>
+    <string name="hide_vpn_suggestion">Hide suggestions to disconnect the VPN</string>
+    <string name="vpn_suggestion_missing">This system does not have the VPN suggestion dialog.</string>
+    <string name="vpn_scope_requesting">Approve the LSPosed request for Network services.</string>
+    <string name="vpn_scope_setup">Tap Continue setup to add Network services to the module scope.</string>
     <string name="app_info_open">“Open” button in App info</string>
     <string name="open_app_info">Open app info</string>
     <string name="app_info_scope_requesting">Approve the LSPosed request for Settings.</string>

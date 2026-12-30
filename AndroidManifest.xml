@@ -12,6 +12,7 @@
         <package android:name="com.android.permissioncontroller" />
         <package android:name="com.android.settings" />
         <package android:name="com.oplus.wirelesssettings" />
+        <package android:name="com.oplus.nas" />
     </queries>
     <application android:name=".PanelApplication" android:label="@string/app_name" android:localeConfig="@xml/locales_config" android:theme="@style/AppTheme" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:allowBackup="false" android:supportsRtl="true">
         <provider android:name=".CombinedQsSettingsProvider" android:authorities="dev.oos.nativepanels.combinedqs"
@@ -27,6 +28,8 @@
         <provider android:name=".AppInfoOpenSettingsProvider" android:authorities="dev.oos.nativepanels.appinfo"
             android:directBootAware="true" android:exported="true" />
         <provider android:name=".ShareSheetSettingsProvider" android:authorities="dev.oos.nativepanels.sharesheet"
+            android:directBootAware="true" android:exported="true" />
+        <provider android:name=".VpnSuggestionSettingsProvider" android:authorities="dev.oos.nativepanels.vpnsuggestion"
             android:directBootAware="true" android:exported="true" />
         <service android:name=".NativeRecordingTile" android:icon="@drawable/ic_screenrecord"
             android:label="@string/native_recording" android:exported="true"

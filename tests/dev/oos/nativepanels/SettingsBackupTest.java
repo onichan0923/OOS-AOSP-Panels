@@ -114,6 +114,7 @@ public class SettingsBackupTest {
   @Test public void optionalAppActionsAreOptInAndNotSystemUiPreferences() throws Exception {
     checkOptionalKey(CombinedQsSettings.SHARE_SHEET);
     checkOptionalKey(AppInfoOpenSettingsProvider.KEY);
+    checkOptionalKey(VpnSuggestionHook.KEY);
   }
 
   private void checkOptionalKey(String key) throws Exception {

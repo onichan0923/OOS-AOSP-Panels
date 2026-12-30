@@ -1286,7 +1286,7 @@ public class ScreenTest {
               Protocol.LOCK_CAPSULE_COLORS, Protocol.LOCK_CAPSULE_TEXT},
           {Protocol.CLIPBOARD, CombinedQsSettings.SCREENSHOT, Protocol.CLIPBOARD_TOAST},
           {CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.BLUETOOTH_DETAILS, "ime",
-              AppInfoOpenSettingsProvider.KEY, CombinedQsSettings.SHARE_SHEET},
+              VpnSuggestionHook.KEY, AppInfoOpenSettingsProvider.KEY, CombinedQsSettings.SHARE_SHEET},
           {CombinedQsSettings.LAUNCHER_SHAPE, CombinedQsSettings.LAUNCHER_ICONS}
       };
       int[] position = new int[2];
@@ -1322,7 +1322,8 @@ public class ScreenTest {
           boolean plainAction = AppInfoOpenSettingsProvider.KEY.equals(key) || CombinedQsSettings.SHARE_SHEET.equals(key);
           if (Protocol.oosPanel(key) || key.equals("ime") || plainAction)
             assertTrue(card.findViewWithTag("preview_" + key).isClickable());
-          if (plainAction) assertNull(key, settingIcon((MaterialSwitch)control).getBackground());
+          if (plainAction || VpnSuggestionHook.KEY.equals(key))
+            assertNull(key, settingIcon((MaterialSwitch)control).getBackground());
         }
       }
       MaterialSwitch palette = root.findViewWithTag(CombinedQsSettings.LAUNCHER_ICONS);
@@ -1402,7 +1403,7 @@ public class ScreenTest {
   private void assertHomeSwitches(View decor) {
     String[] settings = {"combined_qs", CombinedQsSettings.HOME_BATTERY, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER,
         CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, AppInfoOpenSettingsProvider.KEY,
-        CombinedQsSettings.BLUETOOTH_DETAILS,
+        CombinedQsSettings.BLUETOOTH_DETAILS, VpnSuggestionHook.KEY,
         CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.LAUNCHER_PRESETS, CombinedQsSettings.SYSTEM_ICON_MASK,
         CombinedQsSettings.SCREENSHOT, CombinedQsSettings.HIDE_MIND_SPACE, CombinedQsSettings.SHOW_DELETE};
     for (String key : Protocol.KEYS) assertTrue(key, decor.findViewWithTag(key) instanceof MaterialSwitch);

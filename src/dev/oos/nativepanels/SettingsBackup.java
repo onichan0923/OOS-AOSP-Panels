@@ -78,6 +78,8 @@ final class SettingsBackup {
         copy.putBoolean(Protocol.PIN_AUTO_CONFIRM, false);
       if (!copy.containsKey(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER))
         copy.putBoolean(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, false);
+      if (!copy.containsKey(VpnSuggestionHook.KEY))
+        copy.putBoolean(VpnSuggestionHook.KEY, false);
       if (!copy.containsKey(AppInfoOpenSettingsProvider.KEY))
         copy.putBoolean(AppInfoOpenSettingsProvider.KEY, false);
       if (!copy.containsKey(CombinedQsSettings.SHARE_SHEET))

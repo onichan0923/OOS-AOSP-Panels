@@ -16,7 +16,7 @@ final class SettingsPublisher implements XposedServiceHelper.OnServiceListener,
   static final List<String> KEYS = List.of(
       CombinedQsSettings.QUERY, CombinedQsSettings.HOME_BATTERY, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER,
       CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, AppInfoOpenSettingsProvider.KEY,
-      CombinedQsSettings.BLUETOOTH_DETAILS,
+      CombinedQsSettings.BLUETOOTH_DETAILS, VpnSuggestionHook.KEY,
       CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.LAUNCHER_PRESETS, CombinedQsSettings.SYSTEM_ICON_MASK,
       CombinedQsSettings.SCREENSHOT, CombinedQsSettings.HIDE_MIND_SPACE, CombinedQsSettings.SHOW_DELETE);
   private final SharedPreferences local;

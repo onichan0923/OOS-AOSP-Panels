@@ -9,6 +9,10 @@ final class OptionalHostHooks {
   }
 
   static void install(ModuleEntry module, String packageName, ClassLoader loader) {
+    if (VpnSuggestionHook.PACKAGE.equals(packageName)) {
+      module.installPart("vpn-suggestion", () -> VpnSuggestionHook.install(module, loader));
+      return;
+    }
     if (ShareSheetHook.PACKAGE.equals(packageName)) {
       module.installPart("sharesheet", () -> new ShareSheetHook().install(module, loader));
       return;

@@ -33,6 +33,10 @@
     <string name="channels_long_press">长按通知显示原生通知控制</string>
     <string name="flashlight">手电筒亮度</string>
     <string name="ime">原生输入法菜单</string>
+    <string name="hide_vpn_suggestion">隐藏建议断开 VPN 的弹窗</string>
+    <string name="vpn_suggestion_missing">当前系统没有建议断开 VPN 的弹窗。</string>
+    <string name="vpn_scope_requesting">请在 LSPosed 中允许添加“网络服务”。</string>
+    <string name="vpn_scope_setup">点按“继续设置”，将“网络服务”添加到模块作用域。</string>
     <string name="app_info_open">应用详情页的“打开”按钮</string>
     <string name="open_app_info">打开应用详情页</string>
     <string name="app_info_scope_requesting">请在 LSPosed 中允许添加“设置”。</string>

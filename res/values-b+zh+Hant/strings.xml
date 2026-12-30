@@ -33,6 +33,10 @@
     <string name="channels_long_press">長按通知顯示 AOSP 通知控制</string>
     <string name="flashlight">手電筒亮度</string>
     <string name="ime">AOSP 輸入法選單</string>
+    <string name="hide_vpn_suggestion">隱藏建議斷開 VPN 的彈窗</string>
+    <string name="vpn_suggestion_missing">這個系統沒有建議斷開 VPN 的彈窗。</string>
+    <string name="vpn_scope_requesting">請在 LSPosed 中允許加入「網路服務」。</string>
+    <string name="vpn_scope_setup">點選「繼續設定」，將「網路服務」加入模組作用域。</string>
     <string name="app_info_open">應用程式資訊的「開啟」按鈕</string>
     <string name="open_app_info">開啟應用程式資訊</string>
     <string name="app_info_scope_requesting">請在 LSPosed 中允許加入「設定」。</string>
