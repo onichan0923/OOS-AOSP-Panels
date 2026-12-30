@@ -16,13 +16,15 @@
 
 | Area | Features |
 | --- | --- |
-| Quick Settings and status bar | AOSP tiles and brightness slider, media cards, two columns in landscape, optional clock seconds, estimated battery time in expanded Quick Settings, clock and date shortcuts to alarms and calendar, a separate Android screen recording tile and the AOSP battery icon |
+| Quick Settings and status bar | AOSP tiles and brightness slider, media cards, two columns in landscape, optional clock seconds, optional battery time estimates in expanded Quick Settings, clock and date shortcuts to alarms and calendar, a separate Android screen recording tile and the AOSP battery icon |
+| Haptics | Choose AOSP or OPlus feedback for notification long presses, tile taps and brightness adjustments. Both follow the system touch feedback setting |
 | OOS Quick Settings | Replace individual panels for Internet, Bluetooth, media output, Do Not Disturb, flashlight brightness, user switching and privacy |
-| Notifications | With AOSP notification controls enabled, long-press a group summary to expand it or an individual notification to adjust alerts or conversation settings. Android decides which options are available. In Classic mode with AOSP Quick Settings, the History, Clear all and Settings buttons use COE notification colors when available and system colors otherwise |
-| Lock screen | Optional AOSP PIN, password and pattern screens. Group extra notification icons in a pill. Use consistent text sizes or solid theme backgrounds for the bottom pills |
-| Screenshots | AOSP preview with options to hide Mind Space and add a delete button |
+| Notifications | With AOSP notification controls enabled, long-press a group summary to expand it or an individual notification to adjust alerts or conversation settings. Android decides which options are available. With COE, the panel matches the corners of the notification you pressed. In Classic mode with AOSP Quick Settings, the History, Clear all and Settings buttons use COE notification colors when available and system colors otherwise |
+| Lock screen | Optional AOSP PIN, password and pattern screens. You can enable auto-confirm for PINs of six or more digits. Group extra notification icons in a pill. Use consistent text sizes or solid theme backgrounds for the bottom pills |
+| Screenshots | AOSP preview with a picker for full-screen, floating window and split-screen captures. Add a Delete button or show Mind Space, which is hidden by default |
 | Clipboard | AOSP preview and an option to hide clipboard access notices for App Services and Link to Windows |
-| System and home screen | Android permission dialogs, an AOSP-style Sharesheet, an “Open” button in App info, Bluetooth device details, keyboard picker and home screen icon shapes, including stock OPlus icons. Icon packs follow the system color palette and light or dark mode |
+| System | Android permission dialogs, an AOSP-style Sharesheet, an “Open” button in App info, Bluetooth device details and the keyboard picker. On supported devices, you can hide suggestions to disconnect the VPN |
+| Home screen and icons | Change icon shapes and optionally apply them to stock OPlus icons. Icon pack colors can update as the wallpaper palette or light and dark mode changes |
 | Module settings | Check feature status in Diagnostics. Back up or restore switches and the home screen icon shape under About |
 
 Choose a home screen icon shape, then turn on “Also apply to system icons” to use it on splash screens that follow the Android icon mask. Restart your phone after first granting System Framework access in LSPosed. Apps that draw their own splash screen may look unchanged. Turn off the option before removing the module or revoking the scope.
@@ -40,7 +42,7 @@ The project's original code is licensed under the [GNU General Public License, v
 | [Material Symbols](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7) | Settings icons · [Apache License 2.0](resources/META-INF/material-symbols/LICENSE) |
 | [Material Components for Android](https://github.com/material-components/material-components-android/releases/tag/1.14.0) | Material 3 Expressive settings UI |
 | [libxposed API](https://github.com/libxposed/api/releases/tag/102.0.0) | SystemUI integration |
-| [COUI Expressive (COE)](https://t.me/couiexpressive) | System icon mask reference and notification footer colors |
+| [COUI Expressive (COE)](https://t.me/couiexpressive) | System icon mask reference, notification corners and footer colors |
 
 ## Version history
 

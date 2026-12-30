@@ -9,6 +9,7 @@ import java.lang.reflect.Method;
 final class NotificationFooter {
   private volatile String state = "unavailable";
   private final NotificationFooterColors colors = new NotificationFooterColors();
+  private final NotificationFooterSpacing spacing = new NotificationFooterSpacing();
 
   void install(PanelRuntime runtime) throws ReflectiveOperationException {
     String pkg = "com.android.systemui.statusbar.notification.";
@@ -40,9 +41,11 @@ final class NotificationFooter {
             boolean selected = status == R.string.combined_selected
                 || (status == R.string.combined_waiting && Boolean.FALSE.equals(split)
                     && SystemUiStartupSettings.read(runtime.module, view.getContext(), CombinedQsSettings.QUERY).enabled());
-            if (useNative(selected, split, history.get(view), clear.get(view), settings.get(view))) {
+            Object clearButton = clear.get(view);
+            if (useNative(selected, split, history.get(view), clearButton, settings.get(view))) {
               // A previous binding may still have left the floating button visible.
               dismiss.invoke(controls, false);
+              spacing.bind(view, (View)clearButton);
               colors.bind(view);
               state = "native";
               return false;
@@ -51,6 +54,7 @@ final class NotificationFooter {
           } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             state = e.getClass().getSimpleName();
           }
+          spacing.reset();
           colors.bind(null);
           return chain.proceed();
         });
@@ -69,5 +73,5 @@ final class NotificationFooter {
 
   Object notificationHook() { return colors.notificationHook(); }
   String state() { return state; }
-  String report() { return state + " colors=" + colors.status(); }
+  String report() { return state + " colors=" + colors.status() + spacing.status(); }
 }

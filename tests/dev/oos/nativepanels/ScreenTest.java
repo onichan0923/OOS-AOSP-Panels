@@ -1215,7 +1215,9 @@ public class ScreenTest {
       openPage(root, SettingsPage.QUICK);
       ScrollView detail = (ScrollView)Reflect.get(activity, "scroll");
       View up = root.findViewWithTag("back_QUICK");
-      View title = findText((View)up.getParent(), activity.getString(SettingsPage.QUICK.title));
+      TextView title = (TextView)findText((View)up.getParent(), "QS とステータスバー");
+      assertNotNull(title);
+      assertEquals(1, title.getLineCount());
       int upY = screenY(up);
       int titleY = screenY(title);
       int listY = screenY(detail.getChildAt(0));

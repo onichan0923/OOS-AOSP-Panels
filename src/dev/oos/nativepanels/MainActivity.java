@@ -263,7 +263,8 @@ public final class MainActivity extends AppCompatActivity {
       up.setTag("back_" + key.name());
       up.setOnClickListener(v -> navigateBack());
       toolbar.addView(up, new LinearLayout.LayoutParams(dp(48), dp(48)));
-      MaterialTextView title = label(getString(key.title), 24, true);
+      int titleSp = getResources().getConfiguration().screenWidthDp < 360 ? 22 : 24;
+      MaterialTextView title = label(getString(key.title), titleSp, true);
       title.setPaddingRelative(dp(12), 0, 0, 0);
       wrapText(title);
       ViewCompat.setAccessibilityHeading(title, true);
