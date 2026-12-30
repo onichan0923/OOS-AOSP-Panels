@@ -49,21 +49,7 @@ final class ModesPanel {
         .hook(Reflect.method(type, "launchFromDialog", Intent.class))
         .setId("native-panels:modes-rule-settings")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-        .intercept(
-            c -> {
-              if (!owns(c.getThisObject()) || !OosModesSettings.handles((Intent) c.getArg(0)))
-                return c.proceed();
-              return r.redirect(
-                  c,
-                  "modes",
-                  null,
-                  () -> {
-                    // OOS's per-rule extra contract is not known. Open its main DND page, without
-                    // passing an AOSP rule ID as if it were an OOS detail-page identifier.
-                    openSettings();
-                    return null;
-                  });
-            });
+        .intercept(this::launchFromDialog);
     r.module
         .hook(
             Reflect.method(
@@ -148,15 +134,33 @@ final class ModesPanel {
         && Reflect.call(candidate, "getCurrentDialog") == ownedDialog;
   }
 
-  private void openSettings() throws Throwable {
+  Object launchFromDialog(XposedInterface.Chain chain) throws Throwable {
+    if (!owns(chain.getThisObject()) || !OosModesSettings.handles((Intent) chain.getArg(0)))
+      return chain.proceed();
+    Intent target = settingsTarget();
+    if (target == null) return chain.proceed();
+    // CombinedClickable reads LocalHapticFeedback after onLongClick returns. Keep the ROM's
+    // coroutine hop before dismissal so Compose still has an attached node for that read.
+    Object result = chain.proceed(new Object[] {target});
+    r.note(R.string.modes_settings);
+    return result;
+  }
+
+  private Intent settingsTarget() throws Throwable {
     Context context = (Context) Reflect.call(delegate, "getContext");
     PackageManager pm = context.getPackageManager();
     Intent target = OosModesSettings.main();
     if (pm.resolveActivity(target, PackageManager.MATCH_DEFAULT_ONLY) == null) {
       target = OosModesSettings.explicitMain();
-      if (pm.resolveActivity(target, 0) == null) throw new IllegalStateException(r.text(R.string.modes_error));
+      if (pm.resolveActivity(target, 0) == null) return null;
     }
-    // The original helper retains dialog-to-activity animation and ActivityStarter/keyguard logic.
+    return target;
+  }
+
+  private void openSettings() throws Throwable {
+    Intent target = settingsTarget();
+    if (target == null) throw new IllegalStateException(r.text(R.string.modes_error));
+    // Only the ordinary settings button follows the ROM's synchronous openSettings path.
     Method launch =
         Reflect.method(
             r.type(DELEGATE), "access$actualLaunchFromDialog", r.type(DELEGATE), Intent.class);

@@ -27,8 +27,11 @@ The existing runtime redirect helper falls back to the original entry if synchro
 
 OOS settings:
 Scope interception to the exact ModesDialogDelegate and currentDialog owned by this module.
-openSettings and supported launchFromDialog actions use the native
-access$actualLaunchFromDialog(delegate, intent) helper, retaining ActivityStarter and transitions.
+The footer uses the native access$actualLaunchFromDialog(delegate, intent) helper.
+For mode long presses, replace only the destination Intent and let launchFromDialog run
+its original coroutine. Compose reads haptic feedback after the long-click callback
+returns, so dismissing the dialog inside that callback can detach the node too early.
+If neither OOS target resolves, keep the original long-press intent and launch path.
 Primary target, copied from OplusZenModePreferenceController.getZenModeIntent:
   action: android.settings.ZEN_MODE_SETTINGS
   package: com.oplus.notificationmanager
