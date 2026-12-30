@@ -4,6 +4,7 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.os.UserHandle;
+import android.view.ContextThemeWrapper;
 import android.view.View;
 import android.view.ViewParent;
 import io.github.libxposed.api.XposedInterface;
@@ -21,12 +22,15 @@ final class PrivacyPanel {
 
   // A distinct wrapper follows the native request through both executor callbacks. Other
   // SystemUI callers keep their own context and their runnables always execute unmodified.
-  private static final class Request extends ContextWrapper {
+  static final class Request extends ContextWrapper {
     final UserHandle user;
     final boolean preview;
 
-    Request(Context base, UserHandle user, boolean preview) {
-      super(base);
+    Request(Context base, int dialogTheme, UserHandle user, boolean preview) {
+      // The delegate inflates cards and loads their button drawables from this context,
+      // not the window. Resolve selectableItemBackground and colorControlHighlight under
+      // the same day/night theme as the native privacy dialog.
+      super(dialogTheme == 0 ? base : new ContextThemeWrapper(base, dialogTheme));
       this.user = user;
       this.preview = preview;
     }
@@ -104,7 +108,9 @@ final class PrivacyPanel {
     if (r.locked()) return;
     Object controller = r.provider("privacyDialogControllerV2Provider");
     Context base = (Context) Reflect.call(r.provider("shadeDialogContextInteractorImplProvider"), "getContext");
-    Request request = new Request(base, r.currentUser(), preview);
+    int theme = base.getResources().getIdentifier("Theme.PrivacyDialog", "style", Protocol.TARGET);
+    if (theme == 0) theme = CombinedFooter.dialogTheme(base);
+    Request request = new Request(base, theme, r.currentUser(), preview);
     pending = request;
     Object chip = findChip(anchor);
     try {
