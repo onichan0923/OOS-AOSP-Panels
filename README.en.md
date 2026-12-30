@@ -1,6 +1,12 @@
-# Shirasagi · OPlus AOSP Panels
+<p align="center">
+  <img src="preview/shirasagi.svg" width="160" height="160" alt="Shirasagi app icon">
+</p>
 
-[繁體中文](README.md) · **English** · [日本語](README.ja.md)
+<h1 align="center">Shirasagi · OPlus AOSP Panels</h1>
+
+<p align="center">
+  <a href="README.md">繁體中文</a> · <strong>English</strong> · <a href="README.ja.md">日本語</a>
+</p>
 
 **Shirasagi** is an LSPosed module that brings AOSP Quick Settings, the notification shade and status bar components to the global version of ColorOS 17. Quick Settings requires the Classic layout.
 

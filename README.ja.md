@@ -1,6 +1,12 @@
-# しらさぎ・OPlus AOSP パネル
+<p align="center">
+  <img src="preview/shirasagi.svg" width="160" height="160" alt="しらさぎのアプリアイコン">
+</p>
 
-[繁體中文](README.md) · [English](README.en.md) · **日本語**
+<h1 align="center">しらさぎ・OPlus AOSP パネル</h1>
+
+<p align="center">
+  <a href="README.md">繁體中文</a> · <a href="README.en.md">English</a> · <strong>日本語</strong>
+</p>
 
 **しらさぎ**は、ColorOS 17 グローバル版に AOSP のクイック設定、通知パネル、ステータスバーの各種表示を追加する LSPosed モジュールです。クイック設定は「クラシック」のみに対応しています。
 

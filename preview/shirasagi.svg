@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="160" height="160">
+  <!-- Circular launcher mask with the default colors and the foreground from res/drawable/ic_panels.xml. -->
+  <circle cx="54" cy="54" r="36" fill="#386A55"/>
+  <g transform="translate(54 54) scale(0.95) translate(-54 -54)" fill="#FFFFFF">
+    <rect x="35.5" y="34" width="21.5" height="10.5" rx="3"/>
+    <rect x="59.5" y="34" width="10.5" height="10.5" rx="3"/>
+    <rect x="30" y="47.5" width="10.5" height="10.5" rx="3"/>
+    <rect x="43" y="47.5" width="21.5" height="10.5" rx="3"/>
+    <path d="M35.5 72.5C55 72.5 72.5 65.75 78.5 48" fill="none" stroke="#FFFFFF" stroke-width="7.5" stroke-linecap="round"/>
+  </g>
+</svg>
