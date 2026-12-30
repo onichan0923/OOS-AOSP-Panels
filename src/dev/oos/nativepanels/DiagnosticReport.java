@@ -32,7 +32,10 @@ final class DiagnosticReport {
           .append("QS setting: ").append(data.getString("setting")).append('\n')
           .append("Notification footer: ").append(data.getString("footer")).append('\n');
       if (data.has("expansion")) {
-        out.append(data.getString("expansion")).append(data.getString("layout")).append('\n')
+        // Localize the haptics source when reading the snapshot, leaving SystemUI's token intact.
+        String layout = data.getString("layout").replace(" haptics=AOSP ",
+            " haptics=" + context.getString(R.string.status_native_haptics) + " ");
+        out.append(data.getString("expansion")).append(layout).append('\n')
             .append(data.getString("editor")).append('\n');
       }
       out.append(context.getString(R.string.home_battery)).append(": ")

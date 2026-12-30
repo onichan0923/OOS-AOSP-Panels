@@ -138,6 +138,7 @@
     <string name="media_open">メディア出力：AOSP パネルを呼び出しました</string>
     <string name="auto_disabled">パネルを開けなかったため、この置き換えを無効にしました。診断画面からログをコピーできます。</string>
     <string name="cleanup_error">ダイアログの終了処理に失敗しました</string>
+    <string name="status_native_haptics">AOSP</string>
     <string name="status_header">SystemUI：接続済み\n依存関係グラフ：%1$s</string>
     <string name="available">取得済み</string>
     <string name="missing">未取得</string>

@@ -137,6 +137,7 @@
     <string name="media_open">媒体输出：已调用原生对话框</string>
     <string name="auto_disabled">原生面板打开失败，已停用此项替换。可在诊断页复制日志。</string>
     <string name="cleanup_error">清理对话框失败</string>
+    <string name="status_native_haptics">原生</string>
     <string name="status_header">SystemUI 通道：已连接\n依赖图：%1$s</string>
     <string name="available">已获取</string>
     <string name="missing">未获取</string>
@@ -171,7 +172,7 @@
     <string name="privacy_opened">已打开原生隐私面板</string>
     <string name="privacy_empty">目前没有可显示的使用记录</string>
     <string name="combined_qs">原生快速设置</string>
-    <string name="combined_desc">在合并模式下使用原生磁贴和亮度滑块</string>
+    <string name="combined_desc">合并模式下使用原生磁贴和亮度滑块</string>
     <string name="qs_clock_seconds">时钟显示秒数</string>
     <string name="oplus_haptics">使用欧加触感反馈</string>
     <string name="oplus_haptics_desc">适用于长按通知、快速设置磁贴和亮度滑块</string>

@@ -383,6 +383,19 @@ public class ScreenTest {
   }
 
   @Test
+  @Config(qualifiers = "zh-rCN-w411dp-h891dp-night-xhdpi")
+  public void simplifiedChineseQuickSettingsUseNativeLabels() throws Exception {
+    try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      View decor = screen.get().getWindow().getDecorView();
+      openPage(decor, SettingsPage.QUICK);
+      assertNotNull(findText(decor, "原生快速设置"));
+      assertNotNull(findText(decor, "原生电池图标"));
+      assertNotNull(findText(decor, "长按通知显示原生通知控制"));
+      capture(decor, "quick-zh-CN.png");
+    }
+  }
+
+  @Test
   public void traditionalChineseHomeAndDiagnostics() throws Exception {
     checkLanguage("Shirasagi・歐加 AOSP 面板", "AOSP 輸入法選單", "診斷記錄", "重啟系統介面？", "zh-TW");
   }

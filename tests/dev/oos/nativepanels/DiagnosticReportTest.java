@@ -40,6 +40,28 @@ public class DiagnosticReportTest {
     }
   }
 
+  @Test public void hapticsSourceUsesTheReadersLanguageWithoutRewritingOtherFields() throws Exception {
+    Context app = RuntimeEnvironment.getApplication();
+    try (TestSystemUiReceiver host = new TestSystemUiReceiver()) {
+      host.selectCombinedQs();
+      String prefix = DiagnosticSnapshot.PREFIX;
+      var data = new org.json.JSONObject(host.runtime.status().substring(prefix.length()));
+      data.put("layout", "QS layout: haptics=AOSP sliderHaptics=bound");
+      String payload = prefix + data;
+      for (String tag : new String[] {"zh-CN", "zh-SG", "zh-Hans-TW", "zh-TW", "zh-Hant-CN", "ja", "en"}) {
+        Context ctx = PanelLanguages.withLocales(app, android.os.LocaleList.forLanguageTags(tag));
+        boolean simplified = tag.equals("zh-CN") || tag.equals("zh-SG") || tag.equals("zh-Hans-TW");
+        String expected = simplified ? "原生" : "AOSP";
+        String report = DiagnosticReport.render(ctx, payload);
+        assertTrue(tag, report.contains(" haptics=" + expected + " sliderHaptics=bound"));
+        if (simplified) assertFalse(report, report.contains("AOSP"));
+      }
+      data.put("layout", "QS layout: haptics=OPlus sliderHaptics=COUI");
+      Context cn = PanelLanguages.withLocales(app, android.os.LocaleList.forLanguageTags("zh-Hans"));
+      assertTrue(DiagnosticReport.render(cn, prefix + data).contains(" haptics=OPlus sliderHaptics=COUI"));
+    }
+  }
+
   @Test public void preUpgradeAndBrokenRecordsCanBeOpened() {
     Context app = RuntimeEnvironment.getApplication();
     String old = "SystemUI: connected\nQS touch: parentPass=1";

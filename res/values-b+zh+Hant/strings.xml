@@ -137,6 +137,7 @@
     <string name="media_open">媒體輸出：已呼叫 AOSP 對話框</string>
     <string name="auto_disabled">AOSP 面板開啟失敗，已停用這項替換。可至診斷頁複製記錄。</string>
     <string name="cleanup_error">對話框清理失敗</string>
+    <string name="status_native_haptics">AOSP</string>
     <string name="status_header">SystemUI 通道：已連接\n依賴圖：%1$s</string>
     <string name="available">已取得</string>
     <string name="missing">未取得</string>

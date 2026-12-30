@@ -140,6 +140,7 @@
     <string name="media_open">Media output: requested the AOSP dialog</string>
     <string name="auto_disabled">Could not open the AOSP panel. Its replacement was turned off. You can copy the log from Diagnostics.</string>
     <string name="cleanup_error">Could not clean up the dialog</string>
+    <string name="status_native_haptics">AOSP</string>
     <string name="status_header">SystemUI: connected\nDependency graph: %1$s</string>
     <string name="available">Available</string>
     <string name="missing">Unavailable</string>
