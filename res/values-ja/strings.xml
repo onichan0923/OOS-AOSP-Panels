@@ -9,7 +9,7 @@
     <string name="section_launcher">ホーム画面とアイコン</string>
     <string name="summary_quick">バッテリー、通知の長押し、振動</string>
     <string name="summary_notifications">ロック解除画面、通知アイコン</string>
-    <string name="summary_previews">スクリーンショット、クリップボード</string>
+    <string name="summary_previews">スクショ、クリップボード</string>
     <string name="summary_system">権限、共有、Bluetooth など</string>
     <string name="summary_launcher">アイコンの形、配色の更新</string>
     <string name="summary_about">バックアップ、更新、ライセンス</string>
