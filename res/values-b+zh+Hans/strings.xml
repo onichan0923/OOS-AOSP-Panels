@@ -7,7 +7,7 @@
     <string name="section_system">系统</string>
     <string name="section_launcher">桌面与图标</string>
     <string name="summary_quick">电池、长按通知、触感反馈</string>
-    <string name="summary_notifications">锁屏、通知图标和胶囊</string>
+    <string name="summary_notifications">解锁界面、通知图标和胶囊</string>
     <string name="summary_previews">截屏、剪贴板</string>
     <string name="summary_system">权限、分享、蓝牙等</string>
     <string name="summary_launcher">图标形状、配色实时更新</string>
@@ -192,10 +192,10 @@
     <string name="clipboard_sync_toast">隐藏「应用服务」和「连接至 Windows」读取剪贴板的提示</string>
     <string name="lock_capsule_colors">使锁屏底部通知胶囊使用纯色取色背景</string>
     <string name="lock_capsule_text">统一锁屏胶囊字号</string>
-    <string name="aosp_credential_bouncer">原生锁屏</string>
+    <string name="aosp_credential_bouncer">原生解锁界面</string>
     <string name="pin_auto_confirm">自动确认 PIN 码</string>
     <string name="pin_auto_confirm_desc">适用于 6 位及以上的 PIN 码。恰好 6 位时会显示六个空心圆。</string>
-    <string name="aosp_credential_bouncer_desc">使用系统内置的锁屏界面，支持 PIN 码、密码和图案</string>
+    <string name="aosp_credential_bouncer_desc">使用系统内置的 PIN 码、密码和图案解锁界面</string>
     <string name="lock_overflow">锁屏通知胶囊</string>
     <string name="lock_overflow_desc">将多出的通知以图标形式收在卡片下方</string>
     <string name="send_test_notification">发送测试通知</string>
