@@ -1,5 +1,7 @@
 package dev.oos.nativepanels;
 
+import android.content.Context;
+import android.content.res.Resources;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
@@ -91,19 +93,36 @@ final class NotificationControlCorners implements View.OnAttachStateChangeListen
     return path;
   }
 
-  @Override public void onViewAttachedToWindow(View content) { sync(content); }
+  @Override public void onViewAttachedToWindow(View content) { sync(content, true); }
 
   @Override public void onLayoutChange(View content, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
-    sync(content);
+    sync(content, false);
   }
 
-  private void sync(View content) {
+  // NotificationGuts loads its background only in onFinishInflate. A later open can bind
+  // new controls after a theme change while the same drawable still has the previous fill.
+  private static void refreshFill(Context context, GradientDrawable background) {
+    try {
+      int id = context.getResources().getIdentifier("notification_guts_bg", "drawable", Protocol.TARGET);
+      if (id == 0 || !(context.getDrawable(id) instanceof GradientDrawable current)) return;
+      var fill = current.getColor();
+      if (fill == null || fill.equals(background.getColor())) return;
+      background.mutate();
+      background.setColor(fill);
+    } catch (Resources.NotFoundException unavailable) {
+      // Keep the host background and continue matching the row's corners.
+    }
+  }
+
+  private void sync(View content, boolean attaching) {
     themed = false;
     if (!(content.getParent() instanceof View guts) || !(guts.getParent() instanceof View row)) return;
     try {
+      if (!(Reflect.field(guts.getClass(), "mBackground").get(guts) instanceof GradientDrawable background))
+        return;
+      if (attaching) refreshFill(content.getContext(), background);
       Object normal = Reflect.field(row.getClass(), "mBackgroundNormal").get(row);
-      if (normal == null || !(Reflect.field(guts.getClass(), "mBackground").get(guts)
-          instanceof GradientDrawable background)) return;
+      if (normal == null) return;
       themed = surface != null && surface.normal.get() == normal;
       float[] corners = themed ? surface.radii : radii(normal);
       if (corners == null || Arrays.equals(corners, background.getCornerRadii())) return;

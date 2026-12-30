@@ -3,10 +3,13 @@ package dev.oos.nativepanels;
 import static org.junit.Assert.*;
 
 import android.app.Activity;
+import android.content.ContextWrapper;
+import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Path;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -40,6 +43,50 @@ public class NotificationControlCornersTest {
   static class Guts extends FrameLayout {
     final GradientDrawable mBackground = new GradientDrawable();
     Guts(Activity activity) { super(activity); }
+  }
+
+  @Test public void reusedPanelTakesTheCurrentFillOnEachOpenEvenWithIdenticalCorners() {
+    try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
+      Activity activity = controller.get();
+      Card row = new Card(activity);
+      Guts guts = new Guts(activity);
+      row.addView(guts);
+      activity.setContentView(row);
+      guts.mBackground.setColor(Color.WHITE);
+      guts.mBackground.setCornerRadii(row.mBackgroundNormal.mCornerRadii);
+      var sibling = (GradientDrawable) guts.mBackground.getConstantState().newDrawable();
+      Resources base = activity.getResources();
+      var resources = new Resources(base.getAssets(), base.getDisplayMetrics(), base.getConfiguration()) {
+        int fill, loads;
+        @Override public int getIdentifier(String name, String type, String pkg) {
+          if (Protocol.TARGET.equals(pkg) && "drawable".equals(type) && "notification_guts_bg".equals(name))
+            return 123;
+          return super.getIdentifier(name, type, pkg);
+        }
+        @Override public Drawable getDrawable(int id, Theme theme) {
+          if (id != 123) return super.getDrawable(id, theme);
+          loads++;
+          GradientDrawable fresh = new GradientDrawable();
+          fresh.setColor(fill);
+          return fresh;
+        }
+      };
+      View content = new View(new ContextWrapper(activity) {
+        @Override public Resources getResources() { return resources; }
+      });
+      for (int color : new int[]{Color.BLACK, Color.WHITE, Color.DKGRAY}) {
+        resources.fill = color;
+        NotificationControlCorners.bind(content, row, null, () -> {});
+        guts.removeAllViews();
+        guts.addView(content);
+        assertEquals(color, guts.mBackground.getColor().getDefaultColor());
+        assertArrayEquals(row.mBackgroundNormal.mCornerRadii, guts.mBackground.getCornerRadii(), 0);
+        content.layout(0, 0, 400, 320);
+        content.layout(0, 0, 400, 480);
+        assertEquals(Color.WHITE, sibling.getColor().getDefaultColor());
+      }
+      assertEquals(3, resources.loads);
+    }
   }
 
   @Test public void firstLastMiddleAndStandaloneKeepTheirPaintedCornersUntilRebound() {
