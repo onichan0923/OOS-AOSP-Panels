@@ -9,7 +9,6 @@ import android.util.JsonWriter;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
-import java.util.Map;
 
 /** Only module choices cross the document boundary. Keep host diagnostics and grants private. */
 final class SettingsBackup {
@@ -17,11 +16,11 @@ final class SettingsBackup {
   private static final String SHAPE = CombinedQsSettings.LAUNCHER_SHAPE;
   private static final int LIMIT = 65536;
 
-  static Bundle capture(Context context, Map<String, Boolean> values) {
+  static Bundle capture(Context context) {
     Bundle copy = new Bundle();
-    for (String key : SettingsPublisher.KEYS)
-      copy.putBoolean(key, CombinedQsSettings.enabled(context, key));
-    for (String key : Protocol.KEYS) copy.putBoolean(key, values.get(key));
+    SharedPreferences choices = CombinedQsSettings.settings(context);
+    for (String key : SettingsPublisher.KEYS) copy.putBoolean(key, CombinedQsSettings.read(choices, key));
+    for (String key : Protocol.KEYS) copy.putBoolean(key, CombinedQsSettings.read(choices, key));
     copy.putString(SHAPE, LauncherIconShape.read(context).name());
     return copy;
   }
@@ -106,8 +105,13 @@ final class SettingsBackup {
     return host;
   }
 
-  static boolean saveLocal(Context context, Bundle copy) {
+  static boolean saveLocal(Context context, Bundle copy, Bundle applied) {
+    if (!Protocol.hasLiveState(applied)) return false;
     SharedPreferences.Editor editor = CombinedQsSettings.settings(context).edit();
+    // A partial restore can reject unavailable hooks. Save only values the host accepted.
+    for (String key : SystemUiSwitches.KEYS) editor.putBoolean(key, applied.getBoolean(key));
+    if (applied.getBundle(Protocol.AVAILABLE).getBoolean("ime"))
+      editor.putBoolean("ime", applied.getBoolean("ime"));
     for (String key : SettingsPublisher.KEYS) editor.putBoolean(key, copy.getBoolean(key));
     if (!editor.putString(SHAPE, copy.getString(SHAPE)).commit()) return false;
     CombinedQsSettings.notifyLauncher(context);

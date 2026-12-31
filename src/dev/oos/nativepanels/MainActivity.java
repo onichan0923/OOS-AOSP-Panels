@@ -55,7 +55,6 @@ public final class MainActivity extends AppCompatActivity {
     }
   }
   private final List<SettingRow> settings = new ArrayList<>();
-  private final Map<String, Boolean> values = new LinkedHashMap<>();
   private final Map<String, Integer> featureNames = new LinkedHashMap<>();
   private Bundle liveState = Bundle.EMPTY;
   private Bundle pendingExport;
@@ -691,8 +690,7 @@ public final class MainActivity extends AppCompatActivity {
       body.addView(children, new LinearLayout.LayoutParams(-1, -2));
       for (Option option : options)
         addFeatureRow(children, option.key(), option.title(), 0, option.icon(), true);
-      groups.add(new ExpandableSettings(children, () -> Protocol.isFeature(key)
-          ? Boolean.TRUE.equals(values.get(key)) : CombinedQsSettings.enabled(this, preferenceKey(key))));
+      groups.add(new ExpandableSettings(children, () -> CombinedQsSettings.enabled(this, preferenceKey(key))));
     }
     String scope = switch (key) {
       case CombinedQsSettings.PERMISSION_DIALOG -> "permission";
@@ -1242,7 +1240,7 @@ public final class MainActivity extends AppCompatActivity {
         .setMessage(R.string.backup_info)
         .setPositiveButton(R.string.export_settings, (dialog, which) -> {
           if (!backupReady()) return;
-          pendingExport = SettingsBackup.capture(this, values);
+          pendingExport = SettingsBackup.capture(this);
           try { createBackup.launch("shirasagi-settings.json"); }
           catch (ActivityNotFoundException unavailable) {
             pendingExport = null;
@@ -1478,6 +1476,13 @@ public final class MainActivity extends AppCompatActivity {
         updateState();
         return;
       }
+      // Save the choice before broadcasting. The activity or SystemUI can disappear during an upgrade.
+      if (!"ime".equals(feature) && !CombinedQsSettings.setEnabled(this, feature, enabled)) {
+        pendingSettings.remove(feature);
+        updateState();
+        notice(R.string.combined_save_failed);
+        return;
+      }
       updateState();
     }
     Intent intent =
@@ -1501,11 +1506,13 @@ public final class MainActivity extends AppCompatActivity {
           public void onReceive(Context context, Intent ignored) {
             Bundle state = getResultExtras(false);
             int result = getResultCode();
+            boolean saved = restore != null ||
+                SystemUiSwitches.accept(getApplicationContext(), state, command, feature, result);
             if (restore != null) {
               restoring = false;
               if (result > 0 && Protocol.hasLiveState(state)) {
                 try {
-                  if (!SettingsBackup.saveLocal(getApplicationContext(), restore)) result = Protocol.PARTIAL;
+                  if (!SettingsBackup.saveLocal(getApplicationContext(), restore, state)) result = Protocol.PARTIAL;
                 } catch (RuntimeException failure) { result = Protocol.PARTIAL; }
               } else result = -1;
             }
@@ -1538,7 +1545,8 @@ public final class MainActivity extends AppCompatActivity {
               }
               notice(result < 0 ? R.string.restore_failed : result == Protocol.PARTIAL
                   ? R.string.restore_partial : R.string.restore_done);
-            } else if (!connected && !"status".equals(command)) showSetup();
+            } else if (!saved) notice(R.string.combined_save_failed);
+            else if (!connected && !"status".equals(command)) showSetup();
             else if (getResultCode() == Protocol.UNAVAILABLE)
               Snackbar.make(scroll, R.string.feature_unavailable, Snackbar.LENGTH_LONG).show();
             else if (getResultCode() < 0 && !"status".equals(command))
@@ -1571,12 +1579,11 @@ public final class MainActivity extends AppCompatActivity {
     appliedQs = state.getBoolean(CombinedQsSettings.QUERY, appliedQs);
     appliedBattery = state.getBoolean(CombinedQsSettings.HOME_BATTERY, appliedBattery);
     availableFeatures = state.getBundle(Protocol.AVAILABLE);
-    for (String key : Protocol.KEYS) values.put(key, state.getBoolean(key));
     return true;
   }
 
   private boolean hasHapticsTarget() {
-    return CombinedQsSettings.enabled(this) || Boolean.TRUE.equals(values.get("channels"));
+    return CombinedQsSettings.enabled(this) || CombinedQsSettings.enabled(this, "channels");
   }
 
   private void updateState() {
@@ -1585,31 +1592,29 @@ public final class MainActivity extends AppCompatActivity {
 
   private void updateState(boolean animateGroups) {
     updateRestartActions();
-    boolean combined = CombinedQsSettings.enabled(this);
+    SharedPreferences choices = CombinedQsSettings.settings(this);
+    boolean combined = CombinedQsSettings.read(choices, CombinedQsSettings.QUERY);
     for (ExpandableSettings group : groups) group.refresh(animateGroups);
     updating = true;
     for (SettingRow item : settings) {
       String key = item.key();
       MaterialSwitch toggle = item.toggle();
+      boolean stored = CombinedQsSettings.read(choices, preferenceKey(key));
+      // While a live command is pending keep the last confirmed position, with the switch disabled.
+      boolean shown = pendingSettings.contains(key) ? liveState.getBoolean(key, stored) : stored;
+      toggle.setChecked(switchValue(key, shown));
       if (CombinedQsSettings.SYSTEM_ICON_MASK.equals(key) || CombinedQsSettings.LAUNCHER_PRESETS.equals(key)) {
         item.setEnabled(LauncherIconShape.read(this) != LauncherIconShape.SYSTEM);
-        toggle.setChecked(CombinedQsSettings.enabled(this, key));
       } else if (CombinedQsSettings.screenshotOption(key)) {
-        item.setEnabled(CombinedQsSettings.enabled(this, CombinedQsSettings.SCREENSHOT));
-        toggle.setChecked(switchValue(key, CombinedQsSettings.enabled(this, key)));
-      } else if ("combined_qs".equals(key) || CombinedQsSettings.standalone(key)
-          || AppInfoOpenSettingsProvider.KEY.equals(key) || VpnSuggestionHook.KEY.equals(key)) {
-        toggle.setChecked(CombinedQsSettings.enabled(this, preferenceKey(key)));
-      } else {
-        boolean stored = Boolean.TRUE.equals(values.get(key));
-        toggle.setChecked(stored);
-        // An unavailable hook can still be turned off if the host confirms it was enabled.
+        item.setEnabled(CombinedQsSettings.read(choices, CombinedQsSettings.SCREENSHOT));
+      } else if (Protocol.isFeature(key)) {
+        // A saved choice can still be switched off if the hook is unavailable.
         item.setEnabled(connected && !pendingSettings.contains(key)
             && (combined || !Protocol.qsOption(key))
             && (!Protocol.PIN_AUTO_CONFIRM.equals(key)
-                || CombinedQsSettings.enabled(this, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER))
+                || CombinedQsSettings.read(choices, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER))
             && (!Protocol.OPLUS_HAPTICS.equals(key) || hasHapticsTarget())
-            && (!Protocol.MEDIA_OUTPUT_MYFC.equals(key) || Boolean.TRUE.equals(values.get("media")))
+            && (!Protocol.MEDIA_OUTPUT_MYFC.equals(key) || CombinedQsSettings.read(choices, "media"))
             && (availableFeatures.getBoolean(key) || (stored && !"ime".equals(key))));
       }
     }

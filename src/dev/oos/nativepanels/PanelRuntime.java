@@ -170,6 +170,8 @@ final class PanelRuntime {
     prefs =
         a.createDeviceProtectedStorageContext()
             .getSharedPreferences("oos_native_panels_v1", Context.MODE_PRIVATE);
+    firstNotificationPrefs = notificationPrefs();
+    SystemUiSwitches.apply(prefs, SystemUiSwitches.startup(module, a, prefs));
     imeMenu = new ImeMenuStyle(a.getContentResolver(), prefs, this::text);
     IntentFilter filter = new IntentFilter(Protocol.ACTION);
     BroadcastReceiver receiver =
@@ -204,6 +206,7 @@ final class PanelRuntime {
     String feature = intent.getStringExtra("feature");
     if ("status".equals(command)) {
       SystemUiStartupSettings.remember(app, intent);
+      if (SystemUiSwitches.apply(prefs, intent.getBundleExtra(SystemUiSwitches.SNAPSHOT))) refreshSwitches();
       // Only the signature-protected module receiver supplies live settings.
       Bundle extras = intent.getExtras();
       if (extras != null && extras.get(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER) instanceof Boolean choice)
@@ -220,7 +223,7 @@ final class PanelRuntime {
           imeMenu.setEnabled(enable);
           note(enable ? R.string.ime_on : R.string.ime_off);
         } else {
-          prefs.edit().putBoolean(feature, enable).apply();
+          prefs.edit().putBoolean(feature, enable).remove(SystemUiSwitches.DISABLED + feature).apply();
           if (Protocol.qsOption(feature)) combinedQs.layout.refreshHeaderSettings();
           if (Protocol.LOCK_OVERFLOW.equals(feature)) overflow.refresh();
           if (Protocol.LOCK_CAPSULE_COLORS.equals(feature)) capsuleColors.refresh();
@@ -278,6 +281,7 @@ final class PanelRuntime {
       effective.putBoolean(key, "ime".equals(key) ? "1".equals(imeValue) : enabled(key));
     }
     effective.putString(Protocol.FOOTER, notificationFooter.state());
+    values.putBundle(SystemUiSwitches.DISABLED, SystemUiSwitches.disabled(prefs));
     values.putBundle(Protocol.EFFECTIVE, effective);
     values.putBundle(Protocol.AVAILABLE, capabilities);
     String ime = imeReadable ? String.valueOf(imeValue) : null;
@@ -298,7 +302,7 @@ final class PanelRuntime {
           || Protocol.MEDIA_OUTPUT_MYFC.equals(key);
       boolean on = input.getBoolean(key);
       if (on && !dependent && !available(key) && !saved(key)) skipped = true;
-      else editor.putBoolean(key, on);
+      else editor.putBoolean(key, on).remove(SystemUiSwitches.DISABLED + key);
     }
     if (!editor.commit()) throw new IllegalStateException("Cannot save SystemUI preferences");
     try {
@@ -308,11 +312,15 @@ final class PanelRuntime {
       skipped = true;
       note(R.string.ime_problem, denied.toString());
     }
+    refreshSwitches();
+    return skipped ? Protocol.PARTIAL : 1;
+  }
+
+  private void refreshSwitches() {
     combinedQs.layout.refreshHeaderSettings();
     overflow.refresh();
     capsuleColors.refresh();
     capsuleText.refresh();
-    return skipped ? Protocol.PARTIAL : 1;
   }
 
   private void refreshCommandResources(Application host, String locales) {
@@ -604,7 +612,7 @@ final class PanelRuntime {
     if (feature != null && Protocol.oosPanel(feature) && combinedQs.layout.hasCombinedGrid())
       failedInGrid.add(feature);
     else if (Protocol.isFeature(feature) && prefs != null)
-      prefs.edit().putBoolean(feature, false).apply();
+      prefs.edit().putBoolean(feature, false).putBoolean(SystemUiSwitches.DISABLED + feature, true).apply();
     recordFailure(feature, e);
     if (Looper.myLooper() == Looper.getMainLooper()) cleanup(feature);
     else main.post(() -> cleanup(feature));

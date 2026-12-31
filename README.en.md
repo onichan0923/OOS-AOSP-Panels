@@ -27,6 +27,8 @@
 | Home screen and icons | Change the shape of home screen icons, including the default OPlus icons if you wish. Icon pack colours can update automatically when your wallpaper colours change or you switch between light and dark modes |
 | Module settings | Check feature status in Diagnostics. Back up or restore switches and the home screen icon shape under About |
 
+The module saves your switch settings. You can close the settings app without affecting the module. When upgrading from an earlier version, restart SystemUI if prompted. Shirasagi imports your existing settings the first time it connects.
+
 Choose a home screen icon shape, then turn on “Also apply to system icons” to use it on splash screens that follow the Android icon mask. Restart your phone after first granting System Framework access in LSPosed. Apps that draw their own splash screen may look unchanged. Turn off the option before removing the module or revoking the scope.
 
 ## Support Shirasagi

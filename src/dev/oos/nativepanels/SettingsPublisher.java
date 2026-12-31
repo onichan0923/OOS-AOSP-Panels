@@ -12,7 +12,7 @@ import java.util.List;
 final class SettingsPublisher implements XposedServiceHelper.OnServiceListener,
     SharedPreferences.OnSharedPreferenceChangeListener {
   private static final String TAG = "OOSNativePanels";
-  // Only these booleans belong in the group visible to scoped processes.
+  // These options have known defaults even before the first SystemUI connection.
   static final List<String> KEYS = List.of(
       CombinedQsSettings.QUERY, CombinedQsSettings.HOME_BATTERY, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER,
       CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, AppInfoOpenSettingsProvider.KEY,
@@ -49,7 +49,8 @@ final class SettingsPublisher implements XposedServiceHelper.OnServiceListener,
   }
 
   @Override public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
-    if (key == null || KEYS.contains(key) || CombinedQsSettings.LAUNCHER_SHAPE.equals(key)) publish(true);
+    if (key == null || KEYS.contains(key) || CombinedQsSettings.LAUNCHER_SHAPE.equals(key)
+        || (Protocol.isFeature(key) && !"ime".equals(key))) publish(true);
   }
 
   void retryIfNeeded() {
@@ -71,15 +72,30 @@ final class SettingsPublisher implements XposedServiceHelper.OnServiceListener,
       SharedPreferences remote = current.getRemotePreferences(CombinedQsSettings.REMOTE_GROUP);
       var before = remote.getAll();
       var editor = remote.edit();
+      boolean changed = false;
+      // Service 101 updates its in-memory copy even when the IPC commit fails.
       for (String key : KEYS) {
         boolean value = CombinedQsSettings.read(local, key);
-        // Service 101 updates its in-memory copy even when the IPC commit fails.
-        if (state == State.FAILED || !Boolean.valueOf(value).equals(before.get(key))) editor.putBoolean(key, value);
+        if (state == State.FAILED || !Boolean.valueOf(value).equals(before.get(key))) {
+          editor.putBoolean(key, value);
+          changed = true;
+        }
+      }
+      // Never initialise a missing legacy switch to false before migration.
+      var settings = local.getAll();
+      for (String key : SystemUiSwitches.KEYS) {
+        if (settings.get(key) instanceof Boolean value && (state == State.FAILED || !value.equals(before.get(key)))) {
+          editor.putBoolean(key, value);
+          changed = true;
+        }
       }
       String key = CombinedQsSettings.LAUNCHER_SHAPE;
       String shape = LauncherIconShape.parse(local.getString(key, null)).name();
-      if (state == State.FAILED || !shape.equals(before.get(key))) editor.putString(key, shape);
-      state = editor.commit() ? State.SYNCED : State.FAILED;
+      if (state == State.FAILED || !shape.equals(before.get(key))) {
+        editor.putString(key, shape);
+        changed = true;
+      }
+      state = !changed || editor.commit() ? State.SYNCED : State.FAILED;
       if (state == State.FAILED) Log.w(TAG, "Could not commit LSPosed settings");
     } catch (RuntimeException | LinkageError unavailable) {
       state = State.FAILED;

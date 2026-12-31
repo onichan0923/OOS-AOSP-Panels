@@ -7,7 +7,6 @@ import android.os.Bundle;
 import android.view.View;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -24,12 +23,18 @@ public class SettingsBackupTest {
         .putBoolean(CombinedQsSettings.HIDE_MIND_SPACE, true)
         .putString(CombinedQsSettings.LAUNCHER_SHAPE, "CIRCLE")
         .putString("diagnostics", "private test data").commit();
-    var values = new HashMap<String, Boolean>();
-    for (String key : Protocol.KEYS) values.put(key, "privacy".equals(key));
-    values.put("extra", true);
+    var editor = CombinedQsSettings.settings(app).edit();
+    for (String key : Protocol.KEYS) editor.putBoolean(key, "privacy".equals(key));
+    editor.putBoolean("extra", true).commit();
     ByteArrayOutputStream output = new ByteArrayOutputStream();
-    SettingsBackup.write(SettingsBackup.capture(app, values), output);
+    SettingsBackup.write(SettingsBackup.capture(app), output);
     return output.toString("UTF-8");
+  }
+
+  private boolean saveLocal(Bundle copy) throws Exception {
+    try (var host = new TestSystemUiReceiver()) {
+      return SettingsBackup.saveLocal(app, copy, restore(host, SettingsBackup.systemUi(copy)).values());
+    }
   }
 
   private static Bundle parse(String json) throws IOException {
@@ -45,7 +50,7 @@ public class SettingsBackupTest {
     assertTrue(restored.getBoolean("privacy"));
     CombinedQsSettings.settings(app).edit().remove(CombinedQsSettings.QUERY)
         .remove(CombinedQsSettings.LAUNCHER_SHAPE).commit();
-    assertTrue(SettingsBackup.saveLocal(app, restored));
+    assertTrue(saveLocal(restored));
     assertEquals(LauncherIconShape.CIRCLE, LauncherIconShape.read(app));
     assertTrue(CombinedQsSettings.enabled(app));
     assertEquals("private test data", CombinedQsSettings.settings(app).getString("diagnostics", null));
@@ -60,8 +65,13 @@ public class SettingsBackupTest {
       assertTrue(host.preferences.getBoolean("privacy", false));
       assertTrue(result.values().getBundle(Protocol.EFFECTIVE).getBoolean("privacy"));
       copy.putBoolean("media", true);
-      assertEquals(Protocol.PARTIAL, restore(host, copy).code());
+      RuntimeReply partial = restore(host, copy);
+      assertEquals(Protocol.PARTIAL, partial.code());
       assertFalse(host.preferences.getBoolean("media", false));
+      restored.putBoolean("media", true);
+      assertTrue(SettingsBackup.saveLocal(app, restored, partial.values()));
+      assertFalse(SettingsBackup.capture(app).getBoolean("media"));
+      assertTrue(SettingsBackup.capture(app).getBoolean("privacy"));
       copy.putBoolean("privacy", false);
       copy.putString("media", "true");
       assertEquals(-1, restore(host, copy).code());
@@ -189,9 +199,9 @@ public class SettingsBackupTest {
     assertTrue(parse(old).getBoolean(key));
     assertTrue(CombinedQsSettings.setEnabled(app, key, false));
     Bundle saved = parse(document());
-    assertTrue(SettingsBackup.saveLocal(app, parse(old)));
+    assertTrue(saveLocal(parse(old)));
     assertTrue(CombinedQsSettings.enabled(app, key));
-    assertTrue(SettingsBackup.saveLocal(app, saved));
+    assertTrue(saveLocal(saved));
     assertFalse(CombinedQsSettings.enabled(app, key));
     assertEquals(LauncherIconShape.CIRCLE, LauncherIconShape.read(app));
   }
@@ -204,7 +214,7 @@ public class SettingsBackupTest {
     assertFalse(parse(old).getBoolean(key, true));
     assertTrue(CombinedQsSettings.setEnabled(app, key, true));
     assertTrue(parse(document()).getBoolean(key));
-    assertTrue(SettingsBackup.saveLocal(app, parse(old)));
+    assertTrue(saveLocal(parse(old)));
     assertFalse(CombinedQsSettings.enabled(app, key));
     assertEquals(LauncherIconShape.CIRCLE, LauncherIconShape.read(app));
   }

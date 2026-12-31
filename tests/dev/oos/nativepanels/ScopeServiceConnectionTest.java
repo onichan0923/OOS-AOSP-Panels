@@ -109,6 +109,26 @@ public class ScopeServiceConnectionTest {
     assertEquals("local only", local.getString("private", null));
   }
 
+  @Test public void publishesOnlyMigratedSwitchesAndBatchesChangesWithoutSharingSystemData() throws Exception {
+    var local = CombinedQsSettings.settings(application());
+    Transport framework = new Transport(List.of());
+    framework.properties = XposedService.PROP_CAP_REMOTE;
+    receive(framework);
+    ShadowLooper.idleMainLooper();
+    assertFalse(framework.values.containsKey("channels"));
+    int initial = framework.commits;
+    var editor = local.edit().putBoolean("ime", true).putString("ime_style_before_replacement", "3");
+    for (String key : SystemUiSwitches.KEYS) editor.putBoolean(key, !"channels".equals(key));
+    assertTrue(editor.commit());
+    assertEquals(initial + 1, framework.commits);
+    assertEquals(false, framework.values.get("channels"));
+    assertEquals(true, framework.values.get(Protocol.LOCK_OVERFLOW));
+    assertFalse(framework.values.containsKey("ime"));
+    assertFalse(framework.values.containsKey("ime_style_before_replacement"));
+    assertTrue(CombinedQsSettings.setEnabled(application(), "channels", true));
+    assertEquals(true, framework.values.get("channels"));
+  }
+
   @Test public void failedIpcRetriesDespiteTheServiceLibraryUpdatingItsLocalCache() throws Exception {
     Transport framework = new Transport(List.of());
     framework.properties = XposedService.PROP_CAP_REMOTE;

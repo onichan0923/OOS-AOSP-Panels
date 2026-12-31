@@ -38,11 +38,11 @@ final class Protocol {
 
   static boolean hasLiveState(Bundle state) {
     if (state == null || !BuildConfig.SYSTEM_UI_REVISION.equals(state.getString(REVISION))
-        || !state.containsKey("ready")) return false;
+        || !(state.get("ready") instanceof Boolean)) return false;
     Bundle available = state.getBundle(AVAILABLE);
     if (available == null) return false;
     for (String key : KEYS) {
-      if (!state.containsKey(key) || !available.containsKey(key)) return false;
+      if (!(state.get(key) instanceof Boolean) || !(available.get(key) instanceof Boolean)) return false;
     }
     return true;
   }
