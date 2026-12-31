@@ -248,6 +248,12 @@ class OptionalSettingsScope {
     if (needsRestart()) startRestart();
   }
 
+  void appliedManually(Set<String> hosts) {
+    if (restarts == null || activeRestart != null || !hosts.containsAll(packages)) return;
+    restarts.applied();
+    if (state.canRestart()) update(State.READY);
+  }
+
   private void startRestart() {
     AtomicBoolean ticket = new AtomicBoolean(true);
     activeRestart = ticket;

@@ -207,6 +207,12 @@ final class PermissionDialogScope {
     if (needsRestart()) restartController();
   }
 
+  void appliedManually(Set<String> hosts) {
+    if (host == null || activeRestart != null || !hosts.contains(host.packageName)) return;
+    restarts.applied();
+    if (state.canRestart()) update(State.READY);
+  }
+
   private void restartController() {
     if (!enabled() || activeRestart != null) return;
     AtomicBoolean ticket = new AtomicBoolean(true);

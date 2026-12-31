@@ -27,6 +27,19 @@ final class ScopeServiceConnection {
     }
   }
 
+  // A toolbar restart can be useful even when the feature switch is off.
+  // Read existing grants only. Opening the menu must not request new scopes.
+  java.util.List<String> grantedPackages() {
+    XposedService service;
+    synchronized (this) { service = current; }
+    try {
+      if (service != null) return java.util.List.copyOf(service.getScope());
+    } catch (RuntimeException unavailable) {
+      // System UI remains accessible even while reconnecting to LSPosed.
+    }
+    return java.util.List.of();
+  }
+
   private synchronized void bound(XposedService service) {
     current = service;
     // Serialize replay and lifecycle events so a late observer cannot get an old binder last.

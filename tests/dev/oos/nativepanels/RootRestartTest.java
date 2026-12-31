@@ -5,9 +5,54 @@ import static org.junit.Assert.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.EnumSet;
+import java.util.Set;
+import dev.oos.nativepanels.RootRestart.Host;
 import org.junit.Test;
 
 public class RootRestartTest {
+  @Test public void manualBatchUsesOneShellAndReportsOnlyCompletedProcesses() throws Exception {
+    FakeShell shell = new FakeShell("0", "FAILED");
+    shell.progress = new String[]{"OOSNP_SENT=com.android.systemui", "OOSNP_IDLE=com.oplus.screenshot"};
+    var report = RootRestart.runBatch(shell, 1000, 1000, EnumSet.of(Host.UI, Host.SCREENSHOT, Host.SETTINGS));
+    assertEquals(RootRestart.Result.FAILED, report.result());
+    assertEquals(Set.of(Host.UI, Host.SCREENSHOT), report.applied());
+    assertEquals(Set.of(Host.UI), report.restarted());
+    assertEquals(1, shell.restartRequests);
+    assertTrue(shell.commands().contains("in com.android.systemui com.oplus.screenshot com.android.settings; do"));
+    assertFalse(shell.commands().contains("reboot"));
+    assertFalse(shell.commands().contains("system_server"));
+    assertFalse(shell.commands().contains("force-stop"));
+    assertFalse(shell.commands().contains("com.oplus.nas"));
+  }
+
+  @Test public void updateCardKeepsItsSingleSystemUiCommandAndStatus() throws Exception {
+    FakeShell shell = new FakeShell("0", "OK");
+    var report = RootRestart.runBatch(shell, 1000, 1000, Set.of(Host.UI));
+    assertEquals(RootRestart.Result.REQUESTED, report.result());
+    assertEquals(Set.of(Host.UI), report.restarted());
+    assertTrue(shell.commands().contains("/system/bin/killall -TERM com.android.systemui"));
+    assertFalse(shell.commands().contains("for oosnp_target"));
+  }
+
+  @Test public void deniedBatchNeverSendsAnyProcessNames() throws Exception {
+    FakeShell shell = new FakeShell("2000", "OK");
+    var report = RootRestart.runBatch(shell, 1000, 1000, EnumSet.allOf(Host.class));
+    assertEquals(RootRestart.Result.DENIED, report.result());
+    assertTrue(report.applied().isEmpty());
+    assertEquals(0, shell.restartRequests);
+    for (Host host : Host.values()) assertFalse(shell.commands().contains(host.process));
+  }
+
+  @Test public void screenshotOnlyDoesNotRestartTheSystemUiOrAnyOtherHost() throws Exception {
+    FakeShell shell = new FakeShell("0", "OK");
+    shell.progress = new String[]{"OOSNP_SENT=com.oplus.screenshot"};
+    var report = RootRestart.runBatch(shell, 1000, 1000, Set.of(Host.SCREENSHOT));
+    assertEquals(Set.of(Host.SCREENSHOT), report.restarted());
+    for (Host host : Host.values())
+      assertEquals(host == Host.SCREENSHOT, shell.commands().contains(host.process));
+  }
+
   @Test
   public void sendsRestartOnlyAfterRootHandshake() throws Exception {
     FakeShell shell = new FakeShell("0", "OK");
@@ -215,6 +260,7 @@ public class RootRestartTest {
     final String uid, result;
     boolean probed, destroyed;
     int restartRequests;
+    String[] progress = {};
     Runnable beforeAuthorizationReply = () -> {};
     final OutputStream output =
         new OutputStream() {
@@ -231,6 +277,7 @@ public class RootRestartTest {
               if (uid != null) reply("OOSNP_UID=" + uid);
             } else if (commands().contains("killall") && restartRequests == 0) {
               restartRequests++;
+              for (String line : progress) reply(line);
               if (result != null) reply("OOSNP_RESTART=" + result);
             }
           }

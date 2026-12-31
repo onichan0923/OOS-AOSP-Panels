@@ -434,7 +434,7 @@ public class ScreenTest {
   @Test
   @Config(qualifiers = "en-rUS-w360dp-h800dp-xhdpi")
   public void englishHomeAndDiagnostics() throws Exception {
-    checkLanguage("Shirasagi · OPlus AOSP Panels", "AOSP keyboard picker", "Diagnostics", "Restart System UI?", "en");
+    checkLanguage("Shirasagi · OPlus AOSP Panels", "AOSP keyboard picker", "Diagnostics", "Restart scopes", "en");
   }
 
   @Test @Config(qualifiers = "en-rGB-w360dp-h800dp-xhdpi")
@@ -457,13 +457,13 @@ public class ScreenTest {
   @Test
   @Config(qualifiers = "ja-rJP-w360dp-h800dp-xhdpi")
   public void japaneseHomeAndDiagnostics() throws Exception {
-    checkLanguage("しらさぎ・OPlus AOSP パネル", "AOSP 入力方法の選択", "診断ログ", "システム UI を再起動しますか？", "ja");
+    checkLanguage("しらさぎ・OPlus AOSP パネル", "AOSP 入力方法の選択", "診断ログ", "スコープを再起動", "ja");
   }
 
   @Test
   @Config(qualifiers = "zh-rCN-w360dp-h800dp-xhdpi")
   public void simplifiedChineseHomeAndDiagnostics() throws Exception {
-    checkLanguage("Shirasagi・欧加原生面板", "原生输入法菜单", "诊断日志", "重启系统界面？", "zh-CN");
+    checkLanguage("Shirasagi・欧加原生面板", "原生输入法菜单", "诊断日志", "重启作用域", "zh-CN");
   }
 
   @Test
@@ -481,7 +481,7 @@ public class ScreenTest {
 
   @Test
   public void traditionalChineseHomeAndDiagnostics() throws Exception {
-    checkLanguage("Shirasagi・歐加 AOSP 面板", "AOSP 輸入法選單", "診斷記錄", "重啟系統介面？", "zh-TW");
+    checkLanguage("Shirasagi・歐加 AOSP 面板", "AOSP 輸入法選單", "診斷記錄", "重啟作用域", "zh-TW");
   }
 
   @Test
@@ -1154,7 +1154,7 @@ public class ScreenTest {
         settlePage();
       }
       View restart = decor.findViewWithTag("restart_ui");
-      assertEquals(activity.getString(R.string.restart_ui), restart.getContentDescription());
+      assertEquals(activity.getString(R.string.restart_scopes), restart.getContentDescription());
       restart.performClick();
       ShadowLooper.idleMainLooper();
       AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
@@ -1165,7 +1165,7 @@ public class ScreenTest {
         View panelView = dialog.getWindow().getDecorView();
         captureLayout(panelView, "restart-ja.png");
         TextView title = (TextView)findText(panelView, confirm);
-        TextView message = panelView.findViewById(android.R.id.message);
+        TextView message = (TextView)findText(panelView, activity.getString(R.string.restart_scopes_note));
         assertEquals(LineBreakConfig.LINE_BREAK_WORD_STYLE_PHRASE, title.getLineBreakWordStyle());
         assertEquals(LineBreakConfig.LINE_BREAK_WORD_STYLE_PHRASE, message.getLineBreakWordStyle());
       }
@@ -1231,7 +1231,7 @@ public class ScreenTest {
       assertNull(findText(decor, "長按通知即可調整提醒方式或對話設定"));
       assertNull(findText(decor, "OOS  /  ANDROID"));
       View restart = decor.findViewWithTag("restart_ui");
-      assertEquals("重啟系統介面", restart.getContentDescription());
+      assertEquals("重啟作用域", restart.getContentDescription());
       assertEquals(0, ((ViewGroup)restart.getParent()).indexOfChild(restart));
       capture(decor, dark ? "home-dark.png" : "home-light.png");
       assertCategoryIcons(decor, dark);
@@ -1269,7 +1269,7 @@ public class ScreenTest {
       ShadowLooper.idleMainLooper();
       AlertDialog confirmation = (AlertDialog) ShadowDialog.getLatestDialog();
       assertTrue(confirmation.isShowing());
-      confirmation.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
+      confirmation.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
       ShadowLooper.idleMainLooper();
       assertFalse(confirmation.isShowing());
       Method log = MainActivity.class.getDeclaredMethod("showDiagnostics");

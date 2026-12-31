@@ -58,6 +58,21 @@ public class BluetoothDetailsScopeTest {
     assertTrue(restarter.jobs.isEmpty());
   }
 
+  @Test public void manualRestartClearsTheGroupOnlyWhenBothSettingsHostsAreReady() {
+    scope.bind(service);
+    setEnabled(true);
+    scope.refresh();
+    service.packages = List.of(SETTINGS, WIRELESS);
+    scope.refresh();
+    assertTrue(scope.needsRestart());
+    scope.appliedManually(java.util.Set.of(SETTINGS));
+    assertTrue(scope.needsRestart());
+    scope.appliedManually(java.util.Set.of(SETTINGS, WIRELESS));
+    assertFalse(scope.needsRestart());
+    assertEquals(READY, scope.state());
+    assertTrue(restarter.jobs.isEmpty());
+  }
+
   @Test public void requestsOnlyMissingSettingsPackageAndAcceptsItsApproval() {
     service.packages = List.of("com.android.systemui", SETTINGS);
     beginRequest();

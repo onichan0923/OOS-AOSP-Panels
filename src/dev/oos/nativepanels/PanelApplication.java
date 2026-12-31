@@ -20,7 +20,7 @@ public final class PanelApplication extends Application {
 
   OptionalSettingsScope vpnScope() {
     if (vpnScope == null) {
-      // Never stop Network services. The hook reads the switch on every new suggestion.
+      // Changing this switch never restarts Network services. Only the manual menu can do that.
       vpnScope = new OptionalSettingsScope(this, VpnSuggestionHook.KEY,
           java.util.List.of(VpnSuggestionHook.PACKAGE), null, false);
       vpnScope.connect();

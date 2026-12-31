@@ -86,7 +86,7 @@ public final class MainActivity extends AppCompatActivity {
   private boolean appliedQs, appliedBattery, revisionChanged, restartRequired;
   private UpdateCheckDialog.Check updates;
   private boolean showIntro;
-  private boolean restarting;
+  private boolean restarting, restartingUi;
   private Bundle availableFeatures = Bundle.EMPTY;
   private final Set<String> pendingSettings = new HashSet<>();
   private PermissionDialogScope permissionScope;
@@ -366,9 +366,11 @@ public final class MainActivity extends AppCompatActivity {
   private void buildIndex(LinearLayout page) {
     LinearLayout top = row();
     top.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-    restartButton = iconButton(R.drawable.ic_refresh, getString(R.string.restart_ui));
+    restartButton = iconButton(R.drawable.ic_refresh, getString(R.string.restart_scopes));
     restartButton.setTag("restart_ui");
-    restartButton.setOnClickListener(v -> confirmRestart());
+    restartButton.setOnClickListener(v -> RestartDialog.show(this,
+        ((PanelApplication)getApplication()).scopeService().grantedPackages(), permissionScope.host,
+        this::restartHosts));
     MaterialButton log = iconButton(R.drawable.ic_diagnostics, getString(R.string.diagnostics));
     log.setTag("diagnostics");
     log.setOnClickListener(v -> showDiagnostics());
@@ -1390,7 +1392,7 @@ public final class MainActivity extends AppCompatActivity {
 
   private void updateRestartActions() {
     restartButton.setEnabled(!restarting);
-    String action = getString(restarting ? R.string.root_pending : R.string.restart_ui);
+    String action = getString(restarting ? R.string.root_pending : R.string.restart_scopes);
     restartButton.setContentDescription(action);
     restartButton.setTooltipText(action);
     restartRequired = revisionChanged || appliedQs != CombinedQsSettings.enabled(this)
@@ -1407,71 +1409,69 @@ public final class MainActivity extends AppCompatActivity {
     stateIcon.setImageTintList(tint);
     stateArrow.setImageTintList(tint);
     stateIcon.setImageResource(restartRequired ? R.drawable.ic_refresh : R.drawable.ic_link);
-    int status = restarting ? R.string.root_pending : restartRequired ? R.string.restart_required
+    int status = restartingUi ? R.string.root_pending : restartRequired ? R.string.restart_required
         : ready ? R.string.connected : connected ? R.string.preparing : R.string.offline;
     stateTitle.setText(status);
-    stateDetail.setVisibility(restarting || restartRequired || ready ? View.GONE : View.VISIBLE);
+    stateDetail.setVisibility(restartingUi || restartRequired || ready ? View.GONE : View.VISIBLE);
     stateDetail.setText(connected ? R.string.pending : R.string.setup_hint);
   }
 
   private void restartSystemUi() {
-    if (restarting) return;
+    restartHosts(Set.of(RootRestart.Host.UI));
+  }
+
+  private void restartHosts(Set<RootRestart.Host> hosts) {
+    if (restarting || hosts.isEmpty()) return;
     boolean requestedQs = CombinedQsSettings.enabled(this);
     boolean requestedBattery = CombinedQsSettings.enabled(this, CombinedQsSettings.HOME_BATTERY);
     restarting = true;
+    restartingUi = hosts.contains(RootRestart.Host.UI);
     updateRestartActions();
-    new Thread(
-            () -> {
-              String message;
-              boolean requested = false;
-              try {
-                RootRestart.Result result = RootRestart.restart();
-                requested = result == RootRestart.Result.REQUESTED;
-                switch (result) {
-                  case REQUESTED:
-                    message = getString(R.string.restart_requested);
-                    break;
-                  case DENIED:
-                    message = getString(R.string.root_denied);
-                    break;
-                  case TIMEOUT:
-                    message = getString(R.string.root_timeout);
-                    break;
-                  case NOT_RUNNING:
-                    message = getString(R.string.ui_stopped);
-                    break;
-                  default:
-                    message = getString(R.string.restart_failed);
-                }
-              } catch (java.io.IOException e) {
-                message = getString(R.string.shell_failed);
-              }
-              String resultMessage = message;
-              boolean didRequest = requested;
-              handler.post(
-                  () -> {
-                    restarting = false;
-                    if (isFinishing() || isDestroyed()) return;
-                    if (didRequest) {
-                      // Separate mode and hosts without a battery view cannot report both values.
-                      // A live status reply supersedes this fallback on reconnect.
-                      appliedQs = requestedQs;
-                      appliedBattery = requestedBattery;
-                    }
-                    updateRestartActions();
-                    Snackbar.make(scroll, resultMessage, Snackbar.LENGTH_LONG).show();
-                    if (didRequest) {
-                      for (long delay : new long[] {1500, 4000, 8000})
-                        handler.postDelayed(
-                            () -> {
-                              if (!isFinishing() && !isDestroyed()) request("status", null, false);
-                            },
-                            delay);
-                    }
-                  });
-            },
-            "RootRestart")
-        .start();
+    new Thread(() -> {
+      try {
+        RootRestart.Report report = RootRestart.restart(hosts);
+        handler.post(() -> {
+          // Scope controllers belong to the Application. Record successful hosts even
+          // after rotation and even if another member of the batch couldn't restart.
+          Set<String> applied = new HashSet<>();
+          for (var host : report.applied()) applied.add(host.process);
+          for (var scope : List.of(appInfoScope, bluetoothDetailsScope, launcherScope, screenshotScope, shareScope))
+            scope.appliedManually(applied);
+          permissionScope.appliedManually(applied);
+          boolean systemUi = report.restarted().contains(RootRestart.Host.UI);
+          int message = switch (report.result()) {
+            case REQUESTED -> hosts.size() > 1 ? R.string.restart_batch_requested
+                : systemUi ? R.string.restart_requested : R.string.restart_host_requested;
+            case DENIED -> R.string.root_denied;
+            case TIMEOUT -> R.string.root_timeout;
+            case NOT_RUNNING -> hosts.equals(Set.of(RootRestart.Host.UI))
+                ? R.string.ui_stopped : R.string.restart_idle;
+            case FAILED -> hosts.equals(Set.of(RootRestart.Host.UI))
+                ? R.string.restart_failed : R.string.restart_hosts_failed;
+          };
+          finishRestart(message, systemUi, requestedQs, requestedBattery);
+        });
+      } catch (IOException | RuntimeException failure) {
+        handler.post(() -> finishRestart(R.string.shell_failed, false, requestedQs, requestedBattery));
+      }
+    }, "RootRestart").start();
+  }
+
+  private void finishRestart(int message, boolean systemUi, boolean requestedQs, boolean requestedBattery) {
+    restarting = restartingUi = false;
+    if (isFinishing() || isDestroyed()) return;
+    if (systemUi) {
+      // Separate mode and hosts without a battery view cannot report both values.
+      // A live status reply supersedes this fallback on reconnect.
+      appliedQs = requestedQs;
+      appliedBattery = requestedBattery;
+      for (long delay : new long[] {1500, 4000, 8000})
+        handler.postDelayed(() -> {
+          if (!isFinishing() && !isDestroyed()) request("status", null, false);
+        }, delay);
+    }
+    updateRestartActions();
+    notice(message);
   }
 
   private String offlineReport() {
