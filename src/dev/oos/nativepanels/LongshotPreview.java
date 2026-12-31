@@ -8,6 +8,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
@@ -32,38 +33,97 @@ final class LongshotPreview {
     module.hook(anim).setId("native-panels:longshot-preview")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
           Object result = chain.proceed();
-          if (!(chain.getThisObject() instanceof View photo) || !(boolean) chain.getArg(0)) return result;
-          Controls controls = controls(photo);
-          if (controls == null || controls.rail.getVisibility() != View.VISIBLE) return result;
+          if (!(chain.getThisObject() instanceof View photo) || photo.getBackground() instanceof Surface) return result;
           Bundle settings = ScreenshotPreview.settings(module, photo.getContext());
           if (!settings.getBoolean(CombinedQsSettings.SCREENSHOT)) return result;
-          Frame frame = Frame.resolve(photo);
-          if (frame == null) return result;
-          Object actions = type.getMethod("getLongshotDoneActions").invoke(photo);
           boolean collect = !settings.getBoolean(CombinedQsSettings.HIDE_MIND_SPACE, true);
-          ScreenshotTrash.Target trash = actions != null && settings.getBoolean(CombinedQsSettings.SHOW_DELETE)
-              && Settings.Global.getInt(photo.getContext().getContentResolver(), Settings.Global.DEVICE_PROVISIONED, 0) != 0
-              ? ScreenshotTrash.Longshot.resolve(type, actions.getClass()) : null;
-          prepare(photo, controls, frame, collect, trash);
+          ScreenshotTrash.Target trash = settings.getBoolean(CombinedQsSettings.SHOW_DELETE) ? trash(photo) : null;
+          if ((boolean) chain.getArg(0)) {
+            Frame frame = animation(photo);
+            if (frame != null) prepare(photo, null, frame, collect, trash);
+          } else {
+            // Some builds expose the final thumbnail but not the animation internals.
+            // At zero duration the host finishes its clip *after* setAnim(false).
+            photo.post(() -> {
+              if (!photo.isAttachedToWindow() || photo.getBackground() instanceof Surface) return;
+              try {
+                Controls controls = controls(photo);
+                // With animations disabled this post can precede our first pre-draw.
+                // Prefer the full layout when all its fields are available.
+                if (controls != null) {
+                  Frame frame = animation(photo);
+                  if (frame == null || !apply(photo, controls, frame, collect, trash))
+                    apply(photo, controls, null, collect, trash);
+                }
+              } catch (RuntimeException | LinkageError unsupported) { /* Keep the original actions. */ }
+            });
+          }
           return result;
         });
+  }
+
+  static Frame animation(View photo) {
+    try { return Frame.resolve(photo); }
+    catch (ReflectiveOperationException | RuntimeException | LinkageError unsupported) { return null; }
+  }
+
+  static ScreenshotTrash.Target trash(View photo) {
+    try {
+      if (Settings.Global.getInt(photo.getContext().getContentResolver(), Settings.Global.DEVICE_PROVISIONED, 0) == 0)
+        return null;
+      Class<?> type = photo.getClass();
+      Object actions = type.getMethod("getLongshotDoneActions").invoke(photo);
+      return actions == null ? null : ScreenshotTrash.Longshot.resolve(type, actions.getClass());
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError unsupported) { return null; }
   }
 
   record Controls(LinearLayout rail, TextView collect, TextView share) {}
 
   private static Controls controls(View photo) {
-    if (!(photo.getParent() instanceof FrameLayout root) || root.getChildCount() != 2
-        || root.getChildAt(0) != photo || !(root.getChildAt(1) instanceof LinearLayout rail)
-        || rail.getChildCount() != 2 || !(rail.getChildAt(0) instanceof TextView collect)
-        || !(rail.getChildAt(1) instanceof TextView share)
-        || !named(rail, "longshot_done_button_container") || !named(collect, "longshot_done_content_analyse")
-        || !named(share, "longshot_done_share")) return null;
-    return new Controls(rail, collect, share);
+    if (!(photo.getParent() instanceof FrameLayout root)) return null;
+    View share = ScreenshotPreview.part(root, null, "longshot_done_share");
+    View collect = ScreenshotPreview.part(root, null, "longshot_done_content_analyse");
+    return controls(photo, share, collect);
   }
 
-  private static boolean named(View view, String name) {
-    return view.getId() != View.NO_ID && view.getId() != 0
-        && view.getId() == view.getResources().getIdentifier(name, "id", ScreenshotPreview.PACKAGE);
+  static Controls controls(View photo, View share, View collect) {
+    if (!(share instanceof TextView button) || !(button.getParent() instanceof LinearLayout rail)
+        || !(photo.getParent() instanceof FrameLayout root) || rail.getParent() != root) return null;
+    return new Controls(rail, collect instanceof TextView label && label.getParent() == rail ? label : null, button);
+  }
+
+  // Both APKs report 17.11.10. In the second build y is the image rectangle,
+  // not the outline. Select one complete drawing layout, never mix fields.
+  private record Drawing(String bitmap, String touch, String outline, String border,
+      String fill, String image, String dim) {
+    private static final Drawing FIRST = new Drawing("t", "u", "y", "z", "A", "q", "E");
+    private static final Drawing SECOND = new Drawing("y", "z", "B0", "C0", "D0", "v", "H0");
+
+    static Drawing of(Class<?> type) throws NoSuchFieldException {
+      Class<?> y = Reflect.field(type, "y").getType();
+      if (y == Path.class) return FIRST;
+      if (y == RectF.class && Reflect.field(type, "B0").getType() == Path.class) return SECOND;
+      throw new NoSuchFieldException("Unknown longshot outline");
+    }
+  }
+
+  // Use the host clip in place when the revised animation cannot be applied.
+  static Rect settledBounds(View photo) {
+    try {
+      Class<?> type = photo.getClass();
+      Field outline = Reflect.field(type, Drawing.of(type).outline);
+      if (outline.get(photo) instanceof Path path && !path.isEmpty()) {
+        RectF bounds = new RectF();
+        path.computeBounds(bounds, true);
+        Rect clip = new Rect();
+        bounds.round(clip);
+        if (!clip.isEmpty()) return clip;
+      }
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {}
+    try {
+      if (photo.getClass().getMethod("getFillPhotoRect").invoke(photo) instanceof Rect rect) return new Rect(rect);
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {}
+    return new Rect();
   }
 
   // setAnim(true) can precede attachment. Measure against the actual window, then let the
@@ -73,7 +133,8 @@ final class LongshotPreview {
       @Override public boolean onPreDraw() {
         photo.getViewTreeObserver().removeOnPreDrawListener(this);
         try {
-          return !apply(photo, controls, frame, collect, trash);
+          Controls row = controls != null ? controls : controls(photo);
+          return row == null || !apply(photo, row, frame, collect, trash);
         } catch (RuntimeException | LinkageError unsupported) {
           return true;
         }
@@ -112,29 +173,41 @@ final class LongshotPreview {
     LinearLayout rail = controls.rail;
     TextView collect = controls.collect, share = controls.share;
     if (!(photo.getParent() instanceof FrameLayout root) || rail.getParent() != root
-        || photo.getBackground() != null || photo.getLeft() != 0 || photo.getTop() != 0
+        || (photo.getBackground() != null && !(photo.getBackground() instanceof ColorDrawable bg && bg.getAlpha() == 0))
+        || photo.getLeft() != 0 || photo.getTop() != 0 || rail.getVisibility() != View.VISIBLE
         || rail.getOrientation() != LinearLayout.VERTICAL || share.getVisibility() != View.VISIBLE
         || !(share.getLayoutParams() instanceof LinearLayout.LayoutParams)
-        || !(collect.getLayoutParams() instanceof LinearLayout.LayoutParams)) return false;
+        || (collect != null && !(collect.getLayoutParams() instanceof LinearLayout.LayoutParams))) return false;
 
     ShelfPalette p = new ShelfPalette(photo.getContext());
-    Rect rect = destination(photo, p, frame.left);
-    boolean two = showCollect && collect.getVisibility() == View.VISIBLE;
+    Rect rect = frame != null ? destination(photo, p, frame.left) : settledBounds(photo);
+    int w = photo.getWidth(), h = photo.getHeight();
+    boolean left = frame != null ? frame.left : rect.centerX() < w / 2;
+    boolean two = showCollect && collect != null && collect.getVisibility() == View.VISIBLE;
     int pad = p.dp(8), size = p.dp(48), gap = p.dp(12);
     int width = two ? 2 * size + pad : size;
-    int w = photo.getWidth(), h = photo.getHeight();
-    int space = (frame.left ? w - rect.right : rect.left) - gap - pad
+    for (int i = 0; i < rail.getChildCount(); i++) {
+      View extra = rail.getChildAt(i);
+      if (extra == collect || extra == share || extra.getVisibility() == View.GONE) continue;
+      int extraWidth = ScreenshotPreview.extraActionWidth(extra, size);
+      if (extraWidth < 0) return false;
+      width += extraWidth + pad;
+    }
+    int space = (left ? w - rect.right : rect.left) - gap - pad
         - dimension(photo.getResources(), "float_v2_window_widget_margin_side", p.dp(16));
-    if (rect.isEmpty() || rect.top < 0 || rect.width() < p.dp(40) || rect.width() > p.dp(200)
-        || space < width || rect.bottom < size + pad) return false;
+    if (rect.isEmpty() || rect.top < 0 || rect.left < pad || rect.right > w - pad || rect.bottom > h - pad
+        || rect.width() < p.dp(40) || rect.width() > p.dp(200) || space < width || rect.bottom < size + pad)
+      return false;
     if (trash != null && space >= width + size + pad) width += size + pad;
     else trash = null;
-    int preview = ScreenshotPreview.previewWidth(p, rect.width(), rect.height(), space - width);
-    rect.top = rect.bottom - Math.round(preview * (float) rect.height() / rect.width());
-    if (frame.left) rect.right = rect.left + preview;
-    else rect.left = rect.right - preview;
+    if (frame != null) {
+      int preview = ScreenshotPreview.previewWidth(p, rect.width(), rect.height(), space - width);
+      rect.top = rect.bottom - Math.round(preview * (float) rect.height() / rect.width());
+      if (left) rect.right = rect.left + preview;
+      else rect.left = rect.right - preview;
+    }
     if (rect.top < 0) return false;
-    int x = frame.left ? rect.right + gap : rect.left - gap - width;
+    int x = left ? rect.right + gap : rect.left - gap - width;
     int y = rect.bottom - size - pad;
     int start = Math.min(rect.left, x) - pad;
     int end = Math.max(rect.right, x + width) + pad;
@@ -155,12 +228,14 @@ final class LongshotPreview {
     photo.setBackground(shelf);
     shelf.motion = new ScreenshotMotion(rail, share, shelf);
     // The drag inset provider otherwise reconstructs the old vertical layout.
-    frame.dragPhoto.set(rect);
-    frame.dragWidget.set(start, rect.top, end, rect.bottom + pad);
+    if (frame != null) {
+      frame.dragPhoto.set(rect);
+      frame.dragWidget.set(start, rect.top, end, rect.bottom + pad);
+    }
 
-    int distance = frame.left ? rect.right : w - rect.left;
+    int distance = left ? rect.right : w - rect.left;
     var sync = new ViewTreeObserver.OnPreDrawListener() {
-      private boolean entering = true;
+      private boolean entering = frame != null;
 
       @Override public boolean onPreDraw() {
         // LongshotScaleAnimator rewrites the clip and paints on every tick. Update them
@@ -195,18 +270,19 @@ final class LongshotPreview {
     static Frame resolve(View photo) throws ReflectiveOperationException {
       Class<?> type = photo.getClass();
       Object scale = type.getMethod("getAnimScale$app").invoke(photo);
-      Field dim = Reflect.field(type, "E");
+      Drawing drawing = Drawing.of(type);
+      Field dim = Reflect.field(type, drawing.dim);
       if (scale == null || dim.getType() != int.class
           || !(Reflect.field(scale.getClass(), "c").get(scale) instanceof AnimatorSet clock)
           || !(type.getMethod("getInitRect").invoke(photo) instanceof RectF source) || source.isEmpty()
-          || !(Reflect.field(type, "t").get(photo) instanceof RectF bitmap)
-          || !(Reflect.field(type, "u").get(photo) instanceof RectF touch)
+          || !(Reflect.field(type, drawing.bitmap).get(photo) instanceof RectF bitmap)
+          || !(Reflect.field(type, drawing.touch).get(photo) instanceof RectF touch)
           || !(type.getMethod("getFillPhotoRect").invoke(photo) instanceof Rect dragPhoto)
           || !(type.getMethod("getFillWidgetRect").invoke(photo) instanceof Rect dragWidget)
-          || !(Reflect.field(type, "y").get(photo) instanceof Path outline)
-          || !(Reflect.field(type, "z").get(photo) instanceof Paint border)
-          || !(Reflect.field(type, "A").get(photo) instanceof Paint fill)
-          || !(Reflect.field(type, "q").get(photo) instanceof Paint image)) return null;
+          || !(Reflect.field(type, drawing.outline).get(photo) instanceof Path outline)
+          || !(Reflect.field(type, drawing.border).get(photo) instanceof Paint border)
+          || !(Reflect.field(type, drawing.fill).get(photo) instanceof Paint fill)
+          || !(Reflect.field(type, drawing.image).get(photo) instanceof Paint image)) return null;
       return new Frame(Reflect.field(type, "e").getBoolean(photo), clock, new RectF(source), bitmap,
           touch, dragPhoto, dragWidget, outline, border, fill, image, dim,
           Reflect.field(scale.getClass(), "i").getFloat(scale));

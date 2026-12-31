@@ -243,6 +243,95 @@ public class LongshotPreviewTest {
     assertEquals(photo.u.right + 12f, rail.getLeft(), 0f);
   }
 
+  @Test public void reorderedButtonsAndVendorActionsKeepTheirOwnListeners() throws Exception {
+    root.addView(new View(app), 0, new FrameLayout.LayoutParams(1, 1));
+    rail.removeView(collect);
+    rail.addView(collect);
+    Button extra = new Button(app);
+    extra.setText("More");
+    int[] taps = {0};
+    extra.setOnClickListener(v -> taps[0]++);
+    rail.addView(extra, 1, new LinearLayout.LayoutParams(72, 42));
+    assertEquals(controls, LongshotPreview.controls(photo, share, collect));
+    enter(true, false);
+    assertEquals(48 + 8 + 72 + 8 + 48, rail.getWidth());
+    assertEquals(72, extra.getWidth());
+    assertEquals("More", extra.getText().toString());
+    assertTrue(extra.performClick());
+    assertEquals(1, taps[0]);
+    assertEquals("Share", share.getContentDescription());
+    assertEquals("Save", collect.getContentDescription());
+  }
+
+  @Test public void alternate171110UsesTheNewOutlineAndMovesTheImageAndTouchBoundsTogether() {
+    class OtherBuild extends Photo {
+      final RectF y = new RectF(), z = new RectF();
+      final Path B0 = new Path();
+      final Paint C0 = new Paint(), D0 = new Paint(), v = new Paint();
+      int H0 = Color.BLACK;
+      OtherBuild() { super(app); }
+    }
+    var alternate = new OtherBuild();
+    root.removeView(photo);
+    root.addView(alternate, 0, new FrameLayout.LayoutParams(-1, -1));
+    var frame = LongshotPreview.animation(alternate);
+    assertNotNull(frame);
+    assertSame(alternate.B0, frame.outline());
+    assertSame(alternate.y, frame.bitmap());
+    assertSame(alternate.z, frame.touch());
+    assertSame(alternate.C0, frame.border());
+    assertSame(alternate.D0, frame.fill());
+    assertSame(alternate.v, frame.image());
+    LongshotPreview.prepare(alternate, controls, frame, false, null);
+    layout(411);
+    alternate.getViewTreeObserver().dispatchOnPreDraw();
+    layout(411);
+    root.getViewTreeObserver().dispatchOnPreDraw();
+    assertEquals(Color.TRANSPARENT, alternate.H0);
+    assertEquals(new RectF(thumb), alternate.z);
+    assertFalse(LongshotPreview.settledBounds(alternate).isEmpty());
+    assertEquals(LinearLayout.HORIZONTAL, rail.getOrientation());
+    assertEquals(View.VISIBLE, share.getVisibility());
+    assertEquals(View.GONE, collect.getVisibility());
+  }
+
+  @Test public void missingOptionalActionsAndAnimationUseTheFinalHostBounds() {
+    class RegionalPhoto extends View {
+      final Rect bounds = new Rect(24, 520, 108, 702);
+      RegionalPhoto() { super(app); }
+      public Rect getFillPhotoRect() { return bounds; }
+    }
+    var regional = new RegionalPhoto();
+    root.removeView(photo);
+    root.addView(regional, 0, new FrameLayout.LayoutParams(-1, -1));
+    rail.removeView(collect);
+    var row = LongshotPreview.controls(regional, share, null);
+    assertNotNull(row);
+    assertNull(LongshotPreview.animation(regional));
+    assertNull(LongshotPreview.trash(regional));
+    layout(411);
+    assertTrue(LongshotPreview.apply(regional, row, null, true, null));
+    layout(411);
+    root.getViewTreeObserver().dispatchOnPreDraw();
+    assertEquals(120, rail.getLeft());
+    assertEquals(710, rail.getBottom());
+    assertEquals(48, rail.getWidth());
+    assertEquals(new Rect(24, 520, 108, 702), regional.bounds);
+    assertFalse(LongshotPreview.apply(regional, row, null, true, null));
+  }
+
+  @Test public void missingGeometryOrUnrelatedControlsLeaveTheHostAlone() {
+    layout(411);
+    assertFalse(LongshotPreview.apply(photo, controls, null, false, null));
+    assertEquals(View.VISIBLE, collect.getVisibility());
+    assertEquals(LinearLayout.VERTICAL, rail.getOrientation());
+    assertNull(LongshotPreview.controls(photo, new Button(app), collect));
+    photo.y.addRoundRect(new RectF(thumb), 4, 4, Path.Direction.CW);
+    assertEquals(thumb, LongshotPreview.settledBounds(photo));
+    assertTrue(LongshotPreview.apply(photo, controls, null, false, null));
+    assertEquals(View.GONE, collect.getVisibility());
+  }
+
   @Test public void trashOnlyUsesThisRequestsFinishedLongshot() throws Exception {
     assertNotNull(trash);
     assertNull(ScreenshotTrash.Longshot.resolve(Photo.class, Object.class));

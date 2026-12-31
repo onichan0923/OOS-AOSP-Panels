@@ -40,7 +40,7 @@ final class ScreenshotTrash extends TextView {
         if (published != null && (published.getType() != Uri.class
             || !java.lang.reflect.Modifier.isVolatile(published.getModifiers()))) published = null;
         Method exiting = layer.getMethod("setNotTouchableWhenExit", boolean.class);
-        Method dismiss = layer.getDeclaredMethod("s", boolean.class);
+        Method dismiss = layer.getDeclaredMethod(ScreenshotPreview.alternateActions(layer) ? "q" : "s", boolean.class);
         // The request and save data have obfuscated names. Reject a changed schema.
         if (savedUri.getType() != Uri.class
             || exiting.getReturnType() != void.class || dismiss.getReturnType() != void.class

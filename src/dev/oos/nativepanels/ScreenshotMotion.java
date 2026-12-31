@@ -32,28 +32,31 @@ final class ScreenshotMotion {
         });
   }
 
-  private static ScreenshotPreview.Shelf shelf(View panel) {
-    return panel instanceof ViewGroup group && group.getChildCount() == 2
-        && group.getChildAt(1).getBackground() instanceof ScreenshotPreview.Shelf shelf ? shelf : null;
+  static ScreenshotPreview.Shelf shelf(View panel) {
+    if (panel instanceof ViewGroup group) {
+      for (int i = 0; i < group.getChildCount(); i++)
+        if (group.getChildAt(i).getBackground() instanceof ScreenshotPreview.Shelf shelf) return shelf;
+    }
+    return null;
   }
 
   static void installEdit(ModuleEntry module, Class<?> layer, Method border) throws ReflectiveOperationException {
-    Method click = layer.getDeclaredMethod("k", View.class);
+    Method click = layer.getDeclaredMethod(ScreenshotPreview.alternateActions(layer) ? "j" : "k", View.class);
     Method interrupted = layer.getDeclaredMethod("getInterruptClick");
     if (click.getReturnType() != void.class || interrupted.getReturnType() != boolean.class) return;
     module.hook(click).setId("native-panels:screenshot-edit")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
           if (!(chain.getArg(0) instanceof View image) || !(image.getParent() instanceof ViewGroup panel)
-              || panel.getParent() != chain.getThisObject() || panel.getChildAt(0) != image
+              || panel.getParent() != chain.getThisObject()
               || (boolean) interrupted.invoke(chain.getThisObject())) return chain.proceed();
           ScreenshotPreview.Shelf shelf = shelf(panel);
           Object result = chain.proceed();
           // ColorOS marks accepted preview taps before launching its editor.
           // Waiting for onEditorActivityStart leaves the actions over the editor.
-          if (shelf != null && image.isAttachedToWindow() && (boolean) interrupted.invoke(chain.getThisObject())) {
+          if (shelf != null && shelf.preview == image && image.isAttachedToWindow() && (boolean) interrupted.invoke(chain.getThisObject())) {
             shelf.motion.edit(color -> {
               try {
-                border.invoke(image, color);
+                if (border != null) border.invoke(image, color);
                 image.invalidate();
               } catch (ReflectiveOperationException | RuntimeException ignored) { /* OEM border. */ }
             });

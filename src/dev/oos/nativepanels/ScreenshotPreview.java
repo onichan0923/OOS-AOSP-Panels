@@ -16,6 +16,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 import io.github.libxposed.api.XposedInterface;
 import java.lang.reflect.Method;
@@ -29,19 +30,19 @@ final class ScreenshotPreview {
   static void install(ModuleEntry module, ClassLoader loader) throws ReflectiveOperationException {
     ShelfIcon.module = module.getModuleApplicationInfo();
     Class<?> layer = Class.forName(PACKAGE + ".ui.widget.floating.FloatWindowLayer", false, loader);
-    Method widget = layer.getDeclaredMethod("getWindowWidget");
-    Class<?> type = widget.getReturnType();
-    Method preview = type.getDeclaredMethod("getPreview");
-    Method actions = type.getDeclaredMethod("getActionContainer");
-    Method share = type.getDeclaredMethod("getShareIconContainer");
-    Method scroll = type.getDeclaredMethod("getLongIconContainer");
-    Method collect = type.getDeclaredMethod("getCollectionContainer");
-    Method log = type.getDeclaredMethod("getLogtrialContainer");
-    Method wallet = type.getDeclaredMethod("getWalletIconContainer");
-    Method border = preview.getReturnType().getDeclaredMethod("setBorderColor", int.class);
-    Method width = preview.getReturnType().getDeclaredMethod("setBorderWidthDst", float.class);
-    Method enabledCollection = layer.getDeclaredMethod("getCollectionEnabled");
-    Method provisioned = layer.getDeclaredMethod("getDeviceProvisioned");
+    Method widget = Reflect.optionalMethod(layer, "getWindowWidget");
+    Class<?> type = widget != null ? widget.getReturnType() : widgetType(loader);
+    Method preview = Reflect.optionalMethod(type, "getPreview");
+    Method actions = Reflect.optionalMethod(type, "getActionContainer");
+    Method share = Reflect.optionalMethod(type, "getShareIconContainer");
+    Method scroll = Reflect.optionalMethod(type, "getLongIconContainer");
+    Method collect = Reflect.optionalMethod(type, "getCollectionContainer");
+    Method log = Reflect.optionalMethod(type, "getLogtrialContainer");
+    Method wallet = Reflect.optionalMethod(type, "getWalletIconContainer");
+    Method border = preview == null ? null : Reflect.optionalMethod(preview.getReturnType(), "setBorderColor", int.class);
+    Method width = preview == null ? null : Reflect.optionalMethod(preview.getReturnType(), "setBorderWidthDst", float.class);
+    Method enabledCollection = Reflect.optionalMethod(layer, "getCollectionEnabled");
+    Method provisioned = Reflect.optionalMethod(layer, "getDeviceProvisioned");
     ScreenshotTrash.Binding trash = ScreenshotTrash.Binding.resolve(layer);
     WeakHashMap<ViewGroup, Bundle> layers = new WeakHashMap<>();
     // OOS assigns the thumbnail aspect ratio and the action column's minimum
@@ -63,21 +64,22 @@ final class ScreenshotPreview {
           });
           if (settings.getBoolean(CombinedQsSettings.SCREENSHOT)) {
             try {
-              if (widget.invoke(root) instanceof LinearLayout panel && panel.getParent() == root
-                  && preview.invoke(panel) instanceof FrameLayout image
-                  && actions.invoke(panel) instanceof LinearLayout rail
-                  && share.invoke(panel) instanceof TextView button) {
-                Buttons buttons = new Buttons(button, (View) scroll.invoke(panel), (View) collect.invoke(panel),
-                    (View) log.invoke(panel), (View) wallet.invoke(panel));
+              if (part(root, widget, "float_window_widget") instanceof LinearLayout panel && panel.getParent() == root
+                  && part(panel, preview, "float_preview") instanceof FrameLayout image
+                  && part(panel, actions, "float_action_container") instanceof LinearLayout rail
+                  && part(panel, share, "share_icon_container") instanceof TextView button) {
+                Buttons buttons = new Buttons(button, part(panel, scroll, "long_shot_icon_container"),
+                    part(panel, collect, "collection_icon_container"), part(panel, log, "logtrial_icon_container"),
+                    part(panel, wallet, "wallet_icon_container"));
                 Shelf shelf = apply(panel, image, rail, buttons, View.MeasureSpec.getSize((int)chain.getArg(0)),
-                    settings.getBoolean(CombinedQsSettings.SHOW_DELETE) && (boolean) provisioned.invoke(root) ? trash : null,
-                    !settings.getBoolean(CombinedQsSettings.HIDE_MIND_SPACE) && (boolean) enabledCollection.invoke(root));
+                    settings.getBoolean(CombinedQsSettings.SHOW_DELETE) && flag(root, provisioned, false) ? trash : null,
+                    !settings.getBoolean(CombinedQsSettings.HIDE_MIND_SPACE, true) && flag(root, enabledCollection, true));
                 if (shelf != null) {
-                  border.invoke(image, shelf.borderColor());
-                  width.invoke(image, (float)shelf.colors.dp(4));
+                  setBorder(image, border, shelf.borderColor());
+                  setBorder(image, width, (float)shelf.colors.dp(4));
                 }
               }
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError unsupported) {
+            } catch (RuntimeException | LinkageError unsupported) {
               layers.put(root, Bundle.EMPTY);
             }
           }
@@ -86,6 +88,44 @@ final class ScreenshotPreview {
     module.installPart("screenshot-picker", () -> ScreenshotPicker.install(module, type));
     module.installPart("screenshot-edit", () -> ScreenshotMotion.installEdit(module, layer, border));
     module.installPart("screenshot-dismiss", () -> ScreenshotMotion.install(module, type));
+  }
+
+  private static Class<?> widgetType(ClassLoader loader) {
+    try { return Class.forName(PACKAGE + ".ui.widget.floating.FloatWindowWidget", false, loader); }
+    catch (ClassNotFoundException | LinkageError absent) { return LinearLayout.class; }
+  }
+
+  // The two 17.11.10 builds use k(View)/s(boolean) and j(View)/q(boolean)
+  // for the same widget click and ClickExit handlers.
+  static boolean alternateActions(Class<?> layer) {
+    Method click = Reflect.optionalMethod(layer, "j", View.class);
+    Method exit = Reflect.optionalMethod(layer, "q", boolean.class);
+    return click != null && click.getReturnType() == void.class
+        && exit != null && exit.getReturnType() == void.class;
+  }
+
+  // Some builds keep the resource ID but omit a getter or the entire optional action.
+  static View part(View root, Method getter, String id) {
+    if (getter != null) {
+      try {
+        if (getter.invoke(root) instanceof View view) return view;
+      } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {}
+    }
+    int key = root.getResources().getIdentifier(id, "id", PACKAGE);
+    return key == 0 ? null : root.findViewById(key);
+  }
+
+  private static boolean flag(View root, Method getter, boolean fallback) {
+    try {
+      if (getter != null && getter.invoke(root) instanceof Boolean enabled) return enabled;
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {}
+    return fallback;
+  }
+
+  private static void setBorder(View image, Method setter, Object value) {
+    if (setter == null) return;
+    try { setter.invoke(image, value); }
+    catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) { /* Keep the host border. */ }
   }
 
   static Bundle settings(XposedInterface framework, Context context) {
@@ -114,7 +154,7 @@ final class ScreenshotPreview {
 
   static Shelf apply(LinearLayout panel, FrameLayout image, LinearLayout rail, Buttons buttons, int available,
       ScreenshotTrash.Binding binding, boolean collectEnabled) {
-    if (panel.getChildCount() != 2 || panel.getChildAt(0) != image || panel.getChildAt(1) != rail
+    if (image.getParent() != panel || rail.getParent() != panel || panel.indexOfChild(image) >= panel.indexOfChild(rail)
         || buttons.share.getParent() != rail || !(panel.getLayoutParams() instanceof ViewGroup.MarginLayoutParams window)
         || !(image.getLayoutParams() instanceof LinearLayout.LayoutParams photo)
         || !(rail.getLayoutParams() instanceof LinearLayout.LayoutParams row)
@@ -126,7 +166,9 @@ final class ScreenshotPreview {
     if (shelf != null && shelf.motion.isEditing() && image.getVisibility() == View.GONE)
       image.setVisibility(View.INVISIBLE);
     View picker = null;
-    int slots = 0, count = 0;
+    ShelfPalette p = shelf == null ? new ShelfPalette(panel.getContext()) : shelf.colors;
+    int pad = p.dp(8), gap = p.dp(12), size = p.dp(48);
+    int slots = 0, count = 0, extraWidth = 0;
     for (int i = 0; i < rail.getChildCount(); i++) {
       View action = rail.getChildAt(i);
       if (action.getVisibility() == View.GONE || action instanceof ScreenshotTrash
@@ -136,18 +178,20 @@ final class ScreenshotPreview {
         count++;
       } else if (action instanceof FrameLayout && (slots = pickerSlots(panel, action)) > 0) {
         picker = action;
-      } else return null;
+      } else {
+        int width = extraActionWidth(action, size);
+        if (width < 0) return null;
+        extraWidth += width + pad;
+      }
     }
     if (count == 0) return null;
-    ShelfPalette p = shelf == null ? new ShelfPalette(panel.getContext()) : shelf.colors;
-    int pad = p.dp(8), gap = p.dp(12), size = p.dp(48);
     // The host can reuse this image for a new capture. Never use our rounded
     // dimensions as the source aspect ratio on subsequent measure passes.
     boolean resized = shelf != null && photo.width == shelf.previewWidth && photo.height == shelf.previewHeight;
     int sourceWidth = resized ? shelf.sourceWidth : photo.width;
     int sourceHeight = resized ? shelf.sourceHeight : photo.height;
     int space = available - window.getMarginStart() - window.getMarginEnd()
-        - sourceWidth - 2 * pad - gap - (count - 1) * pad;
+        - extraWidth - sourceWidth - 2 * pad - gap - (count - 1) * pad;
     // OOS uses MATCH_PARENT in a vertical column. Give each capture target
     // its own horizontal space; onSizeChanged recalculates the native hit regions.
     int pickerWidth = 0;
@@ -161,6 +205,7 @@ final class ScreenshotPreview {
           || photo.width < p.dp(40) || photo.width > p.dp(200) || space < count * size) return null;
       p.resources(); // Verify the module resource table before changing the host layout.
       shelf = new Shelf(p);
+      shelf.preview = image;
       panel.setOrientation(LinearLayout.HORIZONTAL);
       panel.setGravity(Gravity.BOTTOM | Gravity.START);
       rail.setBackground(shelf);
@@ -201,6 +246,15 @@ final class ScreenshotPreview {
     return shelf;
   }
 
+  // Leave vendor actions intact. Reserve room for their original labels and touch targets.
+  static int extraActionWidth(View action, int size) {
+    if (!(action instanceof TextView || action instanceof ImageView)) return -1;
+    int width = action.getLayoutParams().width;
+    if (width <= 0 && action.getMeasuredWidth() == 0)
+      action.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.AT_MOST));
+    return Math.max(size, width > 0 ? width : action.getMeasuredWidth());
+  }
+
   static int previewWidth(ShelfPalette p, int width, int height, int extra) {
     if (width <= height || height >= p.dp(80)) return width;
     return Math.min(width + Math.max(0, extra), Math.round(p.dp(80) * (float) width / height));
@@ -219,6 +273,7 @@ final class ScreenshotPreview {
   static class Shelf extends LayerDrawable {
     final ShelfPalette colors;
     ScreenshotTrash trash;
+    View preview;
     int border;
     ScreenshotMotion motion;
     ScreenshotPicker picker;
@@ -249,14 +304,16 @@ final class ScreenshotPreview {
         View action = rail.getChildAt(i);
         if (action.getVisibility() == View.GONE) continue;
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) action.getLayoutParams();
-        lp.width = action == picker ? pickerWidth : size;
+        ShelfIcon icon = buttons.icon(action);
+        lp.width = action == picker ? pickerWidth : icon != null ? size : extraActionWidth(action, size);
+        lp.weight = 0;
         lp.height = size;
         lp.gravity = Gravity.CENTER_VERTICAL;
         lp.setMargins(0, 0, 0, 0);
         lp.setMarginStart(index++ == 0 ? 0 : pad);
         lp.setMarginEnd(0);
         lp.resolveLayoutDirection(rail.getLayoutDirection());
-        if (action instanceof TextView text) style(text, buttons.icon(action));
+        if (icon != null && action instanceof TextView text) style(text, icon);
       }
     }
 

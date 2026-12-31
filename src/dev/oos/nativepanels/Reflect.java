@@ -36,6 +36,11 @@ final class Reflect {
     throw new NoSuchMethodException(cls.getName() + "." + name);
   }
 
+  static Method optionalMethod(Class<?> type, String name, Class<?>... parameters) {
+    try { return method(type, name, parameters); }
+    catch (NoSuchMethodException | SecurityException | LinkageError absent) { return null; }
+  }
+
   static Object call(Object obj, String name) throws Throwable {
     return invoke(method(obj.getClass(), name), obj);
   }

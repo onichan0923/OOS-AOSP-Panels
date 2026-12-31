@@ -484,6 +484,25 @@ public class ScreenshotPreviewTest {
     frame.recycle();
   }
 
+  @Test public void optionalButtonsAndDecorationsDoNotDisableThePreviewOrItsMotion() {
+    View decoration = new View(app);
+    panel.addView(decoration, 0, new LinearLayout.LayoutParams(0, 0));
+    actions.removeView(collect);
+    Button regional = new Button(app);
+    regional.setText("Extract");
+    actions.addView(regional, 0, new LinearLayout.LayoutParams(80, 42));
+    var known = new ScreenshotPreview.Buttons(share, longer, null, null, null);
+    var shelf = ScreenshotPreview.apply(panel, image, actions, known, 411);
+    assertNotNull(shelf);
+    assertSame(shelf, ScreenshotMotion.shelf(panel));
+    assertSame(image, shelf.preview);
+    measure(411);
+    assertEquals(80, regional.getWidth());
+    assertEquals("Extract", regional.getText().toString());
+    assertEquals("Share", share.getContentDescription());
+    assertSame(shelf, ScreenshotPreview.apply(panel, image, actions, known, 411));
+  }
+
   @Test public void narrowWindowsUnknownPickersAndUnboundPreviewsKeepOosLayout() {
     assertNull(ScreenshotPreview.apply(panel, image, actions, buttons, 200));
     picker.setVisibility(View.VISIBLE);
@@ -495,6 +514,26 @@ public class ScreenshotPreviewTest {
     assertEquals(LinearLayout.VERTICAL, panel.getOrientation());
     assertEquals(LinearLayout.VERTICAL, actions.getOrientation());
     assertEquals(200, actions.getMinimumHeight());
+  }
+
+  @Test public void second171110UsesMatchingClickAndDismissMethods() throws Exception {
+    class OtherLayer extends FrameLayout {
+      public Request n = new Request();
+      boolean exiting;
+      int exits;
+      OtherLayer(Context context) { super(context); }
+      public void setNotTouchableWhenExit(boolean value) { exiting = value; }
+      public void j(View target) {}
+      public void q(boolean animate) { if (animate && exiting) exits++; }
+    }
+    assertFalse(ScreenshotPreview.alternateActions(Layer.class));
+    assertTrue(ScreenshotPreview.alternateActions(OtherLayer.class));
+    var layer = new OtherLayer(RuntimeEnvironment.getApplication());
+    var binding = ScreenshotTrash.Binding.resolve(OtherLayer.class);
+    assertNotNull(binding);
+    assertSame(layer.n, binding.request(layer));
+    binding.dismiss(layer);
+    assertEquals(1, layer.exits);
   }
 
   public static class Layer extends FrameLayout {
