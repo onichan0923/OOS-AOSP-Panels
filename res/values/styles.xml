@@ -43,6 +43,14 @@
         <item name="android:textSize">16sp</item>
     </style>
 
+    <style name="DialogLink" parent="DialogSecondary">
+        <item name="android:layout_marginStart">0dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="icon">@drawable/ic_open</item>
+        <item name="iconTint">?attr/colorPrimary</item>
+        <item name="iconGravity">textEnd</item>
+    </style>
+
     <style name="DialogPrimary" parent="Widget.Material3Expressive.Button">
         <item name="android:layout_marginStart">8dp</item>
         <item name="android:minWidth">64dp</item>

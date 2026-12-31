@@ -206,6 +206,8 @@ public final class MainActivity extends AppCompatActivity {
         || fragments.findFragmentByTag(PermissionWarning.TAG) != null
         || fragments.findFragmentByTag(HelpDialog.TAG) != null
         || fragments.findFragmentByTag(LauncherShapeDialog.TAG) != null
+        || fragments.findFragmentByTag(SupportDialog.TAG) != null
+        || fragments.findFragmentByTag(SupportDialog.IMAGE_TAG) != null
         || fragments.findFragmentByTag(UpdateCheckDialog.TAG) != null) return;
     if (showIntro) {
       if (IntroWarning.showIfNeeded(this)) return;
@@ -581,6 +583,8 @@ public final class MainActivity extends AppCompatActivity {
       updates.start();
       new UpdateCheckDialog().showNow(getSupportFragmentManager(), UpdateCheckDialog.TAG);
     });
+    aboutAction(about, R.string.support_title, R.drawable.ic_favorite,
+        v -> new SupportDialog().showNow(getSupportFragmentManager(), SupportDialog.TAG));
     aboutAction(about, R.string.license_title, R.drawable.ic_diagnostics,
         v -> new LicenseDialog().showNow(getSupportFragmentManager(), "license"));
     aboutAction(about, R.string.github_project, R.drawable.ic_open, v -> {
@@ -597,6 +601,16 @@ public final class MainActivity extends AppCompatActivity {
     wrapText(view);
     view.setTextColor(color(com.google.android.material.R.attr.colorOnSurfaceVariant));
     return view;
+  }
+
+  static void bindDialogLink(View button, String url) {
+    button.setOnClickListener(v -> {
+      try {
+        v.getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+      } catch (ActivityNotFoundException | SecurityException unavailable) {
+        Toast.makeText(v.getContext(), R.string.help_link_failed, Toast.LENGTH_LONG).show();
+      }
+    });
   }
 
   static void wrapText(TextView text) {

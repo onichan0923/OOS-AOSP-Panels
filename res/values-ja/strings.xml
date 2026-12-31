@@ -12,7 +12,13 @@
     <string name="summary_previews">スクショ、クリップボード</string>
     <string name="summary_system">権限、共有、Bluetooth など</string>
     <string name="summary_launcher">アイコンの形、配色の更新</string>
-    <string name="summary_about">バックアップ、更新、ライセンス</string>
+    <string name="summary_about">バックアップ、更新、寄付</string>
+    <string name="support_title">寄付</string>
+    <string name="support_message">しらさぎは完全に無料です。気に入っていただけたら、差し入れも大歓迎です。ありがとうございます🥺</string>
+    <string name="support_wechat">WeChat</string>
+    <string name="support_save">画像を保存</string>
+    <string name="support_saved">画像を Pictures/Shirasagi に保存しました</string>
+    <string name="support_save_failed">画像を保存できませんでした。もう一度お試しください。</string>
     <string name="section_about">このアプリについて</string>
     <string name="restart_required">システム UI の再起動が必要です</string>
     <string name="diagnostics">診断ログ</string>

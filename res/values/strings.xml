@@ -12,7 +12,14 @@
     <string name="summary_previews">Screenshots and clipboard</string>
     <string name="summary_system">Permissions, sharing, Bluetooth and more</string>
     <string name="summary_launcher">Icon shapes and color updates</string>
-    <string name="summary_about">Backups, updates and licenses</string>
+    <string name="summary_about">Backups, updates and donations</string>
+    <string name="support_title">Support Shirasagi</string>
+    <string name="support_message">Shirasagi is completely free. If you like the project, you can leave a tip. Thank you 🥺</string>
+    <string name="support_wechat">WeChat</string>
+    <string name="support_kofi" translatable="false">Ko-fi</string>
+    <string name="support_save">Save image</string>
+    <string name="support_saved">Image saved to Pictures/Shirasagi</string>
+    <string name="support_save_failed">Couldn’t save the image. Please try again.</string>
     <string name="section_about">About</string>
     <string name="restart_required">System UI restart required</string>
     <string name="diagnostics">Diagnostics</string>

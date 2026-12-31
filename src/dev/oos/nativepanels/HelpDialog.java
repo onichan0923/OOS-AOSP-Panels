@@ -1,15 +1,11 @@
 package dev.oos.nativepanels;
 
 import android.app.Dialog;
-import android.content.ActivityNotFoundException;
 import android.content.Context;
-import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.net.Uri;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.widget.Toast;
 import androidx.fragment.app.DialogFragment;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -54,12 +50,6 @@ public final class HelpDialog extends DialogFragment {
     String description = getString(R.string.help_telegram, button.getText());
     button.setContentDescription(description);
     button.setTooltipText(description);
-    button.setOnClickListener(v -> {
-      try {
-        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-      } catch (ActivityNotFoundException | SecurityException unavailable) {
-        Toast.makeText(requireContext(), R.string.help_link_failed, Toast.LENGTH_LONG).show();
-      }
-    });
+    MainActivity.bindDialogLink(button, url);
   }
 }

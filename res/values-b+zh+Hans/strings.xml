@@ -11,7 +11,13 @@
     <string name="summary_previews">截屏、剪贴板</string>
     <string name="summary_system">权限、分享、蓝牙等</string>
     <string name="summary_launcher">图标形状、配色实时更新</string>
-    <string name="summary_about">备份、更新、许可</string>
+    <string name="summary_about">备份、更新、赞赏</string>
+    <string name="support_title">赞赏</string>
+    <string name="support_message">Shirasagi 完全免费，但是如果喜欢这个项目，也欢迎顺手投喂，谢谢你🥺</string>
+    <string name="support_wechat">微信</string>
+    <string name="support_save">保存图片</string>
+    <string name="support_saved">图片已保存至 Pictures/Shirasagi</string>
+    <string name="support_save_failed">无法保存图片，请重试。</string>
     <string name="section_about">关于</string>
     <string name="restart_required">需要重启系统界面</string>
     <string name="diagnostics">诊断日志</string>

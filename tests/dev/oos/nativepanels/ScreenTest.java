@@ -256,6 +256,71 @@ public class ScreenTest {
     if (secondary) assertTrue(cancel.getStrokeWidth() > 0);
   }
 
+  @Test @Config(qualifiers = "zh-rTW-w360dp-h720dp-night-xhdpi")
+  public void supportDialogsShowWeChatAndKoFiInDarkMode() throws Exception {
+    checkSupportDialogs("dark");
+  }
+
+  @Test @Config(qualifiers = "ja-rJP-w800dp-h360dp-land-xhdpi")
+  public void supportDialogsKeepImageAndActionsVisibleInLandscape() throws Exception {
+    checkSupportDialogs("land");
+  }
+
+  private void checkSupportDialogs(String name) throws Exception {
+    try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      MainActivity app = screen.get();
+      View root = app.getWindow().getDecorView();
+      openPage(root, SettingsPage.ABOUT);
+      findText(root, app.getString(R.string.support_title)).performClick();
+      ShadowLooper.idleMainLooper();
+      AlertDialog chooser = (AlertDialog) ShadowDialog.getLatestDialog();
+      assertEquals(app.getString(R.string.support_message),
+          ((TextView) chooser.findViewById(R.id.support_message)).getText().toString());
+      assertDialogActions(chooser, false);
+      assertEquals(app.getString(R.string.close),
+          chooser.getButton(DialogInterface.BUTTON_POSITIVE).getText().toString());
+      MaterialButton wechat = chooser.findViewById(R.id.support_wechat);
+      MaterialButton kofi = chooser.findViewById(R.id.support_kofi);
+      assertEquals(app.getString(R.string.support_wechat), wechat.getText().toString());
+      assertEquals("Ko-fi", kofi.getText().toString());
+      assertEquals(wechat.getWidth(), kofi.getWidth(), 1);
+      assertEquals(wechat.getTop(), kofi.getTop());
+      for (MaterialButton button : new MaterialButton[]{wechat, kofi}) {
+        assertTrue(button.getStrokeWidth() > 0);
+        assertNotNull(button.getIcon());
+        assertEquals(MaterialButton.ICON_GRAVITY_TEXT_END, button.getIconGravity());
+        assertLabelsFit(button);
+      }
+      captureLayout(chooser.getWindow().getDecorView(), "support-" + name + ".png");
+      wechat.performClick();
+      ShadowLooper.idleMainLooper();
+      assertFalse(chooser.isShowing());
+      AlertDialog preview = (AlertDialog) ShadowDialog.getLatestDialog();
+      ImageView image = preview.findViewById(R.id.support_image);
+      assertEquals(app.getString(R.string.support_wechat), image.getContentDescription());
+      assertTrue(image.getHeight() > image.getPaddingTop());
+      assertEquals(ImageView.ScaleType.FIT_CENTER, image.getScaleType());
+      var bitmap = ((android.graphics.drawable.BitmapDrawable)image.getDrawable()).getBitmap();
+      assertEquals(1313, bitmap.getWidth());
+      assertEquals(1313, bitmap.getHeight());
+      assertDialogActions(preview, true);
+      var save = preview.getButton(DialogInterface.BUTTON_POSITIVE);
+      assertEquals(app.getString(R.string.support_save), save.getText().toString());
+      assertLabelsFit(save);
+      captureLayout(preview.getWindow().getDecorView(), "support-" + name + "-wechat.png");
+      preview.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
+      ShadowLooper.idleMainLooper();
+      assertFalse(preview.isShowing());
+      findText(root, app.getString(R.string.support_title)).performClick();
+      ShadowLooper.idleMainLooper();
+      chooser = (AlertDialog) ShadowDialog.getLatestDialog();
+      chooser.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+      ShadowLooper.idleMainLooper();
+      assertFalse(chooser.isShowing());
+      assertNull(app.getSupportFragmentManager().findFragmentByTag(SupportDialog.IMAGE_TAG));
+    }
+  }
+
   @Test @Config(qualifiers = "ja-rJP-w360dp-h800dp-xhdpi")
   public void compactDialogsFitBackupAndLongLicenseActions() throws Exception {
     try (var host = new TestSystemUiReceiver()) {
@@ -1350,7 +1415,7 @@ public class ScreenTest {
       View root = controller.get().getWindow().getDecorView();
       settlePage();
       openPage(root, SettingsPage.ABOUT);
-      for (int label : new int[]{R.string.settings_backup, R.string.check_updates,
+      for (int label : new int[]{R.string.settings_backup, R.string.check_updates, R.string.support_title,
           R.string.license_title, R.string.github_project}) {
         String name = controller.get().getString(label);
         View row = findText(root, name);

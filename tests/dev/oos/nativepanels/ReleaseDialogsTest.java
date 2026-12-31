@@ -179,6 +179,49 @@ public class ReleaseDialogsTest {
     }
   }
 
+  @Test public void supportOpensKoFiOnlyOnTapAndKeepsTheChooserOpen() throws Exception {
+    try (var ui = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      MainActivity app = ui.get();
+      finishCheck(app);
+      button(app, R.string.support_title).performClick();
+      AlertDialog chooser = dialog(app, SupportDialog.TAG);
+      assertNull(shadowOf(app).getNextStartedActivity());
+      chooser.findViewById(R.id.support_kofi).performClick();
+      ShadowLooper.idleMainLooper();
+      Intent link = shadowOf(app).getNextStartedActivity();
+      assertEquals(Intent.ACTION_VIEW, link.getAction());
+      assertEquals("https://ko-fi.com/yurei_oni", link.getDataString());
+      assertTrue(chooser.isShowing());
+      assertNull(app.getSupportFragmentManager().findFragmentByTag(SupportDialog.IMAGE_TAG));
+    }
+  }
+
+  @Test public void updateWaitsForSupportImageToCloseEvenAfterRecreation() throws Exception {
+    try (var ui = Robolectric.buildActivity(MainActivity.class).setup().visible().windowFocusChanged(true)) {
+      MainActivity app = ui.get();
+      finishCheck(app);
+      button(app, R.string.support_title).performClick();
+      var release = new GitHubUpdates.Release(GitHubUpdates.Version.parse("1.3.0"), "v1.3.0");
+      var check = new ViewModelProvider(app).get(UpdateCheckDialog.Check.class);
+      check.result.setValue(new GitHubUpdates.Result(GitHubUpdates.Status.AVAILABLE, release));
+      ShadowLooper.idleMainLooper();
+      assertNull(app.getSupportFragmentManager().findFragmentByTag(UpdateCheckDialog.TAG));
+      dialog(app, SupportDialog.TAG).findViewById(R.id.support_wechat).performClick();
+      ShadowLooper.idleMainLooper();
+      ui.recreate().visible().windowFocusChanged(true);
+      ShadowLooper.idleMainLooper();
+      assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(UpdateCheckDialog.TAG));
+      AlertDialog image = dialog(ui.get(), SupportDialog.IMAGE_TAG);
+      assertEquals(ui.get().getString(R.string.support_wechat),
+          image.findViewById(R.id.support_image).getContentDescription());
+      image.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+      ShadowLooper.idleMainLooper();
+      ui.windowFocusChanged(true);
+      ShadowLooper.idleMainLooper();
+      assertTrue(dialog(ui.get(), UpdateCheckDialog.TAG).isShowing());
+    }
+  }
+
   @Test public void helpOpensOnlyTheChosenCommunityAndSurvivesRecreation() {
     try (var ui = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       MainActivity activity = ui.get();
