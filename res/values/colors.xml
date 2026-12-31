@@ -14,5 +14,8 @@
     <color name="home_orange_background">@color/m3_ref_palette_orange90</color>
     <color name="home_purple_icon">@color/m3_ref_palette_purple30</color>
     <color name="home_purple_background">@color/m3_ref_palette_purple90</color>
-    <color name="home_yellow_background">@color/m3_ref_palette_yellow90</color>
+
+    <color name="new_year_sun">@color/m3_ref_palette_error50</color>
+    <color name="new_year_star">@color/m3_ref_palette_yellow50</color>
+    <color name="new_year_message">@color/m3_ref_palette_red40</color>
 </resources>

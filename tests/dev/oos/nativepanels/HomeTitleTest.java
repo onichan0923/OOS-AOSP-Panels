@@ -6,7 +6,6 @@ import static org.robolectric.Shadows.shadowOf;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import com.google.android.material.color.MaterialColors;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
@@ -14,6 +13,8 @@ import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.TextView;
+import androidx.core.graphics.ColorUtils;
+import com.google.android.material.color.MaterialColors;
 import java.util.concurrent.TimeUnit;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -102,18 +103,29 @@ public class HomeTitleTest {
     // Exclude the vermilion disc and gold stars when measuring the original silhouette.
     Rect bird = new Rect();
     int sun = 0, gold = 0;
-    int red = MaterialColors.getColor(title, androidx.appcompat.R.attr.colorError);
-    int yellow = title.getContext().getColor(R.color.home_yellow_background);
+    int page = MaterialColors.getColor(title, com.google.android.material.R.attr.colorSurfaceContainer);
+    int systemRed = title.getContext().getColor(MaterialColors.isColorLight(page)
+        ? android.R.color.system_error_light : android.R.color.system_error_dark);
+    int fallbackRed = title.getContext().getColor(R.color.new_year_sun);
+    int red = Color.TRANSPARENT;
+    int yellow = title.getContext().getColor(R.color.new_year_star);
     for (int y = 0; y < art.getHeight(); y++) {
       for (int x = 0; x < art.getWidth(); x++) {
         int pixel = art.getPixel(x, y);
         if (Color.alpha(pixel) < 32) continue;
         if (Color.red(pixel) - Color.blue(pixel) < 60) bird.union(x, y, x + 1, y + 1);
         else if (pixel == yellow) gold++;
-        else if (pixel == red) sun++;
+        else if (pixel == systemRed || pixel == fallbackRed) {
+          red = pixel;
+          sun++;
+        }
       }
     }
     assertTrue(sun > 100 && gold > 10);
+    assertTrue(ColorUtils.calculateContrast(red, title.getCurrentTextColor()) >= 3);
+    assertTrue(ColorUtils.calculateContrast(red, page) >= 3);
+    assertTrue(ColorUtils.calculateContrast(yellow, page) >= 3);
+    assertTrue(ColorUtils.calculateContrast(title.getContext().getColor(R.color.new_year_message), page) >= 4.5);
     return bird;
   }
 

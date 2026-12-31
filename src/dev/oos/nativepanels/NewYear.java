@@ -3,11 +3,13 @@ package dev.oos.nativepanels;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.os.Build;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.TypefaceSpan;
 import android.widget.TextView;
+import androidx.core.graphics.ColorUtils;
 import com.google.android.material.color.MaterialColors;
 
 /** A short sunrise behind the usual wordmark, sized in hundredths of the egret's height. */
@@ -26,13 +28,23 @@ final class NewYear {
     this.version = version;
     original = version.getText();
     spokenVersion = version.getContentDescription();
-    boolean dark = MaterialColors.isColorLight(version.getCurrentTextColor());
+    var context = version.getContext();
     greeting = new SpannableString(version.getResources().getString(R.string.new_year_greeting));
     greeting.setSpan(new TypefaceSpan("sans-serif-medium"), 0, greeting.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-    greeting.setSpan(new ForegroundColorSpan(dark ? 0xffffb197 : 0xffa23220),
+    greeting.setSpan(new ForegroundColorSpan(context.getColor(R.color.new_year_message)),
         0, greeting.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-    sun.setColor(MaterialColors.getColor(version, androidx.appcompat.R.attr.colorError));
-    gold.setColor(version.getContext().getColor(R.color.home_yellow_background));
+    // Dynamic error colours can disappear into the overlapping wing or the page.
+    int bird = MaterialColors.getColor(version, com.google.android.material.R.attr.colorOnSurface);
+    int page = MaterialColors.getColor(version, com.google.android.material.R.attr.colorSurfaceContainer);
+    int red = Build.VERSION.SDK_INT >= 34
+        ? context.getColor(MaterialColors.isColorLight(page) ? android.R.color.system_error_light
+            : android.R.color.system_error_dark)
+        : MaterialColors.getColor(version, androidx.appcompat.R.attr.colorError);
+    if (ColorUtils.calculateContrast(red, bird) < 3 || ColorUtils.calculateContrast(red, page) < 3) {
+      red = context.getColor(R.color.new_year_sun);
+    }
+    sun.setColor(red);
+    gold.setColor(context.getColor(R.color.new_year_star));
     glint.moveTo(0, -1);
     glint.quadTo(.1f, -.13f, .82f, 0);
     glint.quadTo(.1f, .13f, 0, 1);
