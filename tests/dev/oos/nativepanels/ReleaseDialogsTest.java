@@ -45,6 +45,15 @@ public class ReleaseDialogsTest {
     shadowOf(app.getPackageManager()).installPackage(info);
   }
 
+  private static HomeTitle title(MainActivity app) {
+    return app.getWindow().getDecorView().findViewWithTag("home_title");
+  }
+
+  private static void assertGreetingDeferred(MainActivity app) {
+    ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+    assertTrue(title(app).greetingPending());
+  }
+
   @Test public void cnAndOlderTogetherShowOneWarningThenHelpThenTheUpdate() throws Exception {
     installation(1000, 1000);
     ShadowSystemProperties.override("ro.vendor.oplus.regionmark", "CN");
@@ -54,6 +63,7 @@ public class ReleaseDialogsTest {
     try (var ui = Robolectric.buildActivity(MainActivity.class).setup().visible().windowFocusChanged(true)) {
       finishCheck(ui.get());
       assertEquals(ui.get().getString(R.string.intro_warning_message), message(dialog(ui.get(), IntroWarning.TAG)));
+      assertGreetingDeferred(ui.get());
       assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(HelpDialog.TAG));
       assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(UpdateCheckDialog.TAG));
 
@@ -74,6 +84,7 @@ public class ReleaseDialogsTest {
       ShadowLooper.idleMainLooper();
       assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(IntroWarning.TAG));
       assertTrue(dialog(ui.get(), HelpDialog.TAG).isShowing());
+      assertGreetingDeferred(ui.get());
       assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(UpdateCheckDialog.TAG));
 
       dialog(ui.get(), HelpDialog.TAG).dismiss();
@@ -82,10 +93,17 @@ public class ReleaseDialogsTest {
       ShadowLooper.idleMainLooper();
       assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(HelpDialog.TAG));
       assertTrue(dialog(ui.get(), UpdateCheckDialog.TAG).isShowing());
+      assertGreetingDeferred(ui.get());
+      dialog(ui.get(), UpdateCheckDialog.TAG).dismiss();
+      ShadowLooper.idleMainLooper();
+      ui.windowFocusChanged(true);
+      ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+      assertFalse(title(ui.get()).greetingPending());
     }
     ShadowGitHubUpdates.reset();
     try (var ui = Robolectric.buildActivity(MainActivity.class).setup().visible().windowFocusChanged(true)) {
       finishCheck(ui.get());
+      assertFalse(title(ui.get()).greetingPending());
       assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(IntroWarning.TAG));
       assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(HelpDialog.TAG));
       ui.get().getWindow().getDecorView().findViewWithTag("help").performClick();
@@ -154,6 +172,21 @@ public class ReleaseDialogsTest {
       finishCheck(ui.get());
       assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(HelpDialog.TAG));
       assertNull(ui.get().getSupportFragmentManager().findFragmentByTag(IntroWarning.TAG));
+      ui.windowFocusChanged(false);
+      assertGreetingDeferred(ui.get());
+      ui.windowFocusChanged(true);
+      ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+      assertFalse(title(ui.get()).greetingPending());
+      ui.recreate().visible().windowFocusChanged(true);
+      assertFalse(title(ui.get()).greetingPending());
+    }
+    // A subsequent build can have the same version name and code.
+    installation(1000, 3000);
+    try (var ui = Robolectric.buildActivity(MainActivity.class).setup().visible().windowFocusChanged(true)) {
+      finishCheck(ui.get());
+      assertTrue(title(ui.get()).greetingPending());
+      ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+      assertFalse(title(ui.get()).greetingPending());
     }
   }
 

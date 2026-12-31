@@ -82,6 +82,8 @@ public final class MainActivity extends AppCompatActivity {
   private MaterialButton restartButton;
   private MaterialCardView stateCard;
   private ImageView stateIcon, stateArrow, homeLogo;
+  private HomeTitle homeTitle;
+  private final Runnable greet = () -> showStartupDialog(true);
   private boolean appliedQs, appliedBattery, revisionChanged, restartRequired;
   private UpdateCheckDialog.Check updates;
   private boolean showIntro;
@@ -194,9 +196,14 @@ public final class MainActivity extends AppCompatActivity {
   @Override public void onWindowFocusChanged(boolean hasFocus) {
     super.onWindowFocusChanged(hasFocus);
     if (hasFocus) handler.post(this::showStartupDialog);
+    else handler.removeCallbacks(greet);
   }
 
   private void showStartupDialog() {
+    showStartupDialog(false);
+  }
+
+  private void showStartupDialog(boolean readyToGreet) {
     if (updates == null || !hasWindowFocus() || isFinishing() || isDestroyed()
         || !getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)
         || getSupportFragmentManager().isStateSaved()) return;
@@ -215,6 +222,12 @@ public final class MainActivity extends AppCompatActivity {
     GitHubUpdates.Result result = updates.result.getValue();
     if (result != null && result.status() == GitHubUpdates.Status.AVAILABLE && !updates.promptHandled) {
       new UpdateCheckDialog().showNow(fragments, UpdateCheckDialog.TAG);
+      return;
+    }
+    // Recheck the whole queue after the window settles. A dialog may have opened meanwhile.
+    if (currentPage == SettingsPage.HOME && homeTitle.greetingPending()) {
+      if (readyToGreet) homeTitle.playGreeting();
+      else if (!handler.hasCallbacks(greet)) handler.postDelayed(greet, 350);
     }
   }
 
@@ -239,6 +252,7 @@ public final class MainActivity extends AppCompatActivity {
   }
 
   @Override protected void onStop() {
+    handler.removeCallbacks(greet);
     permissionScope.removeObserver(permissionScopeObserver);
     launcherScope.removeObserver(launcherScopeObserver);
     frameworkScope.removeObserver(frameworkScopeObserver);
@@ -303,6 +317,7 @@ public final class MainActivity extends AppCompatActivity {
     currentPage = target;
     scroll = next.scroll;
     next.root.setVisibility(View.VISIBLE);
+    if (target == SettingsPage.HOME && pageHost.isAttachedToWindow()) handler.post(this::showStartupDialog);
     ViewCompat.setAccessibilityPaneTitle(next.root, getString(target.title));
     back.setEnabled(target != SettingsPage.HOME);
   }
@@ -393,14 +408,14 @@ public final class MainActivity extends AppCompatActivity {
     logoParams.setMargins(0, dp(4), 0, dp(10));
     page.addView(homeLogo, logoParams);
 
-    HomeTitle title = new HomeTitle(this);
-    title.setText(R.string.launcher_name);
-    title.setTag("home_title");
-    title.setTextColor(color(com.google.android.material.R.attr.colorOnSurface));
-    title.setIncludeFontPadding(false);
-    title.setGravity(Gravity.CENTER);
-    ViewCompat.setAccessibilityHeading(title, true);
-    page.addView(title, new LinearLayout.LayoutParams(-1, -2));
+    homeTitle = new HomeTitle(this);
+    homeTitle.setText(R.string.launcher_name);
+    homeTitle.setTag("home_title");
+    homeTitle.setTextColor(color(com.google.android.material.R.attr.colorOnSurface));
+    homeTitle.setIncludeFontPadding(false);
+    homeTitle.setGravity(Gravity.CENTER);
+    ViewCompat.setAccessibilityHeading(homeTitle, true);
+    page.addView(homeTitle, new LinearLayout.LayoutParams(-1, -2));
 
     boolean ci = "ci".equals(BuildConfig.BUILD_TYPE);
     String version = GitHubUpdates.INSTALLED_LABEL;
@@ -414,7 +429,7 @@ public final class MainActivity extends AppCompatActivity {
     if (ci) badge.setSpan(new CiBadge(number), version.length() + 1, badge.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     number.setText(badge);
     number.setContentDescription(getString(R.string.installed_version, version) + (ci ? " CI" : ""));
-    title.bindVersion(number);
+    homeTitle.bindVersion(number);
     var numberParams = new LinearLayout.LayoutParams(-2, -2);
     numberParams.gravity = Gravity.CENTER_HORIZONTAL;
     page.addView(number, numberParams);

@@ -1,6 +1,7 @@
 <resources>
     <string name="app_name">Shirasagi · OPlus AOSP Panels</string>
     <string name="launcher_name">Shirasagi</string>
+    <string name="new_year_greeting" translatable="false">Happy New Year 2027</string>
     <string name="section_quick">Quick Settings and status bar</string>
     <string name="section_oos">OOS Quick Settings panels</string>
     <string name="section_notifications">Notifications and lock screen</string>

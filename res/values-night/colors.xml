@@ -5,4 +5,5 @@
     <color name="home_grey_background">@color/m3_ref_palette_grey80</color>
     <color name="home_orange_background">@color/m3_ref_palette_orange80</color>
     <color name="home_purple_background">@color/m3_ref_palette_purple80</color>
+    <color name="home_yellow_background">@color/m3_ref_palette_yellow80</color>
 </resources>

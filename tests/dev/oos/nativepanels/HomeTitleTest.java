@@ -5,6 +5,8 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import com.google.android.material.color.MaterialColors;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
@@ -61,7 +63,7 @@ public class HomeTitleTest {
       for (int i = 0; i < 6; i++) tapVersion(version, x, y, HapticFeedbackConstants.CLOCK_TICK);
       assertTrue(original.sameAs(draw(title)));
       tapVersion(version, x, y, HapticFeedbackConstants.CONFIRM);
-      ShadowLooper.idleMainLooper(800, TimeUnit.MILLISECONDS);
+      ShadowLooper.idleMainLooper(3, TimeUnit.SECONDS);
       Bitmap bird = draw(title);
       Rect group = bounds(bird);
       Rect plain = bounds(original);
@@ -72,24 +74,47 @@ public class HomeTitleTest {
       Bitmap text = Bitmap.createBitmap(original, plain.left, 0, plain.width(), original.getHeight());
       assertTrue(text.sameAs(Bitmap.createBitmap(bird, group.left, 0, plain.width(), bird.getHeight())));
       int textEnd = group.left + plain.width();
-      Rect egret = bounds(Bitmap.createBitmap(bird, textEnd, 0, group.right - textEnd, bird.getHeight()));
+      Rect egret = egretBounds(title, Bitmap.createBitmap(bird, textEnd, 0, group.right - textEnd, bird.getHeight()));
       assertTrue(egret.left > 0);
       assertEquals(title.getHeight() / 2f, egret.exactCenterY(), 2f);
       // Both wordmarks use the visible spans of the original sign.
       assertEquals(762f / 1107f, (float)egret.width() / plain.width(), .02f);
       assertEquals(329f / 349f, (float)egret.height() / plain.height(), .03f);
       assertEquals(label, title.getText().toString());
-      assertTrue(number.sameAs(draw(version)));
+      assertEquals("Happy New Year 2027", version.getText().toString());
+      assertEquals(1f, version.getAlpha(), 0f);
 
       controller.recreate();
       title = heading(controller.get(), width);
       version = controller.get().getWindow().getDecorView().findViewWithTag("home_version");
       assertTrue(bird.sameAs(draw(title)));
+      assertEquals("Happy New Year 2027", version.getText().toString());
+      x = version.getWidth() / 2f;
       for (int i = 0; i < 6; i++) tapVersion(version, x, y, HapticFeedbackConstants.CLOCK_TICK);
       tapVersion(version, x, y, HapticFeedbackConstants.CONFIRM);
       ShadowLooper.idleMainLooper(800, TimeUnit.MILLISECONDS);
       assertTrue(original.sameAs(draw(title)));
+      assertTrue(number.sameAs(draw(version)));
     }
+  }
+
+  private static Rect egretBounds(TextView title, Bitmap art) {
+    // Exclude the vermilion disc and gold stars when measuring the original silhouette.
+    Rect bird = new Rect();
+    int sun = 0, gold = 0;
+    int red = MaterialColors.getColor(title, androidx.appcompat.R.attr.colorError);
+    int yellow = title.getContext().getColor(R.color.home_yellow_background);
+    for (int y = 0; y < art.getHeight(); y++) {
+      for (int x = 0; x < art.getWidth(); x++) {
+        int pixel = art.getPixel(x, y);
+        if (Color.alpha(pixel) < 32) continue;
+        if (Color.red(pixel) - Color.blue(pixel) < 60) bird.union(x, y, x + 1, y + 1);
+        else if (pixel == yellow) gold++;
+        else if (pixel == red) sun++;
+      }
+    }
+    assertTrue(sun > 100 && gold > 10);
+    return bird;
   }
 
   private static Rect bounds(Bitmap image) {
@@ -105,7 +130,9 @@ public class HomeTitleTest {
     var delay = ShadowChoreographer.getFrameDelay();
     try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       TextView title = heading(screen.get(), 822);
-      View version = title.getRootView().findViewWithTag("home_version");
+      TextView version = title.getRootView().findViewWithTag("home_version");
+      CharSequence spoken = version.getContentDescription();
+      String installed = version.getText().toString();
       int versionTop = version.getTop();
       Bitmap plain = draw(title);
       ShadowChoreographer.setPaused(true);
@@ -113,16 +140,22 @@ public class HomeTitleTest {
       for (int i = 0; i < 7; i++) version.performClick();
       advance(22);
       Rect entering = bounds(draw(title));
-      advance(40);
+      advance(100);
       Rect parked = bounds(draw(title));
+      assertEquals("Happy New Year 2027", version.getText().toString());
+      assertEquals("Happy New Year 2027", version.getContentDescription().toString());
+      assertEquals(versionTop, version.getTop());
       assertTrue(entering.left < bounds(plain).left);
       assertTrue(parked.left < entering.left && parked.right < entering.right);
       for (int i = 0; i < 7; i++) version.performClick();
-      advance(50);
+      advance(59);
       Rect exiting = bounds(draw(title));
       assertTrue(exiting.left < parked.left && exiting.right < parked.right);
-      advance(20);
+      advance(35);
       assertTrue(plain.sameAs(draw(title)));
+      assertEquals(installed, version.getText().toString());
+      assertEquals(spoken, version.getContentDescription());
+      assertEquals(1f, version.getAlpha(), 0f);
       assertEquals(versionTop, version.getTop());
     } finally {
       ShadowChoreographer.setFrameDelay(delay);
