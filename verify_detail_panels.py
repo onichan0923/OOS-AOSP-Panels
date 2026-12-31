@@ -347,6 +347,16 @@ check(body(read(grid + "TileDefaults"), "tileRadius-ccRj1GA"), "->getActiveTileC
 # SystemUI owns the interaction, state changes and the default AOSP haptic profile.
 tile_haptics = "com.android.systemui.haptics.msdl.qs.TileHapticsViewModel"
 check(body(read(tile_haptics), "setTileInteractionState"), "->tileInteractionState:", "->setValue(")
+check(body(read(tile_haptics + "$interactionHapticsState$1"), "invokeSuspend"),
+      "->LONG_CLICKED:", "->IDLE:", "->LONG_PRESS:")
+check(body(read(grid + "TileKt$$ExternalSyntheticLambda16"), "invoke"), "->createStateAwareExpandable(")
+check(body(read(tile_haptics), "createStateAwareExpandable"), "->withStateAwareness(")
+aware = "com.android.systemui.haptics.msdl.qs.StateAwareExpandableKt"
+start_field = "->$onActivityLaunchTransitionStart:Lkotlin/jvm/functions/Function0;"
+check(body(read(aware), "withStateAwareness"), "->getTransitionSources()Ljava/util/Set;", start_field)
+check(body(read(aware + "$stateAwareTransitionSource$1"), "activityTransitionController"), start_field)
+check(body(read(aware + "$withStateAwareness$1"), "onIntentStarted"), "->onIntentStarted(Z)V")
+check(body(read(tile_haptics), "onActivityLaunchTransitionStart"), "->ACTIVITY_LAUNCH:", "->setValue(")
 check(body(read(tile_haptics + "$special$$inlined$transform$1$1"), "emit"),
       "getCanPlayToggleHaptics(", "->TOGGLE_ON:", "->TOGGLE_OFF:")
 check(body(read(tile_haptics + "$onActivated$2"), "emit"), "->SWITCH_ON:", "->SWITCH_OFF:",

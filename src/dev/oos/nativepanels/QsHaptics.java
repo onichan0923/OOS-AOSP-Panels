@@ -2,6 +2,8 @@ package dev.oos.nativepanels;
 
 import android.view.HapticFeedbackConstants;
 import io.github.libxposed.api.XposedInterface;
+import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.function.BooleanSupplier;
@@ -31,6 +33,51 @@ final class QsHaptics {
   }
 
   String status() { return status; }
+
+  // The haptics model combines LONG_CLICKED with a launch signal. Reuse its callback
+  // so SystemUI still plays (and resets) the interaction through the normal collector.
+  static final class TileLaunch {
+    private static final String INTENT = "$onActivityLaunchIntentStarted";
+    private static final String TRANSITION = "$onActivityLaunchTransitionStart";
+    private final WeakReference<Object> callback;
+
+    TileLaunch(Object expandable) {
+      callback = new WeakReference<>(findCallback(expandable));
+    }
+
+    private static Object findCallback(Object expandable) {
+      if (expandable == null) return null;
+      try {
+        Object sources = Reflect.method(expandable.getClass(), "getTransitionSources").invoke(expandable);
+        if (!(sources instanceof Iterable<?> items)) return null;
+        for (Object item : items) {
+          if (item == null) continue;
+          Field start = Reflect.optionalField(item.getClass(), INTENT);
+          if (start == null) start = Reflect.optionalField(item.getClass(), TRANSITION);
+          Object action = start == null ? null : start.get(item);
+          if (action != null) return action;
+        }
+      } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) { }
+      return null;
+    }
+
+    // A direct launch has no controller. With a controller, only fill in the missing
+    // callback on older builds when the very same tile will skip its animation.
+    boolean signal(Object controller, boolean willAnimate) {
+      Object action = callback.get();
+      if (action == null || willAnimate) return false;
+      try {
+        if (controller != null && (Reflect.optionalField(controller.getClass(), INTENT) != null
+            || Reflect.field(controller.getClass(), TRANSITION).get(controller) != action)) return false;
+        callback.clear();
+        Reflect.method(action.getClass(), "invoke").invoke(action);
+        return true;
+      } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+        // The launch has already happened. A missing haptic must never retry the intent.
+        return false;
+      }
+    }
+  }
 
   record Api(Class<?> type, Class<?> implementation, Method play, Method level, Method minimum) {
     boolean allows(Object player, Object token) throws ReflectiveOperationException {

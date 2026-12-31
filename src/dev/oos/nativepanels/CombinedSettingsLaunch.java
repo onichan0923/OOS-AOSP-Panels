@@ -30,11 +30,12 @@ final class CombinedSettingsLaunch {
   private boolean enteringCollapse;
   private int programmaticCloses;
   private float startHeight, lastHeight;
-  private int startY, presses, launches, frames, mediaFallbacks;
+  private int startY, presses, launches, frames, mediaFallbacks, launchSignals;
   private long watchUntil;
   private Method height;
 
-  private record Request(WeakReference<Object> source, WeakReference<Object> tile, long expires) {
+  private record Request(WeakReference<Object> source, WeakReference<Object> tile,
+                         QsHaptics.TileLaunch haptics, long expires) {
     boolean fresh() { return SystemClock.uptimeMillis() <= expires; }
   }
 
@@ -142,7 +143,7 @@ final class CombinedSettingsLaunch {
 
   String report() {
     return "QS launch: longPress=" + presses + " immediate=" + launches + " expandedDismiss=" + programmaticCloses
-        + " movingFrames=" + frames + " mediaFallbacks=" + mediaFallbacks;
+        + " movingFrames=" + frames + " mediaFallbacks=" + mediaFallbacks + " launchSignals=" + launchSignals;
   }
 
   private void watch() throws Throwable {
@@ -174,7 +175,7 @@ final class CombinedSettingsLaunch {
       if (r.combinedQs.layout.active() && !r.locked()) {
         presses++;
         pending = new Request(new WeakReference<>(c.getArg(0)), new WeakReference<>(backend.get(c.getThisObject())),
-            SystemClock.uptimeMillis() + 2500);
+            new QsHaptics.TileLaunch(c.getArg(0)), SystemClock.uptimeMillis() + 2500);
         try { watch(); } catch (Throwable unavailable) { r.combinedQs.layout.warn(unavailable); }
       }
       return c.proceed();
@@ -216,6 +217,7 @@ final class CombinedSettingsLaunch {
             Reflect.invoke(collapse, r.provider("shadeControllerImplProvider"), 1f, 2, true, false);
             Reflect.invoke(start, activity, intent, false);
             launches++;
+            if (request.haptics.signal(null, false)) launchSignals++;
             return null;
           });
         });
@@ -245,6 +247,19 @@ final class CombinedSettingsLaunch {
     r.module.deoptimize(forActivity);
     r.module.deoptimize(r.type("com.android.systemui.shade.ShadeController").getMethod("animateCollapseShadeForcedDelayed"));
 
+    // Tiles using ActivityStarter directly keep their own transition controller.
+    try {
+      Class<?> controller = r.type("com.android.systemui.haptics.msdl.qs.StateAwareExpandableKt$withStateAwareness$1");
+      if (Reflect.optionalField(controller, "$onActivityLaunchIntentStarted") != null) return;
+      r.module.hook(controller.getDeclaredMethod("onIntentStarted", boolean.class))
+          .setId("native-panels:qs-settings-unanimated")
+          .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(c -> {
+            Request request = pending;
+            if (request != null && request.fresh() && !r.locked()
+                && request.haptics.signal(c.getThisObject(), (Boolean)c.getArg(0))) launchSignals++;
+            return c.proceed();
+          });
+    } catch (ReflectiveOperationException ignored) { /* Optional on other SystemUI builds. */ }
   }
 
   // Both the normal activity-start path and the force-collapse command from tiles reach

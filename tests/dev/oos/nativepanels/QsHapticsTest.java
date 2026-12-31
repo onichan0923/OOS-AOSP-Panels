@@ -54,6 +54,58 @@ public class QsHapticsTest {
 
   private Player wrap() throws Exception { return (Player)haptics.wrap(api(), source); }
 
+  private record Expandable(List<?> getTransitionSources) {}
+  private record LegacySource(Object $onActivityLaunchTransitionStart) {}
+  private record CurrentSource(Object $onActivityLaunchIntentStarted, Object $onActivityLaunchTransitionStart) {}
+  private interface Callback { void invoke(); }
+
+  @Test public void directSettingsLaunchUsesOneNativeSignalAcrossSourcesAndProfiles() throws Exception {
+    Player player = wrap();
+    Callback start = () -> player.playToken(Token.LONG_PRESS, null);
+    var tile = new Expandable(List.of(new Object(), new LegacySource(start), new LegacySource(start)));
+    var request = new QsHaptics.TileLaunch(tile);
+    assertTrue(delegated.isEmpty());
+    assertTrue(request.signal(null, false));
+    assertFalse(request.signal(null, false));
+    assertEquals(List.of(Token.LONG_PRESS), delegated);
+    oplus = true;
+    assertTrue(new QsHaptics.TileLaunch(tile).signal(null, false));
+    enabled = false;
+    for (boolean profile : new boolean[]{true, false}) {
+      oplus = profile;
+      assertTrue(new QsHaptics.TileLaunch(tile).signal(null, false));
+      assertEquals("muted", haptics.status());
+    }
+    assertEquals(List.of(HapticFeedbackConstants.LONG_PRESS), requests);
+    assertEquals(List.of(Token.LONG_PRESS), delegated);
+  }
+
+  @Test public void onlyTheMatchingUnanimatedControllerNeedsHelp() throws Exception {
+    Player player = wrap();
+    Callback start = () -> player.playToken(Token.LONG_PRESS, null);
+    var request = new QsHaptics.TileLaunch(new Expandable(List.of(new LegacySource(start))));
+    assertFalse(request.signal(new LegacySource(new Object()), false));
+    assertFalse(request.signal(new LegacySource(start), true));
+    assertFalse(request.signal(new CurrentSource(start, start), false));
+    assertTrue(delegated.isEmpty());
+    assertTrue(request.signal(new LegacySource(start), false));
+    assertFalse(request.signal(new LegacySource(start), false));
+    assertEquals(List.of(Token.LONG_PRESS), delegated);
+  }
+
+  @Test public void newerDirectLaunchPrefersIntentAndMissingOrBrokenCallbacksAreHarmless() {
+    Callback intent = () -> delegated.add(Token.LONG_PRESS);
+    Callback transition = () -> delegated.add(Token.OTHER);
+    var tile = new Expandable(List.of(new CurrentSource(intent, transition)));
+    assertTrue(new QsHaptics.TileLaunch(tile).signal(null, false));
+    assertEquals(List.of(Token.LONG_PRESS), delegated);
+    assertFalse(new QsHaptics.TileLaunch(null).signal(null, false));
+    assertFalse(new QsHaptics.TileLaunch(new Object()).signal(null, false));
+    assertFalse(new QsHaptics.TileLaunch(new Expandable(List.of())).signal(null, false));
+    Callback broken = () -> { throw new IllegalStateException(); };
+    assertFalse(new QsHaptics.TileLaunch(new Expandable(List.of(new LegacySource(broken)))).signal(null, false));
+  }
+
   public static class Slider {
     public float normalize(float position) { return position / 100; }
   }
