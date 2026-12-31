@@ -17,8 +17,8 @@ import java.util.function.IntConsumer;
 final class ScreenshotMotion {
   static void install(ModuleEntry module, Class<?> widget) throws ReflectiveOperationException {
     Method current = widget.getDeclaredMethod("getCurrAnim");
-    Method left = widget.getDeclaredMethod("f");
-    Method dismiss = widget.getDeclaredMethod("i", boolean.class);
+    Method left = widgetMethod(widget, "isWidgetInScreenLeft", "f");
+    Method dismiss = widgetMethod(widget, "startExit", "i", boolean.class);
     if (left.getReturnType() != boolean.class || dismiss.getReturnType() != void.class) return;
     module.hook(dismiss).setId("native-panels:screenshot-dismiss")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
@@ -32,6 +32,13 @@ final class ScreenshotMotion {
         });
   }
 
+  // Prefer the named entry point, even if other parts of this build were minified.
+  static Method widgetMethod(Class<?> host, String name, String fallback, Class<?>... args)
+      throws NoSuchMethodException {
+    try { return host.getDeclaredMethod(name, args); }
+    catch (NoSuchMethodException absent) { return host.getDeclaredMethod(fallback, args); }
+  }
+
   static ScreenshotPreview.Shelf shelf(View panel) {
     if (panel instanceof ViewGroup group) {
       for (int i = 0; i < group.getChildCount(); i++)
@@ -41,7 +48,7 @@ final class ScreenshotMotion {
   }
 
   static void installEdit(ModuleEntry module, Class<?> layer, Method border) throws ReflectiveOperationException {
-    Method click = layer.getDeclaredMethod(ScreenshotPreview.alternateActions(layer) ? "j" : "k", View.class);
+    Method click = widgetMethod(layer, "onClickWidget", ScreenshotPreview.alternateActions(layer) ? "j" : "k", View.class);
     Method interrupted = layer.getDeclaredMethod("getInterruptClick");
     if (click.getReturnType() != void.class || interrupted.getReturnType() != boolean.class) return;
     module.hook(click).setId("native-panels:screenshot-edit")

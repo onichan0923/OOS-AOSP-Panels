@@ -33,8 +33,11 @@ final class ScreenshotPicker {
   private final int idleColor, onSelected, onIdle;
   private int pressed = -1;
 
-  static void install(ModuleEntry module, Class<?> widget) throws ReflectiveOperationException {
-    Class<?> type = widget.getDeclaredMethod("getSwitchView").getReturnType();
+  static void install(ModuleEntry module, Class<?> widget, ClassLoader loader) throws ReflectiveOperationException {
+    Method getter = Reflect.optionalMethod(widget, "getSwitchView");
+    Class<?> type = ScreenshotPreview.floatingType(getter, "SwitchPreviewView", loader);
+    // Never install drawing hooks on a framework class if the getter only returns View.
+    if (type.getClassLoader() == View.class.getClassLoader()) return;
     Method draw = type.getDeclaredMethod("onDraw", Canvas.class);
     module.hook(draw).setId("native-panels:screenshot-picker")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
@@ -75,16 +78,17 @@ final class ScreenshotPicker {
     for (int i = 0; i < slots.length; i++) {
       Object item = items.get(i);
       Class<?> type = item.getClass();
-      slots[i] = new Slot(item, (RectF)Reflect.field(type, "b").get(item),
-          (RectF)Reflect.field(type, "c").get(item), (Path)Reflect.field(type, "f").get(item),
-          (Path)Reflect.field(type, "h").get(item));
+      slots[i] = new Slot(item, (RectF)ScreenshotPreview.hostField(type, "btnRect", "b").get(item),
+          (RectF)ScreenshotPreview.hostField(type, "iconRect", "c").get(item),
+          (Path)ScreenshotPreview.hostField(type, "bgPath", "f").get(item),
+          (Path)ScreenshotPreview.hostField(type, "linePath", "h").get(item));
     }
     Context context = palette.context;
     dp = context.getResources().getDisplayMetrics().density;
     boolean dark = (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
         == Configuration.UI_MODE_NIGHT_YES;
-    selectedColor = context.getColor(dark ? android.R.color.system_primary_dark : android.R.color.system_primary_light);
-    onSelected = context.getColor(dark ? android.R.color.system_on_primary_dark : android.R.color.system_on_primary_light);
+    selectedColor = palette.accent;
+    onSelected = palette.foreground;
     idleColor = context.getColor(dark ? android.R.color.system_secondary_container_dark
         : android.R.color.system_secondary_container_light);
     onIdle = context.getColor(dark ? android.R.color.system_on_secondary_container_dark

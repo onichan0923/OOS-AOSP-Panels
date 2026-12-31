@@ -22,8 +22,9 @@ import android.widget.TextView;
 import io.github.libxposed.api.XposedInterface;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 
-/** Screenshot 17.11.10 longshot_done_float uses a full-window canvas and a separate action row. */
+/** longshot_done_float uses a full-window canvas and a separate action row. */
 final class LongshotPreview {
   static void install(ModuleEntry module, ClassLoader loader) throws ReflectiveOperationException {
     Class<?> type = Class.forName(ScreenshotPreview.PACKAGE + ".ui.widget.longshot.LongshotFloatContainer",
@@ -92,27 +93,51 @@ final class LongshotPreview {
     return new Controls(rail, collect instanceof TextView label && label.getParent() == rail ? label : null, button);
   }
 
-  // Both APKs report 17.11.10. In the second build y is the image rectangle,
-  // not the outline. Select one complete drawing layout, never mix fields.
+  // The same release can have different R8 mappings. Select a complete drawing
+  // layout by its outline and image types, independently of the animation clock.
   private record Drawing(String bitmap, String touch, String outline, String border,
       String fill, String image, String dim) {
+    private static final Drawing NAMED = new Drawing("animDisplayRect", "animFloatRect",
+        "saveRadiusPath", "roundPaint", "roundBgPaint", "animPaint", "maskColor");
     private static final Drawing FIRST = new Drawing("t", "u", "y", "z", "A", "q", "E");
     private static final Drawing SECOND = new Drawing("y", "z", "B0", "C0", "D0", "v", "H0");
 
     static Drawing of(Class<?> type) throws NoSuchFieldException {
-      Class<?> y = Reflect.field(type, "y").getType();
-      if (y == Path.class) return FIRST;
-      if (y == RectF.class && Reflect.field(type, "B0").getType() == Path.class) return SECOND;
+      for (Drawing layout : new Drawing[]{NAMED, SECOND, FIRST}) {
+        Field outline = Reflect.optionalField(type, layout.outline);
+        if (outline == null || outline.getType() != Path.class) continue;
+        Field bitmap = Reflect.optionalField(type, layout.bitmap);
+        if (bitmap != null && bitmap.getType() == RectF.class) return layout;
+      }
       throw new NoSuchFieldException("Unknown longshot outline");
     }
+  }
+
+  // On unknown mappings only read a unique clip or clock. Do not infer the
+  // writable paints or touch rectangles from the order of the host's fields.
+  private static <T> T uniqueValue(Object host, Class<T> type) throws IllegalAccessException {
+    Field only = null;
+    for (Field field : host.getClass().getDeclaredFields()) {
+      if (field.getType() != type || Modifier.isStatic(field.getModifiers())) continue;
+      if (only != null) return null;
+      only = field;
+    }
+    if (only == null) return null;
+    only.setAccessible(true);
+    return type.cast(only.get(host));
+  }
+
+  private static Path settledOutline(View photo) throws ReflectiveOperationException {
+    Class<?> type = photo.getClass();
+    try { return (Path) Reflect.field(type, Drawing.of(type).outline).get(photo); }
+    catch (NoSuchFieldException unknown) { return uniqueValue(photo, Path.class); }
   }
 
   // Use the host clip in place when the revised animation cannot be applied.
   static Rect settledBounds(View photo) {
     try {
-      Class<?> type = photo.getClass();
-      Field outline = Reflect.field(type, Drawing.of(type).outline);
-      if (outline.get(photo) instanceof Path path && !path.isEmpty()) {
+      Path path = settledOutline(photo);
+      if (path != null && !path.isEmpty()) {
         RectF bounds = new RectF();
         path.computeBounds(bounds, true);
         Rect clip = new Rect();
@@ -267,13 +292,34 @@ final class LongshotPreview {
       Path outline, Paint border, Paint fill, Paint image, Field dim, float radius) {
     private static final PathInterpolator ENTER = new PathInterpolator(.15f, 0f, .1f, 1f);
 
+    // Kotlin appends the build's module name to internal property getters.
+    private static Object animationScale(View photo) throws ReflectiveOperationException {
+      Class<?> type = photo.getClass();
+      Method getter = Reflect.optionalMethod(type, "getAnimScale$app");
+      if (getter != null) return getter.invoke(photo);
+      Field scale = Reflect.optionalField(type, "animScale");
+      if (scale != null) return scale.get(photo);
+      for (Method method : type.getMethods()) {
+        String name = method.getName();
+        if ((name.equals("getAnimScale") || name.startsWith("getAnimScale$"))
+            && method.getParameterCount() == 0 && !method.getReturnType().isPrimitive()
+            && !Modifier.isStatic(method.getModifiers())) return method.invoke(photo);
+      }
+      return null;
+    }
+
     static Frame resolve(View photo) throws ReflectiveOperationException {
       Class<?> type = photo.getClass();
-      Object scale = type.getMethod("getAnimScale$app").invoke(photo);
       Drawing drawing = Drawing.of(type);
+      Object scale = animationScale(photo);
+      if (scale == null) return null;
+      Class<?> animator = scale.getClass();
+      AnimatorSet clock = uniqueValue(scale, AnimatorSet.class);
+      if (clock == null) return null;
+      Field radius = ScreenshotPreview.hostField(animator, "mDstRound", "i");
+      Field left = ScreenshotPreview.hostField(type, "isWidgetInScreenLeft", "e");
       Field dim = Reflect.field(type, drawing.dim);
-      if (scale == null || dim.getType() != int.class
-          || !(Reflect.field(scale.getClass(), "c").get(scale) instanceof AnimatorSet clock)
+      if (dim.getType() != int.class
           || !(type.getMethod("getInitRect").invoke(photo) instanceof RectF source) || source.isEmpty()
           || !(Reflect.field(type, drawing.bitmap).get(photo) instanceof RectF bitmap)
           || !(Reflect.field(type, drawing.touch).get(photo) instanceof RectF touch)
@@ -283,9 +329,8 @@ final class LongshotPreview {
           || !(Reflect.field(type, drawing.border).get(photo) instanceof Paint border)
           || !(Reflect.field(type, drawing.fill).get(photo) instanceof Paint fill)
           || !(Reflect.field(type, drawing.image).get(photo) instanceof Paint image)) return null;
-      return new Frame(Reflect.field(type, "e").getBoolean(photo), clock, new RectF(source), bitmap,
-          touch, dragPhoto, dragWidget, outline, border, fill, image, dim,
-          Reflect.field(scale.getClass(), "i").getFloat(scale));
+      return new Frame(left.getBoolean(photo), clock, new RectF(source), bitmap,
+          touch, dragPhoto, dragWidget, outline, border, fill, image, dim, radius.getFloat(scale));
     }
 
     boolean update(View photo, Rect end, ShelfPalette p) {

@@ -320,6 +320,110 @@ public class LongshotPreviewTest {
     assertFalse(LongshotPreview.apply(regional, row, null, true, null));
   }
 
+  @Test public void named17710LayoutUsesPrivateAnimationFieldsAndOnlyTheStitchedFile() throws Exception {
+    class Data {
+      private final Stitched g = new Stitched();
+      private final android.content.ComponentName h = null;
+    }
+    class Clock {
+      private final AnimatorSet animatorSet = new AnimatorSet();
+      private final float mDstRound = 19f;
+    }
+    class NamedPhoto extends View {
+      private final Data data = new Data();
+      private final Clock animScale = new Clock();
+      private final RectF animDisplayRect = new RectF(), animFloatRect = new RectF();
+      private final Paint roundPaint = new Paint(), roundBgPaint = new Paint(), animPaint = new Paint();
+      private final Path saveRadiusPath = new Path();
+      private boolean isWidgetInScreenLeft = true;
+      private int maskColor = Color.BLACK;
+      private Object owner;
+      NamedPhoto() { super(app); }
+      public Data getScreenshotRequest() { return data; }
+      public Object getLongshotDoneActions() { return owner; }
+      public RectF getInitRect() { return new RectF(30, 0, 381, 1800); }
+      public Rect getFillPhotoRect() { return new Rect(); }
+      public Rect getFillWidgetRect() { return new Rect(); }
+    }
+    class Actions {
+      private NamedPhoto previewContainer;
+      boolean dismissed;
+      public void dismissFloat(boolean exit) { dismissed = exit; }
+    }
+    var named = new NamedPhoto();
+    var actions = new Actions();
+    named.owner = actions;
+    actions.previewContainer = named;
+    root.removeView(photo);
+    root.addView(named, 0, new FrameLayout.LayoutParams(-1, -1));
+    var frame = LongshotPreview.animation(named);
+    assertNotNull(frame);
+    assertSame(named.animScale.animatorSet, frame.clock());
+    assertEquals(19f, frame.radius(), 0f);
+    assertSame(named.animDisplayRect, frame.bitmap());
+    assertSame(named.roundPaint, frame.border());
+    assertSame(named.roundBgPaint, frame.fill());
+    assertSame(named.animPaint, frame.image());
+    LongshotPreview.prepare(named, controls, frame, false, null);
+    layout(411);
+    named.getViewTreeObserver().dispatchOnPreDraw();
+    layout(411);
+    root.getViewTreeObserver().dispatchOnPreDraw();
+    assertEquals(new RectF(thumb), named.animFloatRect);
+    assertFalse(named.saveRadiusPath.isEmpty());
+    assertEquals(Color.TRANSPARENT, named.maskColor);
+    assertEquals(LinearLayout.HORIZONTAL, rail.getOrientation());
+    var binding = ScreenshotTrash.Longshot.resolve(named.getClass(), actions.getClass());
+    assertNotNull(binding);
+    assertNull(binding.item(named.data));
+    named.data.g.e = new Saved();
+    named.data.g.e.g = Uri.parse("content://media/external/images/media/58");
+    named.data.g.e.a = Mode.SCREENSHOT;
+    assertThrows(IllegalStateException.class, () -> binding.item(named.data));
+    named.data.g.e.a = Mode.LONGSHOT;
+    assertEquals(named.data.g.e.g, binding.item(binding.request(named)));
+    binding.dismiss(named);
+    assertTrue(actions.dismissed);
+  }
+
+  @Test public void kotlinSuffixAndClockNameCanChangeIndependentlyOfTheDrawingLayout() {
+    class RenamedClock { AnimatorSet timer = new AnimatorSet(); float i = 16; }
+    class Flavour extends View {
+      final RenamedClock scale = new RenamedClock();
+      final Paint z = new Paint(), A = new Paint(), q = new Paint();
+      final Path y = new Path();
+      final RectF t = new RectF(), u = new RectF();
+      boolean e;
+      int E;
+      Flavour() { super(app); }
+      public RenamedClock getAnimScale$otherRelease() { return scale; }
+      public RectF getInitRect() { return photo.getInitRect(); }
+      public Rect getFillPhotoRect() { return photo.dragPhoto; }
+      public Rect getFillWidgetRect() { return photo.dragWidget; }
+    }
+    var variant = new Flavour();
+    var frame = LongshotPreview.animation(variant);
+    assertNotNull(frame);
+    assertSame(variant.scale.timer, frame.clock());
+    assertFalse(frame.left());
+  }
+
+  @Test public void unknownDrawingLayoutsCanReadASingleClipButNeverGuessBetweenTwo() {
+    class Renamed extends View {
+      private final Path clip = new Path();
+      Renamed() { super(app); }
+    }
+    var renamed = new Renamed();
+    renamed.clip.addRect(new RectF(thumb), Path.Direction.CW);
+    assertNull(LongshotPreview.animation(renamed));
+    assertEquals(thumb, LongshotPreview.settledBounds(renamed));
+    class Multiple extends View {
+      final Path one = new Path(renamed.clip), two = new Path(renamed.clip);
+      Multiple() { super(app); }
+    }
+    assertTrue(LongshotPreview.settledBounds(new Multiple()).isEmpty());
+  }
+
   @Test public void missingGeometryOrUnrelatedControlsLeaveTheHostAlone() {
     layout(411);
     assertFalse(LongshotPreview.apply(photo, controls, null, false, null));

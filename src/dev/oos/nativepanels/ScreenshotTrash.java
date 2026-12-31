@@ -19,7 +19,7 @@ import java.lang.reflect.Method;
 import java.util.List;
 import java.util.concurrent.ForkJoinPool;
 
-/** OOS Screenshot 17.11.10. Bind only to the CaptureData belonging to the displayed request. */
+/** Bind only to the CaptureData belonging to the displayed request. */
 final class ScreenshotTrash extends TextView {
   interface Target {
     Object request(View layer) throws ReflectiveOperationException;
@@ -27,28 +27,50 @@ final class ScreenshotTrash extends TextView {
     void dismiss(View layer) throws ReflectiveOperationException;
   }
 
+  // ScreenshotRequest.g holds CaptureData on some builds and LongshotCaptureData
+  // on others. Require a single match for the requested bitmap layout.
+  private static Field capture(Class<?> request, boolean stitched) throws NoSuchFieldException {
+    Field match = null;
+    for (String name : stitched ? new String[]{"h", "g"} : new String[]{"g", "f"}) {
+      Field data = Reflect.optionalField(request, name);
+      if (data == null) continue;
+      Class<?> type = data.getType();
+      Field bitmap = Reflect.optionalField(type, stitched ? "c" : "a");
+      if (bitmap == null || bitmap.getType() != android.graphics.Bitmap.class) continue;
+      if (!stitched) {
+        Field clip = Reflect.optionalField(type, "b");
+        if (clip == null || clip.getType() != android.graphics.Rect.class) continue;
+      }
+      if (match != null) throw new NoSuchFieldException("Ambiguous screenshot data");
+      match = data;
+    }
+    if (match == null) throw new NoSuchFieldException("No matching screenshot data");
+    return match;
+  }
+
   record Binding(Field request, Field mapper, Field published, Field data, Field file, Field savedUri,
       Method exiting, Method dismiss) implements Target {
     static Binding resolve(Class<?> layer) {
       try {
-        Field request = layer.getDeclaredField("n");
-        Field data = request.getType().getDeclaredField("g");
-        Field file = data.getType().getDeclaredField("l");
-        Field savedUri = file.getType().getDeclaredField("g");
-        Field mapper = Reflect.optionalField(request.getType(), "c0");
+        Field request = ScreenshotPreview.hostField(layer, "screenshotRequest", "n");
+        Field data = capture(request.getType(), false);
+        Field file = Reflect.field(data.getType(), "l");
+        Field savedUri = Reflect.field(file.getType(), "g");
+        Field mapper = Reflect.optionalField(request.getType(), data.getName().equals("f") ? "Z" : "c0");
         Field published = mapper == null ? null : Reflect.optionalField(mapper.getType(), "b");
         if (published != null && (published.getType() != Uri.class
             || !java.lang.reflect.Modifier.isVolatile(published.getModifiers()))) published = null;
         Method exiting = layer.getMethod("setNotTouchableWhenExit", boolean.class);
-        Method dismiss = layer.getDeclaredMethod(ScreenshotPreview.alternateActions(layer) ? "q" : "s", boolean.class);
+        Method dismiss = ScreenshotMotion.widgetMethod(layer, "startDismiss",
+            ScreenshotPreview.alternateActions(layer) ? "q" : "s", boolean.class);
         // The request and save data have obfuscated names. Reject a changed schema.
         if (savedUri.getType() != Uri.class
-            || exiting.getReturnType() != void.class || dismiss.getReturnType() != void.class
-            || data.getType().getDeclaredField("a").getType() != android.graphics.Bitmap.class
-            || data.getType().getDeclaredField("b").getType() != android.graphics.Rect.class
+            || exiting.getReturnType() != void.class
+            || (dismiss.getReturnType() != void.class
+                && !(dismiss.getName().equals("startDismiss") && dismiss.getReturnType() == boolean.class))
             || request.getType().getDeclaredField("d").getType() != android.graphics.Bitmap.class) return null;
         return new Binding(request, mapper, published, data, file, savedUri, exiting, dismiss);
-      } catch (ReflectiveOperationException | RuntimeException unsupported) { return null; }
+      } catch (ReflectiveOperationException | RuntimeException | LinkageError unsupported) { return null; }
     }
 
     @Override public Object request(View layer) throws IllegalAccessException {
@@ -59,7 +81,7 @@ final class ScreenshotTrash extends TextView {
       // FloatWindowLayer's ClickExit. Don't close a newer window from a later callback.
       exiting.invoke(layer, true);
       try {
-        dismiss.invoke(layer, true);
+        if (Boolean.FALSE.equals(dismiss.invoke(layer, true))) throw new IllegalStateException("Dismiss rejected");
       } catch (ReflectiveOperationException | RuntimeException error) {
         exiting.invoke(layer, false);
         throw error;
@@ -85,18 +107,18 @@ final class ScreenshotTrash extends TextView {
       try {
         Method request = photo.getMethod("getScreenshotRequest");
         Method actions = photo.getMethod("getLongshotDoneActions");
-        Field data = Reflect.field(request.getReturnType(), "h");
+        Field data = capture(request.getReturnType(), true);
         Field file = Reflect.field(data.getType(), "e");
         Field mode = Reflect.field(file.getType(), "a");
         Field savedUri = Reflect.field(file.getType(), "g");
-        Field current = Reflect.field(controller, "j");
-        Method exit = Reflect.method(controller, "o0", boolean.class);
+        Field current = ScreenshotPreview.hostField(controller, "previewContainer", "j");
+        Method exit = Reflect.optionalMethod(controller, "dismissFloat", boolean.class);
+        if (exit == null) exit = Reflect.method(controller, "o0", boolean.class);
         if (savedUri.getType() != Uri.class || !mode.getType().isEnum()
-            || data.getType().getDeclaredField("c").getType() != android.graphics.Bitmap.class
             || !actions.getReturnType().isAssignableFrom(controller) || current.getType() != photo
             || exit.getReturnType() != void.class) return null;
         return new Longshot(request, data, file, mode, savedUri, actions, current, exit);
-      } catch (ReflectiveOperationException | RuntimeException unsupported) { return null; }
+      } catch (ReflectiveOperationException | RuntimeException | LinkageError unsupported) { return null; }
     }
 
     @Override public Object request(View photo) throws ReflectiveOperationException {

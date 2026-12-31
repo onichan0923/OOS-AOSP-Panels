@@ -285,6 +285,7 @@ public class ScreenshotPreviewTest {
     assertNotNull(shelf);
     measure(411);
     assertSame(actions, split.getParent());
+    assertEquals(shelf.colors.accent, shelf.border);
     assertEquals(96, split.getWidth());
     assertEquals(48, split.getHeight());
     assertEquals(8, share.getLeft() - split.getRight());
@@ -300,6 +301,7 @@ public class ScreenshotPreviewTest {
     assertTrue(panel.getRight() <= 304);
     split.setVisibility(View.GONE);
     assertSame(shelf, ScreenshotPreview.apply(panel, image, actions, buttons, 320, binding, false));
+    assertEquals(shelf.colors.surface, shelf.border);
     measure(320);
     assertEquals(actions.getPaddingLeft(), share.getLeft());
     assertEquals(View.VISIBLE, shelf.trash.getVisibility());
@@ -335,7 +337,7 @@ public class ScreenshotPreviewTest {
     view.layout(0, 0, 96, 48);
     ScreenshotPicker style = ScreenshotPicker.bind(view, new ShelfPalette(app));
     assertNotNull(style);
-    int selected = app.getColor(dark ? android.R.color.system_primary_dark : android.R.color.system_primary_light);
+    int selected = app.getColor(dark ? android.R.color.system_secondary_dark : android.R.color.system_secondary_light);
     int idle = app.getColor(dark ? android.R.color.system_secondary_container_dark
         : android.R.color.system_secondary_container_light);
     Bitmap frame = Bitmap.createBitmap(96, 144, Bitmap.Config.ARGB_8888);
@@ -534,6 +536,46 @@ public class ScreenshotPreviewTest {
     assertSame(layer.n, binding.request(layer));
     binding.dismiss(layer);
     assertEquals(1, layer.exits);
+  }
+
+  @Test public void namedCallbacksAndPrivate17710RequestUseThePublishedCaptureOnly() throws Exception {
+    class Data {
+      private Bitmap d;
+      private final Capture f = new Capture();
+      private final Object g = new Object();
+      private final Mapper Z = new Mapper();
+    }
+    class NamedLayer extends FrameLayout {
+      private final Data screenshotRequest = new Data();
+      boolean exiting, dismissed;
+      NamedLayer() { super(app); }
+      public void setNotTouchableWhenExit(boolean value) { exiting = value; }
+      public void onClickWidget(View target) {}
+      public boolean startDismiss(boolean exit) { return dismissed = exiting && exit; }
+    }
+    var layer = new NamedLayer();
+    var binding = ScreenshotTrash.Binding.resolve(NamedLayer.class);
+    assertNotNull(binding);
+    Data request = layer.screenshotRequest;
+    assertSame(request, binding.request(layer));
+    request.f.l = new SavedFile();
+    request.f.l.g = Uri.parse("content://media/external/images/media/11");
+    assertNull(binding.item(request));
+    request.Z.b = Uri.parse("content://media/external/images/media/12");
+    assertEquals(request.Z.b, binding.item(request));
+    binding.dismiss(layer);
+    assertTrue(layer.dismissed);
+    assertEquals("onClickWidget", ScreenshotMotion.widgetMethod(NamedLayer.class, "onClickWidget", "k", View.class).getName());
+  }
+
+  @Test public void ambiguousCaptureDataCannotEnableDelete() {
+    class Ambiguous extends Request { private Capture f; }
+    class Variant extends Layer {
+      private Ambiguous screenshotRequest;
+      Variant() { super(app); }
+      public boolean startDismiss(boolean exit) { return true; }
+    }
+    assertNull(ScreenshotTrash.Binding.resolve(Variant.class));
   }
 
   public static class Layer extends FrameLayout {

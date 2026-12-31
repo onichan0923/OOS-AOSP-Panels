@@ -19,11 +19,12 @@ import android.widget.LinearLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 import io.github.libxposed.api.XposedInterface;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.WeakHashMap;
 
-/** OOS Screenshot 17.11.10. The host draws and animates its own bitmap and handles every gesture. */
+/** The Screenshot host draws and animates its own bitmap and handles every gesture. */
 final class ScreenshotPreview {
   static final String PACKAGE = "com.oplus.screenshot";
 
@@ -31,7 +32,7 @@ final class ScreenshotPreview {
     ShelfIcon.module = module.getModuleApplicationInfo();
     Class<?> layer = Class.forName(PACKAGE + ".ui.widget.floating.FloatWindowLayer", false, loader);
     Method widget = Reflect.optionalMethod(layer, "getWindowWidget");
-    Class<?> type = widget != null ? widget.getReturnType() : widgetType(loader);
+    Class<?> type = floatingType(widget, "FloatWindowWidget", loader);
     Method preview = Reflect.optionalMethod(type, "getPreview");
     Method actions = Reflect.optionalMethod(type, "getActionContainer");
     Method share = Reflect.optionalMethod(type, "getShareIconContainer");
@@ -39,8 +40,9 @@ final class ScreenshotPreview {
     Method collect = Reflect.optionalMethod(type, "getCollectionContainer");
     Method log = Reflect.optionalMethod(type, "getLogtrialContainer");
     Method wallet = Reflect.optionalMethod(type, "getWalletIconContainer");
-    Method border = preview == null ? null : Reflect.optionalMethod(preview.getReturnType(), "setBorderColor", int.class);
-    Method width = preview == null ? null : Reflect.optionalMethod(preview.getReturnType(), "setBorderWidthDst", float.class);
+    Class<?> photo = floatingType(preview, "FloatPreviewWidget", loader);
+    Method border = Reflect.optionalMethod(photo, "setBorderColor", int.class);
+    Method width = Reflect.optionalMethod(photo, "setBorderWidthDst", float.class);
     Method enabledCollection = Reflect.optionalMethod(layer, "getCollectionEnabled");
     Method provisioned = Reflect.optionalMethod(layer, "getDeviceProvisioned");
     ScreenshotTrash.Binding trash = ScreenshotTrash.Binding.resolve(layer);
@@ -85,14 +87,21 @@ final class ScreenshotPreview {
           }
           return chain.proceed();
         });
-    module.installPart("screenshot-picker", () -> ScreenshotPicker.install(module, type));
+    module.installPart("screenshot-picker", () -> ScreenshotPicker.install(module, type, loader));
     module.installPart("screenshot-edit", () -> ScreenshotMotion.installEdit(module, layer, border));
     module.installPart("screenshot-dismiss", () -> ScreenshotMotion.install(module, type));
   }
 
-  private static Class<?> widgetType(ClassLoader loader) {
-    try { return Class.forName(PACKAGE + ".ui.widget.floating.FloatWindowWidget", false, loader); }
-    catch (ClassNotFoundException | LinkageError absent) { return LinearLayout.class; }
+  static Class<?> floatingType(Method getter, String name, ClassLoader loader) {
+    // A missing getter does not imply that the corresponding view was removed.
+    if (getter != null) return getter.getReturnType();
+    try { return Class.forName(PACKAGE + ".ui.widget.floating." + name, false, loader); }
+    catch (ClassNotFoundException | LinkageError absent) { return Object.class; }
+  }
+
+  static Field hostField(Class<?> type, String name, String fallback) throws NoSuchFieldException {
+    Field named = Reflect.optionalField(type, name);
+    return named != null ? named : Reflect.field(type, fallback);
   }
 
   // The two 17.11.10 builds use k(View)/s(boolean) and j(View)/q(boolean)
@@ -262,7 +271,7 @@ final class ScreenshotPreview {
 
   private static int pickerSlots(LinearLayout panel, View action) {
     try {
-      if (panel.getClass().getMethod("getSwitchView").invoke(panel) == action
+      if (part(panel, Reflect.optionalMethod(panel.getClass(), "getSwitchView"), "switch_preview") == action
           && action.getClass().getMethod("getIconList").invoke(action) instanceof List<?> icons)
         return Math.max(2, icons.size());
     } catch (ReflectiveOperationException | RuntimeException ignored) { /* Unknown host layout. */ }
