@@ -150,7 +150,7 @@ final class CombinedTileClicks {
         String name = (String) Reflect.call(tileSpec, "getSpec");
         boolean recorder = recorderBackend(name, backendName);
         String feature = panelFor(name, backendName);
-        if (!recorder && !available(r, feature)) return chain.proceed();
+        if (!recorder && (!available(r, feature) || r.component() == null)) return chain.proceed();
         Object snapshot = current.invoke(tileVm);
         boolean keyguard = !layout.active() || r.locked();
         int status = enabledState.getInt(snapshot);

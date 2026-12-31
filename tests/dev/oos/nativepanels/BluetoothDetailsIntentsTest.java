@@ -162,6 +162,23 @@ public class BluetoothDetailsIntentsTest {
     assertSame(differentFragment, BluetoothDetailsIntents.fromWireless(context, differentFragment, true));
   }
 
+  @Test public void renamedWirelessFragmentMustMatchTheProfileHandler() {
+    registerOos(BluetoothSettingsNavigation.PROFILES);
+    var packages = shadowOf(context.getPackageManager());
+    var component = new ComponentName(BluetoothDetailsIntents.WIRELESS,
+        "com.android.settings.Settings$DeviceProfilesSettingsActivity");
+    String current = BluetoothDetailsIntents.WIRELESS + ".bluetooth.Q";
+    ActivityInfo info = packages.addActivityIfNotPresent(component);
+    info.metaData = new Bundle();
+    info.metaData.putString("com.android.settings.FRAGMENT_CLASS", current);
+    packages.addOrUpdateActivity(info);
+    Intent original = wireless(BluetoothAdapter.getDefaultAdapter().getRemoteDevice(SELECTED))
+        .putExtra(BluetoothDetailsIntents.FRAGMENT, current);
+    assertEquals(NATIVE, BluetoothDetailsIntents.fromWireless(context, original, true).getComponent());
+    original.putExtra(BluetoothDetailsIntents.FRAGMENT, current + "Other");
+    assertSame(original, BluetoothDetailsIntents.fromWireless(context, original, true));
+  }
+
   @Test public void profileSpecificLinksKeepTheirOriginalDestination() {
     for (String key : new String[]{":settings:fragment_args_key", "highlight_args_key"}) {
       Intent highlighted = wireless(BluetoothAdapter.getDefaultAdapter().getRemoteDevice(SELECTED))

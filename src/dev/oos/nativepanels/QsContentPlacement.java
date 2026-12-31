@@ -18,8 +18,6 @@ final class QsContentPlacement {
   private int changes;
 
   void install(PanelRuntime runtime, Class<?> fragment, Class<?> model) throws ReflectiveOperationException {
-    Class<?> placement = runtime.type(fragment.getName() + "$$ExternalSyntheticLambda4");
-    Method invoke = placement.getDeclaredMethod("invoke", Object.class);
     Method gate = model.getDeclaredMethod("isQsVisibleAndAnyShadeExpanded");
     if (gate.getReturnType() != boolean.class) return;
     read = runtime.type("androidx.compose.runtime.State").getMethod("getValue");
@@ -31,7 +29,17 @@ final class QsContentPlacement {
           if (c.getThisObject() == runtime.combinedQs.layout.selectedModel()) observe();
           return c.proceed();
         });
-    runtime.module.deoptimize(invoke);
+    deoptimizeCaller(runtime, fragment, 4);
+  }
+
+  // These are known ART callers on 17.0.2, not prerequisites for the hooks.
+  static void deoptimizeCaller(PanelRuntime runtime, Class<?> fragment, int number) {
+    try {
+      runtime.module.deoptimize(runtime.type(fragment.getName() + "$$ExternalSyntheticLambda" + number)
+          .getDeclaredMethod("invoke", Object.class));
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+      // The active layer is identified from its live capture when recovery is needed.
+    }
   }
 
   // Invalidate placement without toggling any visibility flag. The unlocked
@@ -74,20 +82,28 @@ final class QsContentPlacement {
   static String refreshAlpha(Object holder, Object fragment) throws Throwable {
     Object node = Reflect.call(holder, "getLayoutNode");
     Object coordinator = Reflect.call(node, "getOuterCoordinator$ui");
-    String callback = fragment.getClass().getName() + "$$ExternalSyntheticLambda5";
+    Object target = null;
     for (int depth = 0; coordinator != null && depth < 64; depth++) {
       Object block = Reflect.call(coordinator, "getLayerBlock");
-      if (block != null && block.getClass().getName().equals(callback)
-          && Reflect.get(block, "f$0") == fragment
-          && Boolean.TRUE.equals(Reflect.call(coordinator, "isValidOwnerScope"))) {
-        if (!((float)Reflect.get(coordinator, "lastLayerAlpha") <= 0f)) return "other-layer";
-        Reflect.invoke(Reflect.method(coordinator.getClass(), "updateLayerParameters", boolean.class),
-            coordinator, true);
-        return "reapplied/" + Reflect.get(coordinator, "lastLayerAlpha");
+      if (ownsLayer(block, fragment) && Boolean.TRUE.equals(Reflect.call(coordinator, "isValidOwnerScope"))) {
+        if (target != null) return "no-match";
+        target = coordinator;
       }
       coordinator = Reflect.call(coordinator, "getWrappedBy$ui");
     }
-    return "no-match";
+    if (target == null || coordinator != null) return "no-match";
+    if (!((float)Reflect.get(target, "lastLayerAlpha") <= 0f)) return "other-layer";
+    Reflect.invoke(Reflect.method(target.getClass(), "updateLayerParameters", boolean.class), target, true);
+    return "reapplied/" + Reflect.get(target, "lastLayerAlpha");
+  }
+
+  private static boolean ownsLayer(Object block, Object fragment) throws IllegalAccessException {
+    if (block == null || fragment == null) return false;
+    Class<?> type = block.getClass();
+    String prefix = fragment.getClass().getName() + "$$ExternalSyntheticLambda";
+    if (!type.getName().startsWith(prefix)) return false;
+    var capture = Reflect.singleCapture(type, fragment.getClass());
+    return capture != null && capture.get(block) == fragment;
   }
 
   static String geometry(View frame, View header) {

@@ -40,16 +40,40 @@ final class BluetoothDetailsIntents {
     }
   }
 
-  static boolean isWirelessDetails(Intent original) {
+  // Keep the known fragment as a fast path. If R8 renamed it, the handler
+  // for the OEM device-profiles action can identify its own destination.
+  private static boolean profile(Context context, String name) {
+    if (PROFILE_FRAGMENT.equals(name)) return true;
+    if (context == null || name == null || !name.startsWith(WIRELESS + ".bluetooth.")) return false;
+    Intent profiles = new Intent(BluetoothSettingsNavigation.PROFILES).setPackage(WIRELESS);
+    ResolveInfo result = context.getPackageManager().resolveActivity(profiles,
+        PackageManager.MATCH_DEFAULT_ONLY | PackageManager.GET_META_DATA);
+    ActivityInfo activity = result == null ? null : result.activityInfo;
+    if (activity == null || !WIRELESS.equals(activity.packageName) || !activity.enabled) return false;
+    Bundle metadata = activity.metaData;
+    if (metadata != null && metadata.containsKey("com.android.settings.FRAGMENT_CLASS"))
+      return name.equals(metadata.getString("com.android.settings.FRAGMENT_CLASS"));
+    // A renamed class alone is not evidence. Recognise an actual Settings
+    // details implementation, never any fragment carrying a device extra.
+    try {
+      for (Class<?> type = Class.forName(name, false, context.getClassLoader());
+           type != null; type = type.getSuperclass()) {
+        if (type.getName().equals("com.android.settings.bluetooth.BluetoothDeviceDetailsFragment")
+            || type.getName().equals("com.android.settings.bluetooth.DeviceProfilesSettings")) return true;
+      }
+    } catch (ClassNotFoundException | LinkageError unavailable) { return false; }
+    return false;
+  }
+
+  private static boolean isWirelessDetails(Context context, Intent original) {
     if (original == null) return false;
     ComponentName component = original.getComponent();
     if (!new ComponentName(WIRELESS, SUB_SETTINGS).equals(component)) return false;
     if (original.getPackage() != null && !WIRELESS.equals(original.getPackage())) return false;
     try {
       // Keep profile-specific links such as absolute volume on their original page.
-      return PROFILE_FRAGMENT.equals(original.getStringExtra(FRAGMENT))
-          && !original.hasExtra(":settings:fragment_args_key")
-          && !original.hasExtra("highlight_args_key");
+      return !original.hasExtra(":settings:fragment_args_key") && !original.hasExtra("highlight_args_key")
+          && profile(context, original.getStringExtra(FRAGMENT));
     } catch (RuntimeException malformed) {
       return false;
     }
@@ -60,7 +84,11 @@ final class BluetoothDetailsIntents {
   }
 
   static Intent fromWireless(Context context, Intent original, boolean enabled) {
-    if (!enabled || !isWirelessDetails(original)) return original;
+    return fromWireless(context, original, () -> enabled);
+  }
+
+  static Intent fromWireless(Context context, Intent original, java.util.function.BooleanSupplier enabled) {
+    if (!isWirelessDetails(context, original) || !enabled.getAsBoolean()) return original;
     try {
       Bundle arguments = original.getBundleExtra(ARGUMENTS);
       Object selected = arguments == null ? null : arguments.get("device");

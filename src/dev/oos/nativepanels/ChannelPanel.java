@@ -39,7 +39,8 @@ final class ChannelPanel {
     controls = new NotificationControls(r);
   }
 
-  record PopupAction(Method method, int row, int longPress, int completion) {}
+  interface Route {}
+  record PopupAction(Method method, int row, int longPress, int completion) implements Route {}
 
   // Only the posted action after tryShowPopupMenu's policy checks carries all four
   // captures. Compiler-generated names and the capture order can change independently.
@@ -87,15 +88,30 @@ final class ChannelPanel {
     return out.toString();
   }
 
+  static Route route(ChannelOverlay sessions, Class<?> menu, Class<?> row) throws NoSuchMethodException {
+    try {
+      return sessions.resolve(menu, row);
+    } catch (ReflectiveOperationException | SecurityException | LinkageError incomplete) {
+      // Some releases ship a session field before switching to the new menu.
+      // Only fall back to the unique posted action after OOS policy checks.
+      try { return popupAction(menu, row); }
+      catch (NoSuchMethodException absent) {
+        absent.addSuppressed(incomplete);
+        throw absent;
+      }
+    }
+  }
+
   void install() throws Throwable {
     Class<?> menu = r.type(MENU), row = r.type(ROW + "ExpandableNotificationRow");
-    if (Reflect.optionalField(menu, "overlayMenuSession") != null) {
-      ChannelOverlay sessions = new ChannelOverlay(r);
-      sessions.install(menu, row);
+    ChannelOverlay sessions = new ChannelOverlay(r);
+    Route route = route(sessions, menu, row);
+    if (route instanceof ChannelOverlay.Hooks resolved) {
+      sessions.install(resolved);
       overlay = sessions;
       hook = "overlay-session";
     } else {
-      PopupAction action = popupAction(menu, row);
+      PopupAction action = (PopupAction)route;
       installPostedAction(action);
       hook = action.method().getName();
     }

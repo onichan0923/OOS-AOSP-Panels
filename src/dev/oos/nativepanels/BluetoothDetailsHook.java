@@ -113,7 +113,8 @@ final class BluetoothDetailsHook {
           }
         });
 
-    installBottomPadding(base, adapter, fragmentContext);
+    module.installPart("bluetooth-details-bottom-padding",
+        () -> installBottomPadding(base, adapter, fragmentContext));
 
     // The OEM's constant-false provider and small helper can have been inlined
     // before LSPosed loads. Retain the original constructors, adapters and callbacks.
@@ -133,6 +134,18 @@ final class BluetoothDetailsHook {
     for (java.lang.reflect.Constructor<?> constructor : adapter.getDeclaredConstructors()) deoptimize(constructor);
   }
 
+  static Method insetCallback(Class<?> base) {
+    try {
+      return Reflect.uniqueMethod(base, method ->
+          method.getName().matches("lambda[$]onCreate[$][0-9]+|onCreate[$]lambda[$][0-9]+")
+          && !java.lang.reflect.Modifier.isStatic(method.getModifiers())
+          && method.getReturnType() == WindowInsets.class
+          && java.util.Arrays.equals(method.getParameterTypes(), new Class<?>[]{View.class, WindowInsets.class}));
+    } catch (NoSuchMethodException | SecurityException | LinkageError unavailable) {
+      return null;
+    }
+  }
+
   private void installBottomPadding(Class<?> base, Class<?> adapter, Method fragmentContext)
       throws ReflectiveOperationException {
     Class<?> details = type(FRAGMENT);
@@ -142,11 +155,10 @@ final class BluetoothDetailsHook {
     Method getAdapter = type("androidx.recyclerview.widget.RecyclerView").getMethod("getAdapter");
     Method position = adapter.getMethod("getPreferenceAdapterPosition", String.class);
     Method footerHeight = type("com.oplus.settings.utils.SettingsUtils").getDeclaredMethod("getFootViewHeight", Activity.class);
-    Method insets = base.getDeclaredMethod("lambda$onCreate$0", View.class, WindowInsets.class);
+    Method insets = insetCallback(base);
     Method hierarchy = adapter.getDeclaredMethod("onPreferenceHierarchyChange", type("androidx.preference.Preference"));
     Method preferenceContext = type("androidx.preference.Preference").getMethod("getContext");
-    if (footerHeight.getReturnType() != int.class || position.getReturnType() != int.class
-        || insets.getReturnType() != WindowInsets.class)
+    if (footerHeight.getReturnType() != int.class || position.getReturnType() != int.class)
       throw new NoSuchMethodException("Unsupported Bluetooth Settings footer contract");
 
     module.hook(created).setId("native-panels:bluetooth-details-scroll-end")
@@ -190,7 +202,7 @@ final class BluetoothDetailsHook {
           }
           return c.proceed();
         });
-    module.hook(insets).setId("native-panels:bluetooth-details-scroll-end-insets")
+    if (insets != null) module.hook(insets).setId("native-panels:bluetooth-details-scroll-end-insets")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(c -> {
           Object result = c.proceed();
           refreshBottomPadding((Activity)c.getThisObject());
@@ -204,7 +216,7 @@ final class BluetoothDetailsHook {
         });
     deoptimize(created);
     deoptimize(destroyed);
-    deoptimize(insets);
+    if (insets != null) deoptimize(insets);
     // Verified direct caller of the synthetic inset method in this OOS APK.
     try { deoptimizeNamed(type("com.android.settings.core.j"), "onApplyWindowInsets"); }
     catch (ClassNotFoundException renamed) { /* The named native method remains hooked. */ }

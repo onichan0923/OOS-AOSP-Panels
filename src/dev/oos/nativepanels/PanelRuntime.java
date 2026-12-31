@@ -93,24 +93,16 @@ final class PanelRuntime {
     return k != null && k.isKeyguardLocked();
   }
 
-  synchronized void attach(Application a) {
-    if (registered) return;
-    app = a;
-    recordingUi.resolveIcons(a);
-    try {
-      // R.string IDs belong to the module APK. SystemUI has a different resource table.
-      Context moduleContext = a.createPackageContext("dev.oos.nativepanels", 0);
-      strings = PanelLanguages.withLocales(moduleContext, PanelLanguages.resolve(
-          LocaleList.getEmptyLocaleList(), a.getResources().getConfiguration().getLocales())).getResources();
-    } catch (android.content.pm.PackageManager.NameNotFoundException e) {
-      // LSPosed already supplies the installed APK information, also for a secondary user.
-      try {
-        strings = a.getPackageManager().getResourcesForApplication(module.getModuleApplicationInfo());
-      } catch (android.content.pm.PackageManager.NameNotFoundException missing) {
-        module.log(Log.ERROR, "OOSNativePanels", "Module resources unavailable", missing);
-        return;
-      }
-    }
+  private boolean graphErrorLogged;
+
+  Object component() {
+    Object current = graph;
+    return current != null ? current : resolveGraph();
+  }
+
+  private synchronized Object resolveGraph() {
+    Application a = app;
+    if (graph != null || a == null) return graph;
     try {
       java.lang.reflect.Field component = Reflect.optionalField(a.getClass(), "mSysUIComponent");
       if (component != null) graph = component.get(a);
@@ -127,9 +119,42 @@ final class PanelRuntime {
           }
         }
       }
-      note(graph == null ? R.string.graph_pending : R.string.graph_ready);
-    } catch (Exception e) {
-      module.log(Log.ERROR, "OOSNativePanels", text(R.string.graph_read_error), e);
+      if (graph != null) note(R.string.graph_ready);
+    } catch (Exception | LinkageError e) {
+      if (!graphErrorLogged && module != null) {
+        graphErrorLogged = true;
+        module.log(Log.ERROR, "OOSNativePanels", text(R.string.graph_read_error), e);
+      }
+    }
+    return graph;
+  }
+
+  synchronized void attach(Application a) {
+    if (registered) {
+      if (a == app && graph == null) resolveGraph();
+      return;
+    }
+    app = a;
+    recordingUi.resolveIcons(a);
+    try {
+      // R.string IDs belong to the module APK. SystemUI has a different resource table.
+      Context moduleContext = a.createPackageContext("dev.oos.nativepanels", 0);
+      strings = PanelLanguages.withLocales(moduleContext, PanelLanguages.resolve(
+          LocaleList.getEmptyLocaleList(), a.getResources().getConfiguration().getLocales())).getResources();
+    } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+      // LSPosed already supplies the installed APK information, also for a secondary user.
+      try {
+        strings = a.getPackageManager().getResourcesForApplication(module.getModuleApplicationInfo());
+      } catch (android.content.pm.PackageManager.NameNotFoundException missing) {
+        module.log(Log.ERROR, "OOSNativePanels", "Module resources unavailable", missing);
+        return;
+      }
+    }
+    if (resolveGraph() == null) {
+      note(R.string.graph_pending);
+      // Give deferred onCreate work one turn. Later commands and provider calls
+      // can still complete the binding, without polling or a second receiver.
+      main.post(this::resolveGraph);
     }
     prefs =
         a.createDeviceProtectedStorageContext()
@@ -156,6 +181,7 @@ final class PanelRuntime {
   }
 
   RuntimeReply handleCommand(Intent intent) {
+    if (graph == null) resolveGraph();
     if (Protocol.RECORD_TILE.equals(intent.getStringExtra("command")))
       return new RuntimeReply(NativeRecording.command(this, intent.getBooleanExtra("click", false)),
           NativeRecording.tileLabel(app), Bundle.EMPTY, null);
@@ -312,7 +338,7 @@ final class PanelRuntime {
   }
 
   Object provider(String name) throws Throwable {
-    Object g = graph;
+    Object g = component();
     if (g == null) throw new IllegalStateException(text(R.string.graph_missing));
     Object provider = Reflect.get(g, name);
     return Reflect.call(provider, "get");
@@ -376,7 +402,7 @@ final class PanelRuntime {
   // SystemUI's player can request the chooser on the lock screen. Its ActivityStarter
   // handles unlock for destinations such as pairing a new device or opening the app.
   boolean shouldReplaceMediaOutput() {
-    return graph != null && Looper.myLooper() == main.getLooper() && enabled("media");
+    return Looper.myLooper() == main.getLooper() && enabled("media") && component() != null;
   }
 
   void testMedia() throws Throwable {
@@ -452,6 +478,9 @@ final class PanelRuntime {
 
   Object redirect(XposedInterface.Chain chain, String key, Object asyncReturn, Work action)
       throws Throwable {
+    // A tap during startup must not persist a disabled preference. Let OOS
+    // handle just that request until SystemUI has published its component.
+    if (Protocol.oosPanel(key) && component() == null) return chain.proceed();
     if (Looper.myLooper() == Looper.getMainLooper()) {
       try {
         return action.run();

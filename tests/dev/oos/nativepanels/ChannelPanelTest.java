@@ -124,7 +124,15 @@ public class ChannelPanelTest {
     }
   }
 
+  @Test public void incompleteSessionStillResolvesThePostedAction() throws Exception {
+    var sessions = new ChannelOverlay(new PanelRuntime(null, getClass().getClassLoader()));
+    assertEquals(ChannelPanel.popupAction(Menu.class, Row.class),
+        ChannelPanel.route(sessions, Menu.class, Row.class));
+    assertThrows(NoSuchMethodException.class, () -> ChannelPanel.route(sessions, Ambiguous.class, Row.class));
+  }
+
   static class Menu {
+    Object overlayMenuSession;
     static class $ExternalSyntheticLambda8 { Object invoke() { return this; } }
     static class $ExternalSyntheticLambda9 { Object invoke(int value) { return value; } }
 

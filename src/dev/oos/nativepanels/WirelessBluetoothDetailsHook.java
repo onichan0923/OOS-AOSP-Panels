@@ -1,7 +1,9 @@
 package dev.oos.nativepanels;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Bundle;
 import android.view.View;
 import io.github.libxposed.api.XposedInterface;
 import java.lang.reflect.Method;
@@ -20,12 +22,18 @@ final class WirelessBluetoothDetailsHook {
   }
 
   void install() throws ReflectiveOperationException {
-    // R8 renames the static (Context, Intent) launch helper across Wireless Settings
-    // builds (e.g. V in 17.5.17, Q in 17.5.18). Hook all matching helpers on utils.f
-    // and guard strictly on BluetoothDetailsIntents.isWirelessDetails(original).
-    Class<?> utility = Class.forName("com.oplus.wirelesssettings.utils.f", false, loader);
-    List<Method> launches = launchMethods(utility);
-    if (launches.isEmpty()) throw new NoSuchMethodException("No static (Context, Intent) helper on " + utility.getName());
+    // Keep the two known builds on their local helper; an unrecognised
+    // build can still launch the same explicitly targeted settings intent.
+    List<Method> launches;
+    try {
+      launches = launchMethods(Class.forName("com.oplus.wirelesssettings.utils.f", false, loader));
+    } catch (ClassNotFoundException | SecurityException | LinkageError renamed) {
+      launches = List.of();
+    }
+    if (launches.isEmpty()) {
+      installActivityLaunch();
+      return;
+    }
     RuntimeException failure = null;
     int installed = 0;
     for (Method launch : launches) {
@@ -39,7 +47,14 @@ final class WirelessBluetoothDetailsHook {
       }
       deoptimize(launch);
     }
-    if (installed == 0 && failure != null) throw failure;
+    if (installed == 0) {
+      try { installActivityLaunch(); }
+      catch (ReflectiveOperationException | RuntimeException absent) {
+        if (failure != null) absent.addSuppressed(failure);
+        throw absent;
+      }
+      return;
+    }
     // The shared click listener can also be renamed between builds.
     try {
       Class<?> gearListener = Class.forName("androidx.appcompat.app.e", false, loader);
@@ -52,17 +67,35 @@ final class WirelessBluetoothDetailsHook {
     catch (RuntimeException ignored) { /* The hook itself remains valid. */ }
   }
 
+  private void installActivityLaunch() throws NoSuchMethodException {
+    // Installed only in Wireless Settings. Requests expecting a result must
+    // keep their original target, result contract and options.
+    Method start = Activity.class.getDeclaredMethod("startActivityForResult", Intent.class, int.class, Bundle.class);
+    module.hook(start).setId("native-panels:wireless-bluetooth-details-activity")
+        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
+          if ((Integer)chain.getArg(1) >= 0 || !(chain.getThisObject() instanceof Activity owner)
+              || !BluetoothDetailsIntents.WIRELESS.equals(owner.getPackageName())) return chain.proceed();
+          return launch(chain, owner, 0);
+        });
+  }
+
   private void installLaunch(Method launch) {
     module.hook(launch).setId("native-panels:wireless-bluetooth-details-" + launch.getName())
-        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
-          Intent original = (Intent)chain.getArg(1);
-          if (!BluetoothDetailsIntents.isWirelessDetails(original)) return chain.proceed();
-          Context context = (Context)chain.getArg(0);
-          if (context == null) return chain.proceed();
-          Intent target = BluetoothDetailsIntents.fromWireless(context, original,
-              BluetoothDetailsSettings.readEnabled(module, context));
-          return target == original ? chain.proceed() : chain.proceed(new Object[]{context, target});
-        });
+        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+        .intercept(chain -> launch(chain, (Context)chain.getArg(0), 1));
+  }
+
+  private Object launch(XposedInterface.Chain chain, Context context, int index) throws Throwable {
+    Intent original = (Intent)chain.getArg(index);
+    if (context == null || original == null || original.getComponent() == null
+        || !BluetoothDetailsIntents.SUB_SETTINGS.equals(original.getComponent().getClassName()))
+      return chain.proceed();
+    Intent target = BluetoothDetailsIntents.fromWireless(context, original,
+        () -> BluetoothDetailsSettings.readEnabled(module, context));
+    if (target == original) return chain.proceed();
+    Object[] args = chain.getArgs().toArray();
+    args[index] = target;
+    return chain.proceed(args);
   }
 
   static List<Method> launchMethods(Class<?> utility) {

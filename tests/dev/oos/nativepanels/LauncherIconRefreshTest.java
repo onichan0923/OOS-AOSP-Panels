@@ -105,6 +105,23 @@ public class LauncherIconRefreshTest {
     }
   }
 
+  @Test public void missingRefreshAndPaletteApisAreIndependent() throws Exception {
+    Configuration config = context.getResources().getConfiguration();
+    var themeOnly = new LauncherIconRefresh.OosIcons(null, null, OosConfiguration.class);
+    OosConfiguration.extra.mUxIconConfig = 0x21;
+    assertTrue(themeOnly.classic(config));
+    assertFalse(themeOnly.supportsReload());
+    assertFalse(themeOnly.reload());
+    var refreshOnly = new LauncherIconRefresh.OosIcons(Desktop.class, Desktop.class, Configuration.class);
+    assertNull(refreshOnly.pack(config));
+    assertFalse(refreshOnly.classic(config));
+    Desktop.state = new Desktop();
+    try {
+      Desktop.state.bound = Desktop.state.allowReload = true;
+      assertTrue(refreshOnly.reload());
+    } finally { Desktop.state = null; }
+  }
+
   @Test public void nativePackAndReloadWorkWithoutThePrivateLauncherWrapper() throws Exception {
     LauncherIconRefresh.OosIcons nativeIcons = new LauncherIconRefresh.OosIcons(
         Desktop.class, Desktop.class, OosConfiguration.class);

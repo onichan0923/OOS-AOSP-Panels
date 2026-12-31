@@ -240,7 +240,7 @@ final class CombinedEditorTiles {
     Object source = currentTiles.get(owner);
     int user = (Integer)flowValue.invoke(currentUser.invoke(source));
     Context context = (Context)flowValue.invoke(userContext.invoke(source));
-    Object graph = runtime.graph;
+    Object graph = runtime.component();
     if (graph == null) throw new IllegalStateException("SystemUI graph is not ready");
     Object factory = Reflect.method(graph.getClass(), "oplusTileQueryHelperFactory").invoke(graph);
     Object helper = factory.getClass().getMethod("create").invoke(factory);

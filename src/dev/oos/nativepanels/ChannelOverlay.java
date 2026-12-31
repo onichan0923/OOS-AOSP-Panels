@@ -21,9 +21,14 @@ final class ChannelOverlay {
     this.r = r;
   }
 
-  void install(Class<?> menu, Class<?> row) throws ReflectiveOperationException {
+  record Hooks(Method popup, Method submit, Method show, Class<?> manager) implements ChannelPanel.Route {}
+
+  Hooks resolve(Class<?> menu, Class<?> row) throws ReflectiveOperationException {
     String session = ChannelPanel.MENUS + "session.", overlay = ChannelPanel.MENUS + "overlay.";
     Class<?> controller = r.type(session + "OverlayMenuSessionController");
+    // Only select this path if the menu actually owns a session controller.
+    if (Reflect.optionalField(menu, "overlayMenuSession") == null)
+      Reflect.instanceField(menu, controller);
     Class<?> request = r.type(session + "OverlayMenuSessionRequest");
     Class<?> manager = r.type(overlay + "NotificationOverlayMenuViewManager");
     Class<?> ready = r.type(overlay + "OverlayMenuShowRequest");
@@ -37,6 +42,12 @@ final class ChannelOverlay {
     for (String name : List.of("getOriginView", "getOnItemClick", "getItems", "getCanAttach", "getOnAbandoned"))
       ready.getMethod(name);
     manager.getMethod("getPhase");
+    return new Hooks(popup, submit, show, manager);
+  }
+
+  void install(Hooks hooks) {
+    Method popup = hooks.popup(), submit = hooks.submit(), show = hooks.show();
+    Class<?> manager = hooks.manager();
 
     // Install the gesture hook last. A partial installation cannot capture a request.
     r.module.hook(show).setId("native-panels:channel-overlay-show")

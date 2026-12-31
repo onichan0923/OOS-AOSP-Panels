@@ -3,6 +3,7 @@
 import re
 import sys
 from pathlib import Path
+from rom_lookup import privacy_worker, torch_operation
 
 base = Path(sys.argv[1])
 checks = 0
@@ -47,7 +48,7 @@ check(system_press, "MSDLToken;->LONG_PRESS:", "->playToken(", "->mIsSummaryWith
       "->mExpandClickListener:", "->openGuts(")
 popup = body(read(menu), "tryShowPopupMenu")
 check(popup, "->isNoPopmenuByPkg(")
-if "->overlayMenuSession:" in popup:
+if "->requestShow(L" + menus.replace(".", "/") + "session/OverlayMenuSessionRequest;" in popup:
     session = menus + "session."
     overlay = menus + "overlay."
     path = "L" + session.replace(".", "/")
@@ -136,7 +137,7 @@ check(body(read(repo_name + "$setLevel$1"), "invokeSuspend"), "->turnOnTorchWith
 check(read("com.android.systemui.statusbar.policy.FlashlightControllerImpl"), "mTorchLimited:Z")
 check(read("com.oplus.systemui.qs.pipeline.data.repository.SuperPowerSaveRepositoryImpl"), " getInSuperPowerSaveMode()Z")
 vm = read("com.android.systemui.flashlight.ui.viewmodel.FlashlightSliderViewModel")
-check(body(vm, "setFlashlightLevel$1"), "->setEnabled(Z)V", "->setTemporaryLevel(I)V", "->setLevel(I)V")
+check(body(vm, torch_operation(vm)), "->setEnabled(Z)V", "->setTemporaryLevel(I)V", "->setLevel(I)V")
 dialog = "com.android.systemui.flashlight.ui.dialog.FlashlightDialogDelegate"
 check(read(dialog), "currentDialog:", " createDialog()", "dialogTransitionAnimator:")
 check(body(read(dialog + "$showDialog$2"), "invokeSuspend"), "->dialogTransitionController(", "->show(Landroid/app/Dialog;", "->access$setCurrentDialog$p(")
@@ -159,14 +160,22 @@ check(read("com.android.systemui.shade.domain.interactor.ShadeDialogContextInter
       " getContext()Landroid/content/Context;")
 controller = read(privacy)
 check(controller, "dialog:Landroid/app/Dialog;", "->getIndicatorAppOpUsageData(Z)Ljava/util/List;")
-check(body(controller, "showDialog"), "->dismissDialog()V", "->$context:Landroid/content/Context;", "->execute(Ljava/lang/Runnable;)V")
+show = body(controller, "showDialog")
+check(show, "->dismissDialog()V", ":Landroid/content/Context;", "->execute(Ljava/lang/Runnable;)V")
 check(body(controller, "access$filterAndSelect"), "->isActive:Z", "->getLastActiveTimestamp()J")
-for suffix in ("$showDialog$1", "$showDialog$1$1"):
-    runner = read(privacy + suffix)
-    check(runner, " $context:Landroid/content/Context;", " this$0:Lcom/android/systemui/privacy/PrivacyDialogControllerV2;", " run()V")
-check(body(read(privacy + "$showDialog$1"), "run"), "->getUserProfiles()Ljava/util/List;",
-      "PrivacyDialogControllerV2$showDialog$1$1;->$context:Landroid/content/Context;")
-check(body(read(privacy + "$showDialog$1$1"), "run"), "->access$filterAndSelect(", "->logEmptyDialog()V",
+query = privacy_worker(show, privacy + "$showDialog")
+query_run = body(read(query), "run")
+ui = privacy_worker(query_run, query)
+for task in (query, ui):
+    runner = read(task)
+    for capture in ("Landroid/content/Context;", "Lcom/android/systemui/privacy/PrivacyDialogControllerV2;"):
+        fields = re.findall(r"^\.field (?![^\n]*\bstatic\b)[^\n]*:" + capture + "$", runner, re.M)
+        assert len(fields) == 1, (task, capture)
+        checks += 1
+    check(runner, " run()V")
+check(query_run, "->getUserProfiles()Ljava/util/List;", ui.replace(".", "/") + ";->")
+check(read(ui), ":Ljava/util/List;")
+check(body(read(ui), "run"), "->access$filterAndSelect(", "->logEmptyDialog()V",
       "->createDialog()", "->access$setDialog$p(", "->getExpandable()", "->show()V")
 
 phone = "com.android.systemui.statusbar.phone."

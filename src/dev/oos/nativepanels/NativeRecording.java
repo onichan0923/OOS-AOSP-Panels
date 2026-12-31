@@ -20,7 +20,7 @@ final class NativeRecording {
 
   static int command(PanelRuntime runtime, boolean click) {
     try {
-      if (runtime.graph == null || (click && runtime.locked())) return Tile.STATE_UNAVAILABLE;
+      if (runtime.component() == null || (click && runtime.locked())) return Tile.STATE_UNAVAILABLE;
       boolean toolbar = (Boolean) Reflect.call(runtime.provider("screenCaptureRecordFeaturesInteractorProvider"),
           "getShouldShowNewRecordingToolbar");
       Object controller = runtime.provider(toolbar ? "screenRecordingServiceInteractorProvider"

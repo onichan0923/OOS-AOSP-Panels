@@ -104,11 +104,9 @@ final class LauncherIconSource {
       throws ReflectiveOperationException {
     Method load = Reflect.method(loader.loadClass("com.android.launcher3.icons.OplusLauncherActivityCachingLogic"),
         "loadIcon", Context.class, LauncherActivityInfo.class);
-    Method getActivityIcon = Reflect.method(loader.loadClass("android.app.ApplicationPackageManager"),
-        "getActivityIcon", ComponentName.class);
-    Method clear = Reflect.method(loader.loadClass("com.oplus.icon.OplusUxIconManager"),
-        "clearCachedIconForActivity", PackageManager.class, ComponentName.class);
-    module.deoptimize(load);
+    Method clear = cacheEviction(loader);
+    try { module.deoptimize(load); }
+    catch (RuntimeException | LinkageError ignored) { /* Still hook the actual load method. */ }
     module.installPart("launcher-ux-mask", () -> uxMask = new OplusIconMask(loader));
     module.installPart("launcher-preset-icons", () -> {
       Method preset = Reflect.method(loader.loadClass("android.app.OplusUxIconAppCheckUtils"),
@@ -124,12 +122,23 @@ final class LauncherIconSource {
           "drawable2Bitmap", Drawable.class, int.class, int.class, boolean.class);
       module.hook(render).setId("native-panels:launcher-icon-shape").intercept(this::renderIcon);
     });
-    module.hook(getActivityIcon).setId("native-panels:edited-launcher-icon").intercept(this::activityIcon);
+    module.installPart("edited-launcher-icon", () -> {
+      Method getActivityIcon = Reflect.method(loader.loadClass("android.app.ApplicationPackageManager"),
+          "getActivityIcon", ComponentName.class);
+      module.hook(getActivityIcon).setId("native-panels:edited-launcher-icon").intercept(this::activityIcon);
+    });
     module.hook(load).setId("native-panels:launcher-icon-source").intercept(chain -> {
       LauncherActivityInfo info = (LauncherActivityInfo) chain.getArg(1);
       if (info == null) return chain.proceed();
       return loadIcon(chain, (Context) chain.getArg(0), info.getUser(), info.getComponentName(), clear);
     });
+  }
+
+  private static Method cacheEviction(ClassLoader loader) {
+    try {
+      return Reflect.optionalMethod(loader.loadClass("com.oplus.icon.OplusUxIconManager"),
+          "clearCachedIconForActivity", PackageManager.class, ComponentName.class);
+    } catch (ClassNotFoundException | LinkageError absent) { return null; }
   }
 
   Object activityIcon(XposedInterface.Chain chain) throws Throwable {
@@ -175,12 +184,12 @@ final class LauncherIconSource {
       Method clear) throws Throwable {
     Set<Target> current = evictions;
     Drawable replacement = null;
-    if (current != null && component != null && context != null && clear != null) {
+    if (current != null && component != null && context != null) {
       Target target = new Target(user, component);
       // OplusLauncherModel.onAppIconUpdated evicts this framework cache before binding.
       try {
         synchronized (current) {
-          if (!current.contains(target)) {
+          if (clear != null && !current.contains(target)) {
             clear.invoke(null, context.getPackageManager(), component);
             current.add(target);
           }

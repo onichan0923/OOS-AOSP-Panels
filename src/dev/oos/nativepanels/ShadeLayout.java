@@ -149,8 +149,7 @@ final class ShadeLayout {
           placement.observe();
           return CombinedQsExpansion.lockedProgress(original, (Float)fraction.invoke(vm));
         });
-        runtime.module.deoptimize(runtime.type(fragment.getName() + "$$ExternalSyntheticLambda5")
-            .getDeclaredMethod("invoke", Object.class));
+        QsContentPlacement.deoptimizeCaller(runtime, fragment, 5);
         // The same Compose lambda reads the grid offset and the root alpha.
         lockMotion = new LockscreenQsMotion(runtime, this, fragmentModel);
       } catch (ReflectiveOperationException | RuntimeException missing) { warn(missing); }

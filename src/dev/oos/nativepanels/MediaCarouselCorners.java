@@ -4,6 +4,8 @@ import io.github.libxposed.api.XposedInterface;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
@@ -31,16 +33,16 @@ final class MediaCarouselCorners {
     Class<?> rounded = runtime.type("androidx.compose.foundation.shape.RoundedCornerShape");
     Method content = renderer.getDeclaredMethod("CardCarouselContent", model, style, behavior,
         function, runtime.type("androidx.compose.ui.Modifier"), function, function, composer, int.class);
-    Method pager = renderer.getDeclaredMethod("CardCarouselContent$lambda$31$PagerContent",
-        runtime.type("androidx.compose.material3.carousel.CarouselState"), boolean.class, behavior,
-        model, style, rounded, function, function, composer);
-    Class<?> clip = runtime.type(MEDIA + "compose.MediaKt$$ExternalSyntheticLambda45");
-    Field kind = Reflect.field(clip, "$r8$classId"), shape = Reflect.field(clip, "f$0");
-    Method invoke = clip.getDeclaredMethod("invoke", Object.class);
+    Method pager = pager(renderer, runtime.type("androidx.compose.material3.carousel.CarouselState"),
+        boolean.class, behavior, model, style, rounded, function, function, composer);
+    Clip callback = clip(renderer, rounded);
+    Method invoke = callback.invoke();
+    Class<?> layerScope = runtime.type("androidx.compose.ui.graphics.GraphicsLayerScope");
+    Method getShape = layerScope.getMethod("getShape");
+    Method getClip = layerScope.getMethod("getClip");
     Method getCards = model.getMethod("getCards");
     Field scrolling = Reflect.field(behavior, "isCarouselScrollingEnabled");
-    Method setShape = runtime.type("androidx.compose.ui.graphics.GraphicsLayerScope")
-        .getMethod("setShape", runtime.type("androidx.compose.ui.graphics.Shape"));
+    Method setShape = layerScope.getMethod("setShape", runtime.type("androidx.compose.ui.graphics.Shape"));
     Object rectangle = runtime.type("androidx.compose.ui.graphics.RectangleShapeKt")
         .getMethod("getRectangleShape").invoke(null);
     CardCount count = vm -> ((List<?>)getCards.invoke(vm)).size();
@@ -60,11 +62,16 @@ final class MediaCarouselCorners {
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
           Object result = chain.proceed();
           try {
-            if (kind.getInt(chain.getThisObject()) == 2
-                && rectangular(shape.get(chain.getThisObject()), count, enabled)) {
+            // The R8 class ID is local to a build. Check the actual capture and
+            // receiver after the native callback has applied its clip instead.
+            Object shape = callback.shape().get(chain.getThisObject());
+            Object layer = chain.getArg(0);
+            if (rounded.isInstance(shape) && layerScope.isInstance(layer)
+                && getShape.invoke(layer) == shape && Boolean.TRUE.equals(getClip.invoke(layer))
+                && rectangular(shape, count, enabled)) {
               // Keep clip=true, all native transforms, and each item's maskClip.
               // A 32dp outer corner otherwise cuts into the 24dp end of a 48dp item.
-              setShape.invoke(chain.getArg(0), rectangle);
+              setShape.invoke(layer, rectangle);
             }
           } catch (ReflectiveOperationException | RuntimeException unavailable) {
             // This is cosmetic. Keep the original layer if this ROM differs.
@@ -80,8 +87,47 @@ final class MediaCarouselCorners {
         for (Method method : runtime.type(MEDIA + "compose." + caller).getDeclaredMethods()) {
           if (method.getName().equals("invoke")) deoptimize(runtime, method);
         }
-      } catch (ClassNotFoundException ignored) {}
+      } catch (ClassNotFoundException | SecurityException | LinkageError ignored) {}
     }
+  }
+
+  static Method pager(Class<?> renderer, Class<?>... parameters) throws NoSuchMethodException {
+    return Reflect.uniqueMethod(renderer, m -> Modifier.isStatic(m.getModifiers())
+        && m.getReturnType() == void.class
+        && m.getName().matches("CardCarouselContent(?:[$]lambda[$][0-9]+)?[$]PagerContent")
+        && Arrays.equals(m.getParameterTypes(), parameters));
+  }
+
+  record Clip(Method invoke, Field shape) {}
+
+  private static Clip candidate(Class<?> renderer, Class<?> rounded, int index) {
+    try {
+      Class<?> callback = Class.forName(renderer.getName() + "$$ExternalSyntheticLambda" + index,
+          false, renderer.getClassLoader());
+      Method invoke = callback.getDeclaredMethod("invoke", Object.class);
+      if (Modifier.isStatic(invoke.getModifiers()) || invoke.getReturnType() != Object.class) return null;
+      Field capture = Reflect.singleCapture(callback, rounded);
+      return capture == null ? null : new Clip(invoke, capture);
+    } catch (ReflectiveOperationException | SecurityException | LinkageError absent) {
+      return null;
+    }
+  }
+
+  static Clip clip(Class<?> renderer, Class<?> rounded) throws NoSuchMethodException {
+    // The supplied build has exactly one single-capture Function1 of this
+    // shape. Only search siblings if its known entry is absent or incompatible.
+    Clip current = candidate(renderer, rounded, 45);
+    if (current != null) return current;
+    Clip match = null;
+    for (int i = 0; i < 96; i++) {
+      if (i == 45) continue;
+      Clip found = candidate(renderer, rounded, i);
+      if (found == null) continue;
+      if (match != null) throw new NoSuchMethodException("Ambiguous media layer callbacks");
+      match = found;
+    }
+    if (match == null) throw new NoSuchMethodException("No compatible media layer callback");
+    return match;
   }
 
   private static void deoptimize(PanelRuntime runtime, Method method) {

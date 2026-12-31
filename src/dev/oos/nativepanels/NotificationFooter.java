@@ -25,8 +25,6 @@ final class NotificationFooter {
     Field separate = Reflect.field(controller.getType(), "separateNotificationAndQSState");
     Method mode = separate.getType().getMethod("getEnableSeparateNotificationAndQS");
     Method value = mode.getReturnType().getMethod("getValue");
-    Method caller = runtime.type(pkg + "stack.ui.viewbinder.NotificationListViewBinder$bindFooter$2")
-        .getDeclaredMethod("invokeSuspend", Object.class);
     runtime.type(pkg + "footer.ui.viewbinder.FooterViewBinder").getMethod("bindWhileAttached",
         footer, runtime.type(pkg + "footer.ui.viewmodel.FooterViewModel"),
         View.OnClickListener.class, runtime.type(pkg + "NotificationActivityStarter"));
@@ -58,7 +56,13 @@ final class NotificationFooter {
           colors.bind(null);
           return chain.proceed();
         });
-    runtime.module.deoptimize(caller);
+    try {
+      Method caller = runtime.type(pkg + "stack.ui.viewbinder.NotificationListViewBinder$bindFooter$2")
+          .getDeclaredMethod("invokeSuspend", Object.class);
+      runtime.module.deoptimize(caller);
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+      // A renumbered coroutine must not suppress the footer or its colour hooks.
+    }
     state = "waiting";
     try { colors.install(runtime, footer, history, clear, settings); }
     catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {

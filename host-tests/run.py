@@ -11,6 +11,8 @@ import tempfile
 if len(sys.argv) != 2:
     raise SystemExit("Usage: python host-tests/run.py <module-classes:libxposed-api.jar:android.jar>")
 classpath = sys.argv[1]
+subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "host-tests"],
+               cwd=Path(__file__).resolve().parent.parent, check=True)
 sources = sorted((Path(__file__).parent / "src").rglob("*.java"))
 with tempfile.TemporaryDirectory() as temp:
     subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-source", "17", "-target", "17",

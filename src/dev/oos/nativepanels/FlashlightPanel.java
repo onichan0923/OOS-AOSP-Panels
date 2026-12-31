@@ -11,6 +11,7 @@ import java.lang.ref.WeakReference;
 final class FlashlightPanel {
   private final PanelRuntime r;
   private volatile int cachedLevels = -1;
+  private volatile boolean restrictionsInstalled;
   private Object torchController;
   private Method torchEnabled;
   private Object startedRepo, startedByModule;
@@ -34,7 +35,16 @@ final class FlashlightPanel {
     } catch (Throwable unavailable) { return false; }
   }
 
+  static Method levelMethod(Class<?> type) throws NoSuchMethodException {
+    return Reflect.uniqueMethod(type, method ->
+        method.getName().matches("setFlashlightLevel(?:[$][0-9]+)?")
+        && method.getReturnType() == void.class
+        && !java.lang.reflect.Modifier.isStatic(method.getModifiers())
+        && java.util.Arrays.equals(method.getParameterTypes(), new Class<?>[]{int.class, boolean.class}));
+  }
+
   void install() throws Throwable {
+    Method level = levelMethod(r.type("com.android.systemui.flashlight.ui.viewmodel.FlashlightSliderViewModel"));
     Class<?> repo = r.type("com.android.systemui.flashlight.data.repository.FlashlightRepositoryImpl");
     r.module.hook(Reflect.method(repo, "start")).setId("native-panels:torch-start")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(c -> {
@@ -45,9 +55,6 @@ final class FlashlightPanel {
             return result;
           }
         });
-    Method level = Reflect.method(
-        r.type("com.android.systemui.flashlight.ui.viewmodel.FlashlightSliderViewModel"),
-        "setFlashlightLevel$1", int.class, boolean.class);
     r.module.hook(level).setId("native-panels:flashlight-restrictions")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(c -> {
           Dialog dialog = active.get();
@@ -59,6 +66,7 @@ final class FlashlightPanel {
           }
           return c.proceed();
         });
+    restrictionsInstalled = true;
     Class<?> adapter = r.type("com.oplus.systemui.qs.detail.flashlight.OplusQSFlashlightDetailProvider");
     Method show = Reflect.method(
         r.type("com.oplusos.systemui.viewdialog.domain.SysUIViewDialogInteractor"), "showDialog",
@@ -78,7 +86,7 @@ final class FlashlightPanel {
   }
 
   void test() throws Throwable {
-    if (restricted()) {
+    if (!restrictionsInstalled || restricted()) {
       r.message(R.string.torch_retry);
       return;
     }
@@ -93,6 +101,7 @@ final class FlashlightPanel {
   }
 
   boolean supportsGridPanel() {
+    if (!restrictionsInstalled) return false;
     if (cachedLevels >= 0) return cachedLevels > 1;
     try {
       Object repo = r.provider("flashlightRepositoryImplProvider");

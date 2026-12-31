@@ -11,7 +11,9 @@ import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 import io.github.libxposed.api.XposedInterface;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.List;
 
 /** Uses the ROM's permission queries, profile filtering, detail rows and permission intents. */
 final class PrivacyPanel {
@@ -48,8 +50,11 @@ final class PrivacyPanel {
     Class<?> controller = r.type(CONTROLLER);
     showNative = Reflect.method(controller, "showDialog", Context.class, chipType);
     Reflect.field(controller, "dialog");
-    hookWorker(CONTROLLER + "$showDialog$1", false);
-    hookWorker(CONTROLLER + "$showDialog$1$1", true);
+    Workers workers = workers(controller);
+    // Check both stages before installing either. Never open the native request
+    // without the user/lock check on its final UI callback.
+    hookWorker(workers.ui(), true);
+    hookWorker(workers.query(), false);
     // The separate shade may route this particular tap straight to Safety Center.
     // Hook the indicator dispatcher as well as the OEM dialog used by the other shade layout.
     r.module.installPart("privacy-separate", () ->
@@ -72,11 +77,48 @@ final class PrivacyPanel {
     r.privacyHook = true;
   }
 
-  private void hookWorker(String name, boolean ui) throws Throwable {
-    Class<?> type = r.type(name);
-    java.lang.reflect.Field context = Reflect.field(type, "$context");
-    java.lang.reflect.Field owner = ui ? Reflect.field(type, "this$0") : null;
-    r.module.hook(Reflect.method(type, "run"))
+  record Worker(Method run, Field context, Field owner) {}
+  record Workers(Worker query, Worker ui) {}
+
+  private static Worker worker(Class<?> controller, String name, boolean ui) {
+    try {
+      Class<?> type = Class.forName(name, false, controller.getClassLoader());
+      if (!Runnable.class.isAssignableFrom(type)) return null;
+      Method run = type.getDeclaredMethod("run");
+      if (run.getReturnType() != void.class) return null;
+      Field context = Reflect.instanceField(type, Context.class);
+      Field owner = Reflect.instanceField(type, controller);
+      // The UI task is nested in the query and carries the resulting items.
+      if (ui) Reflect.instanceField(type, List.class);
+      return new Worker(run, context, owner);
+    } catch (ReflectiveOperationException | SecurityException | LinkageError unavailable) {
+      return null;
+    }
+  }
+
+  static Workers workers(Class<?> controller) throws NoSuchMethodException {
+    // Anonymous Kotlin classes can lack InnerClasses metadata. Probe only this
+    // method's numbered children, never enumerate the SystemUI dex at startup.
+    String prefix = controller.getName() + "$showDialog$";
+    Workers match = null;
+    for (int i = 1; i <= 8; i++) {
+      Worker query = worker(controller, prefix + i, false);
+      if (query == null) continue;
+      for (int j = 1; j <= 8; j++) {
+        Worker ui = worker(controller, prefix + i + "$" + j, true);
+        if (ui == null) continue;
+        if (i == 1 && j == 1) return new Workers(query, ui);
+        if (match != null) throw new NoSuchMethodException("Ambiguous privacy callbacks");
+        match = new Workers(query, ui);
+      }
+    }
+    if (match == null) throw new NoSuchMethodException("No compatible privacy callbacks");
+    return match;
+  }
+
+  private void hookWorker(Worker worker, boolean ui) {
+    Field context = worker.context(), owner = worker.owner();
+    r.module.hook(worker.run())
         .setId(ui ? "native-panels:privacy-ui" : "native-panels:privacy-query")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
         .intercept(c -> {

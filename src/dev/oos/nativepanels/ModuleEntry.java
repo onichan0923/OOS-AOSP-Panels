@@ -206,19 +206,8 @@ public final class ModuleEntry extends XposedModule {
         () -> {
           Class<?> type =
               runtime.type("com.android.systemui.media.dialog.MediaOutputDialogManager");
-          Method m =
-              Reflect.method(
-                  type,
-                  "create",
-                  String.class,
-                  boolean.class,
-                  View.class,
-                  boolean.class,
-                  boolean.class,
-                  boolean.class,
-                  MediaSession.Token.class,
-                  boolean.class);
-          hook(m)
+          MediaOutputEntry entry = MediaOutputEntry.resolve(type);
+          hook(entry.method())
               .setId("native-panels:media")
               .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
               .intercept(
@@ -230,7 +219,7 @@ public final class ModuleEntry extends XposedModule {
                       runtime.showMedia(
                           c.getThisObject(),
                           (String) c.getArg(0),
-                          (MediaSession.Token) c.getArg(6),
+                          (MediaSession.Token) c.getArg(entry.tokenIndex()),
                           (Boolean) c.getArg(1),
                           (View) c.getArg(2));
                       return null;

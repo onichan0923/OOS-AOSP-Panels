@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check reflection boundaries against a supplied decompiled ROM, not just Java compilation."""
 from pathlib import Path
+from rom_lookup import activity_block, media_entry, wifi_fragment
 import re
 import sys
 
@@ -48,7 +49,8 @@ for f in fields: field(bt, f)
 for name, sig in [('getUserHandle','()Landroid/os/UserHandle;')]:
     method('com.android.systemui.settings.UserTrackerImpl', name+sig)
 media = 'com.android.systemui.media.dialog.MediaOutputDialogManager'
-method(media, 'create(Ljava/lang/String;ZLandroid/view/View;ZZZLandroid/media/session/MediaSession$Token;Z)Landroid/view/View;')
+media_entry(source(media))
+count += 1
 method(media, 'createAndShow(Landroid/os/UserHandle;Ljava/lang/String;ZLcom/android/systemui/animation/DialogTransitionAnimator$Controller;ZLandroid/media/session/MediaSession$Token;Lcom/android/systemui/media/dialog/MediaSwitchingType;Z)V')
 method(media, 'dismiss()V')
 field('com.android.systemui.media.dialog.MediaSwitchingType', 'OUTPUT')
@@ -91,14 +93,13 @@ method(detail,'startActivity(Landroid/content/Intent;Landroid/view/View;)V')
 field(detail,'mCallback')
 method('com.oplus.wirelesssettings.wifi.detail.WifiEditor','onCreate(Landroid/os/Bundle;)V','wireless')
 editor=source('com.oplus.wirelesssettings.wifi.detail.WifiEditor','wireless')
-for token in ['key_chosen_wifientry_key','wifi.details.extra.config','key_change_data','Lx4/i;']:
+for token in ['key_chosen_wifientry_key','wifi.details.extra.config','key_change_data']:
     assert token in editor, token
     count += 1
-assert '.super Lcom/android/settings/wifi/details/WifiNetworkDetailsFragment;' in source('x4.i','wireless')
-count += 1
+wifi_fragment(editor, base / 'wireless')
+count += 2
 manifest=(base/'wireless-manifest.txt').read_text()
-editor_manifest=manifest.split('E: activity (line=601)')[1].split('E: activity (')[0]
-assert 'com.oplus.wirelesssettings.wifi.detail.WifiEditor' in editor_manifest
+editor_manifest = activity_block(manifest, 'com.oplus.wirelesssettings.wifi.detail.WifiEditor')
 assert 'android:exported(0x01010010)=true' in editor_manifest
 assert 'oplus.permission.OPLUS_COMPONENT_SAFE' in editor_manifest
 assert 'wireless.settings.WIFI_EDITOR' in editor_manifest

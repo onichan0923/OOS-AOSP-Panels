@@ -36,6 +36,7 @@ final class LauncherIconRefresh implements ComponentCallbacks {
   interface Icons {
     String pack(Configuration configuration) throws ReflectiveOperationException;
     boolean reload() throws ReflectiveOperationException;
+    default boolean supportsReload() { return true; }
   }
 
   static final class OosIcons implements Icons {
@@ -44,30 +45,39 @@ final class LauncherIconRefresh implements ComponentCallbacks {
     private final Method instance, model, hasCallbacks, resetIcons, refresh, extraConfiguration;
     private final Field uxIconConfig, iconPackName;
 
-    OosIcons(ClassLoader loader) throws ReflectiveOperationException {
-      this(loader.loadClass("com.android.launcher3.LauncherAppState"),
-          loader.loadClass("com.android.launcher.theme.OplusUIEngine"), Configuration.class);
+    private static Class<?> optionalType(ClassLoader loader, String name) {
+      try { return loader.loadClass(name); }
+      catch (ClassNotFoundException | LinkageError absent) { return null; }
     }
 
-    OosIcons(Class<?> state, Class<?> engine, Class<?> configuration) throws ReflectiveOperationException {
-      instance = Reflect.method(state, "getInstanceNoCreate");
-      model = Reflect.method(state, "getModel");
-      hasCallbacks = Reflect.method(model.getReturnType(), "hasCallbacks");
-      resetIcons = Reflect.method(engine, "resetAppsIconsCtrl");
-      refresh = Reflect.method(state, "refreshAndReloadLauncherCompat", int.class);
-      extraConfiguration = Reflect.method(configuration, "getOplusExtraConfiguration");
-      Class<?> extra = extraConfiguration.getReturnType();
-      uxIconConfig = Reflect.field(extra, "mUxIconConfig");
-      iconPackName = Reflect.field(extra, "mIconPackName");
+    OosIcons(ClassLoader loader) {
+      this(optionalType(loader, "com.android.launcher3.LauncherAppState"),
+          optionalType(loader, "com.android.launcher.theme.OplusUIEngine"), Configuration.class);
+    }
+
+    OosIcons(Class<?> state, Class<?> engine, Class<?> configuration) {
+      // Cold icon loads can use the chosen mask even without a live cache
+      // invalidator. Preset classification only needs the theme, not pack names.
+      instance = Reflect.optionalMethod(state, "getInstanceNoCreate");
+      model = Reflect.optionalMethod(state, "getModel");
+      hasCallbacks = model == null ? null : Reflect.optionalMethod(model.getReturnType(), "hasCallbacks");
+      resetIcons = Reflect.optionalMethod(engine, "resetAppsIconsCtrl");
+      refresh = Reflect.optionalMethod(state, "refreshAndReloadLauncherCompat", int.class);
+      extraConfiguration = Reflect.optionalMethod(configuration, "getOplusExtraConfiguration");
+      Class<?> extra = extraConfiguration == null ? null : extraConfiguration.getReturnType();
+      uxIconConfig = Reflect.optionalField(extra, "mUxIconConfig");
+      iconPackName = Reflect.optionalField(extra, "mIconPackName");
     }
 
     boolean classic(Configuration configuration) throws ReflectiveOperationException {
+      if (uxIconConfig == null) return false;
       Object extra = extraConfiguration.invoke(configuration);
       // IconConfig.THEME_RECTANGLE is the built-in Classic theme.
       return ((uxIconConfig.getLong(extra) >>> 4) & 0xf) == 2;
     }
 
     public String pack(Configuration configuration) throws ReflectiveOperationException {
+      if (uxIconConfig == null || iconPackName == null) return null;
       // Both desktop versions read this ROM configuration. The launcher's private wrapper was
       // renamed in 17.5.5. IconConfigParser stores the icon-pack theme (5) in bits 4 through 7.
       Object extra = extraConfiguration.invoke(configuration);
@@ -76,7 +86,12 @@ final class LauncherIconRefresh implements ComponentCallbacks {
       return name == null ? "" : name;
     }
 
+    @Override public boolean supportsReload() {
+      return instance != null && hasCallbacks != null && resetIcons != null && refresh != null;
+    }
+
     public boolean reload() throws ReflectiveOperationException {
+      if (!supportsReload()) return false;
       Object state = instance.invoke(null);
       Object currentModel = state == null ? null : model.invoke(state);
       if (currentModel == null || !Boolean.TRUE.equals(hasCallbacks.invoke(currentModel))) return false;
@@ -87,7 +102,6 @@ final class LauncherIconRefresh implements ComponentCallbacks {
 
   static void install(ModuleEntry module, ClassLoader loader) throws ReflectiveOperationException {
     OosIcons icons = new OosIcons(loader);
-    Method resume = loader.loadClass("com.android.launcher.Launcher").getDeclaredMethod("onResume");
     LauncherIconSource source = new LauncherIconSource(new File("/data/oplus/uxicons/choose"));
     // The model can start creating icons before the launcher's first onResume.
     Bundle initial = HostPreferences.snapshot(HostPreferences.open(module),
@@ -95,6 +109,7 @@ final class LauncherIconRefresh implements ComponentCallbacks {
     if (initial != null) source.initialShape(LauncherIconShape.parse(initial.getString(CombinedQsSettings.LAUNCHER_SHAPE)),
         includePresets(initial));
     source.install(module, loader, icons);
+    Method resume = loader.loadClass("com.android.launcher.Launcher").getDeclaredMethod("onResume");
     module.hook(resume).setId("native-panels:launcher-icon-refresh").intercept(new XposedInterface.Hooker() {
       private LauncherIconRefresh watcher;
       @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
@@ -262,14 +277,21 @@ final class LauncherIconRefresh implements ComponentCallbacks {
     main.removeCallbacks(refresh);
     if (!enabled && !shapeChanged) return;
     try {
-      String signature = enabled ? palette() : null;
-      source.setPalette(signature);
-      if (signature == null && prefs.contains(LAST)) prefs.edit().remove(LAST).apply();
+      String signature;
+      try {
+        signature = enabled ? palette() : null;
+        source.setPalette(signature);
+        if (signature == null && prefs.contains(LAST)) prefs.edit().remove(LAST).apply();
+      } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+        if (!shapeChanged) return;
+        // A failed colour lookup cannot acknowledge a new palette or block a mask change.
+        signature = prefs.getString(LAST, null);
+      }
       if (!shapeChanged && (signature == null || signature.equals(prefs.getString(LAST, null)))) return;
       if (icons.reload()) {
         prefs.edit().putString(LAST, signature).putString(LAST_SHAPE, source.bitmapKey()).apply();
         shapeChanged = false;
-      } else if (retries < 2) {
+      } else if (icons.supportsReload() && retries < 2) {
         // Callbacks may be unbound while returning home. Keep the request pending.
         main.postDelayed(refresh, 400L << retries++);
       }

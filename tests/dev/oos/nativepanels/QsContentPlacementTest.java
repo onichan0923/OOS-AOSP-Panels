@@ -14,6 +14,11 @@ public class QsContentPlacementTest {
     Fragment$$ExternalSyntheticLambda5(Fragment fragment) { f$0 = fragment; }
   }
 
+  static final class Fragment$$ExternalSyntheticLambda6 {
+    final Fragment renamed;
+    Fragment$$ExternalSyntheticLambda6(Fragment fragment) { renamed = fragment; }
+  }
+
   static final class Layer {
     boolean isPlaced = true, valid = true;
     float lastLayerAlpha = 1f;
@@ -32,7 +37,8 @@ public class QsContentPlacementTest {
     void updateLayerParameters(boolean notifyChanges) {
       assertTrue(notifyChanges);
       refreshes++;
-      lastLayerAlpha = ((Fragment$$ExternalSyntheticLambda5)block).f$0.viewAlpha;
+      lastLayerAlpha = block instanceof Fragment$$ExternalSyntheticLambda6 updated
+          ? updated.renamed.viewAlpha : ((Fragment$$ExternalSyntheticLambda5)block).f$0.viewAlpha;
     }
   }
 
@@ -63,6 +69,20 @@ public class QsContentPlacementTest {
     assertEquals(.42f, box.lastLayerAlpha, 0f);
     assertEquals(0, header.parent.refreshes);
     assertEquals(QsContentPlacement.State.TRANSPARENT, QsContentPlacement.inspectHolder(header));
+  }
+
+  @Test public void renumberedCallbackRecoversOnlyItsOwnLayer() throws Throwable {
+    box.block = new Fragment$$ExternalSyntheticLambda6(fragment);
+    header.parent.block = new Fragment$$ExternalSyntheticLambda6(new Fragment());
+    assertEquals("reapplied/1.0", QsContentPlacement.refreshAlpha(header, fragment));
+    assertEquals(0, header.parent.refreshes);
+  }
+
+  @Test public void ambiguousOwnershipLeavesBothLayersAlone() throws Throwable {
+    header.parent.block = new Fragment$$ExternalSyntheticLambda6(fragment);
+    header.parent.lastLayerAlpha = 0;
+    assertEquals("no-match", QsContentPlacement.refreshAlpha(header, fragment));
+    assertEquals(0, box.refreshes + header.parent.refreshes);
   }
 
   @Test public void detachedAndReplacedFragmentsAreSkipped() throws Throwable {
