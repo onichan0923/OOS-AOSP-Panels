@@ -29,6 +29,14 @@
 
 Choose a home screen icon shape, then turn on “Also apply to system icons” to use it on splash screens that follow the Android icon mask. Restart your phone after first granting System Framework access in LSPosed. Apps that draw their own splash screen may look unchanged. Turn off the option before removing the module or revoking the scope.
 
+## Support Shirasagi
+
+Shirasagi is completely free. If you like the project, you can leave a tip. Thank you 🥺
+
+[Leave a tip on Ko-fi](https://ko-fi.com/yurei_oni) · [Open the full-size WeChat code](res/raw/support_wechat.png?raw=true)
+
+<img src="res/raw/support_wechat.png" width="280" alt="WeChat tip code for Shirasagi">
+
 ## License
 
 The project's original code is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). If you distribute a modified APK, you must provide recipients with the complete corresponding source code for that version under GPLv3. For stable builds, download “Source code” from the same GitHub release. For test builds, follow the commit linked from the corresponding Actions run. Third-party components and assets retain their respective licenses.

@@ -29,6 +29,14 @@
 
 選好桌面圖示形狀後，可開啟「也套用到系統圖示」。首次在 LSPosed 授權「系統框架」後請重新啟動手機。此設定會影響使用系統遮罩的啟動畫面，應用自行繪製的開場圖可能不變。移除模組或撤銷作用域前，請先關閉此選項。
 
+## 讚賞
+
+Shirasagi 完全免費。如果你喜歡這個專案，也歡迎順手投餵。謝謝你🥺
+
+[用 Ko-fi 讚賞](https://ko-fi.com/yurei_oni) · [查看微信讚賞碼原圖](res/raw/support_wechat.png?raw=true)
+
+<img src="res/raw/support_wechat.png" width="280" alt="Shirasagi 微信讚賞碼">
+
 ## 授權
 
 本專案的原創程式碼採用 [GNU General Public License 第 3 版](LICENSE)（`GPL-3.0-only`）。散布修改版 APK 時，須依 GPLv3 向收件者提供該版本的完整對應原始碼。正式版的對應原始碼可在同一個 GitHub Release 的「Source code」下載，測試版則可從該次 Actions 執行紀錄找到對應提交。第三方元件與素材依各自的授權條款使用。
