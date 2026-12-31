@@ -21,8 +21,14 @@ import java.util.concurrent.ForkJoinPool;
 
 /** OOS Screenshot 17.11.10. Bind only to the CaptureData belonging to the displayed request. */
 final class ScreenshotTrash extends TextView {
+  interface Target {
+    Object request(View layer) throws ReflectiveOperationException;
+    Uri item(Object request) throws ReflectiveOperationException;
+    void dismiss(View layer) throws ReflectiveOperationException;
+  }
+
   record Binding(Field request, Field mapper, Field published, Field data, Field file, Field savedUri,
-      Method exiting, Method dismiss) {
+      Method exiting, Method dismiss) implements Target {
     static Binding resolve(Class<?> layer) {
       try {
         Field request = layer.getDeclaredField("n");
@@ -45,7 +51,22 @@ final class ScreenshotTrash extends TextView {
       } catch (ReflectiveOperationException | RuntimeException unsupported) { return null; }
     }
 
-    Uri item(Object request) throws IllegalAccessException {
+    @Override public Object request(View layer) throws IllegalAccessException {
+      return request.get(layer);
+    }
+
+    @Override public void dismiss(View layer) throws ReflectiveOperationException {
+      // FloatWindowLayer's ClickExit. Don't close a newer window from a later callback.
+      exiting.invoke(layer, true);
+      try {
+        dismiss.invoke(layer, true);
+      } catch (ReflectiveOperationException | RuntimeException error) {
+        exiting.invoke(layer, false);
+        throw error;
+      }
+    }
+
+    @Override public Uri item(Object request) throws IllegalAccessException {
       // SaveTask.i publishes the final URI to this request's DragMapper after
       // onSavedToFile. CaptureData.o can still point to the preliminary insert.
       Object target = published == null ? null : mapper.get(request);
@@ -53,6 +74,51 @@ final class ScreenshotTrash extends TextView {
       Object capture = data.get(request);
       Object result = capture == null ? null : file.get(capture);
       return result == null ? null : (Uri) savedUri.get(result);
+    }
+  }
+
+  // UILongCompleteScreen displays the same request as the original screenshot.
+  // Only fileLongshot belongs to the stitched image. Never consult CaptureData or DragMapper.
+  record Longshot(Method request, Field data, Field file, Field mode, Field savedUri,
+      Method actions, Field current, Method exit) implements Target {
+    static Longshot resolve(Class<?> photo, Class<?> controller) {
+      try {
+        Method request = photo.getMethod("getScreenshotRequest");
+        Method actions = photo.getMethod("getLongshotDoneActions");
+        Field data = Reflect.field(request.getReturnType(), "h");
+        Field file = Reflect.field(data.getType(), "e");
+        Field mode = Reflect.field(file.getType(), "a");
+        Field savedUri = Reflect.field(file.getType(), "g");
+        Field current = Reflect.field(controller, "j");
+        Method exit = Reflect.method(controller, "o0", boolean.class);
+        if (savedUri.getType() != Uri.class || !mode.getType().isEnum()
+            || data.getType().getDeclaredField("c").getType() != android.graphics.Bitmap.class
+            || !actions.getReturnType().isAssignableFrom(controller) || current.getType() != photo
+            || exit.getReturnType() != void.class) return null;
+        return new Longshot(request, data, file, mode, savedUri, actions, current, exit);
+      } catch (ReflectiveOperationException | RuntimeException unsupported) { return null; }
+    }
+
+    @Override public Object request(View photo) throws ReflectiveOperationException {
+      return request.invoke(photo);
+    }
+
+    @Override public Uri item(Object request) throws IllegalAccessException {
+      // The save callback publishes fileLongshot under the request monitor.
+      synchronized (request) {
+        Object capture = data.get(request);
+        Object result = capture == null ? null : file.get(capture);
+        if (result == null) return null;
+        if (!(mode.get(result) instanceof Enum<?> type) || !"LONGSHOT".equals(type.name()))
+          throw new IllegalStateException("Unexpected screenshot type");
+        return (Uri) savedUri.get(result);
+      }
+    }
+
+    @Override public void dismiss(View photo) throws ReflectiveOperationException {
+      Object owner = actions.invoke(photo);
+      if (owner == null || current.get(owner) != photo) throw new IllegalStateException("Stale preview");
+      exit.invoke(owner, true);
     }
   }
 
@@ -101,12 +167,12 @@ final class ScreenshotTrash extends TextView {
   }
 
   private final View layer;
-  private final Binding binding;
+  private final Target binding;
   private final Handler main = new Handler(Looper.getMainLooper());
   private final String failure;
   private Object submitted;
 
-  ScreenshotTrash(View layer, Binding binding, ShelfPalette palette) {
+  ScreenshotTrash(View layer, Target binding, ShelfPalette palette) {
     super(layer.getContext());
     this.layer = layer;
     this.binding = binding;
@@ -118,19 +184,15 @@ final class ScreenshotTrash extends TextView {
 
   private void submit() {
     try {
-      Object request = binding.request.get(layer);
+      Object request = binding.request(layer);
       if (request == null) { failed("missing request"); return; }
       if (request == submitted) return;
       Uri item = binding.item(request);
       if (item != null && !imageItem(item)) { failed("unsupported item"); return; }
       submitted = request;
-      // Same exit as FloatWindowLayer's ClickExit. A background performClick can
-      // be ignored by the host, and a later callback could close a newer window.
       try {
-        binding.exiting.invoke(layer, true);
-        binding.dismiss.invoke(layer, true);
+        binding.dismiss(layer);
       } catch (ReflectiveOperationException | RuntimeException error) {
-        binding.exiting.invoke(layer, false);
         submitted = null;
         failed("dismiss");
         return;

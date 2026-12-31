@@ -178,14 +178,11 @@ final class ScreenshotPreview {
     boolean showTrash = binding != null && space >= (count + 1) * size + pad;
     // AOSP binds landscape captures by height. Reserve the picker and actions
     // before growing the thumbnail so a later remeasure cannot crowd them out.
-    shelf.sourceWidth = photo.width = sourceWidth;
-    shelf.sourceHeight = photo.height = sourceHeight;
-    if (sourceWidth > sourceHeight && sourceHeight < p.dp(80)) {
-      int extra = space - count * size - (showTrash ? size + pad : 0);
-      photo.width = Math.min(sourceWidth + Math.max(0, extra),
-          Math.round(p.dp(80) * (float) sourceWidth / sourceHeight));
-      photo.height = Math.round(photo.width * (float) sourceHeight / sourceWidth);
-    }
+    shelf.sourceWidth = sourceWidth;
+    shelf.sourceHeight = sourceHeight;
+    int extra = space - count * size - (showTrash ? size + pad : 0);
+    photo.width = previewWidth(p, sourceWidth, sourceHeight, extra);
+    photo.height = Math.round(photo.width * (float) sourceHeight / sourceWidth);
     shelf.previewWidth = photo.width;
     shelf.previewHeight = photo.height;
     // The row owns the whole bottom surface, like actions_container_background.
@@ -199,29 +196,14 @@ final class ScreenshotPreview {
     else if (shelf.picker == null || !shelf.picker.matches(picker))
       shelf.picker = ScreenshotPicker.bind(picker, p);
     shelf.border = shelf.picker == null ? p.surface : shelf.picker.selectedColor;
-    if (buttons.collect != null && !collectEnabled) buttons.collect.setVisibility(View.GONE);
-    if (showTrash && shelf.trash == null && panel.getParent() instanceof View layer) {
-      shelf.trash = new ScreenshotTrash(layer, binding, p);
-      rail.addView(shelf.trash, new LinearLayout.LayoutParams(size, size));
-    }
-    if (shelf.trash != null) shelf.trash.setVisibility(showTrash ? View.VISIBLE : View.GONE);
-    // Split capture and later action updates can reset these OOS dimensions.
-    if (rail.getMinimumHeight() != 0) rail.setMinimumHeight(0);
-    int index = 0;
-    for (int i = 0; i < rail.getChildCount(); i++) {
-      View action = rail.getChildAt(i);
-      if (action.getVisibility() == View.GONE) continue;
-      LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) action.getLayoutParams();
-      lp.width = action == picker ? pickerWidth : size;
-      lp.height = size;
-      lp.gravity = Gravity.CENTER_VERTICAL;
-      lp.setMargins(0, 0, 0, 0);
-      lp.setMarginStart(index++ == 0 ? 0 : pad);
-      lp.setMarginEnd(0);
-      lp.resolveLayoutDirection(rail.getLayoutDirection());
-      if (action instanceof TextView text) shelf.style(text, buttons.icon(action));
-    }
+    shelf.bindActions(rail, buttons, collectEnabled, picker, pickerWidth,
+        panel.getParent() instanceof View layer ? layer : null, showTrash ? binding : null);
     return shelf;
+  }
+
+  static int previewWidth(ShelfPalette p, int width, int height, int extra) {
+    if (width <= height || height >= p.dp(80)) return width;
+    return Math.min(width + Math.max(0, extra), Math.round(p.dp(80) * (float) width / height));
   }
 
   private static int pickerSlots(LinearLayout panel, View action) {
@@ -234,7 +216,7 @@ final class ScreenshotPreview {
   }
 
   /** Only the lower 64dp is painted. No overlay view can intercept a swipe or tap. */
-  static final class Shelf extends LayerDrawable {
+  static class Shelf extends LayerDrawable {
     final ShelfPalette colors;
     ScreenshotTrash trash;
     int border;
@@ -249,6 +231,33 @@ final class ScreenshotPreview {
     Shelf(ShelfPalette p) {
       super(new Drawable[]{p.round(p.surface, 32)});
       colors = p;
+    }
+
+    void bindActions(LinearLayout rail, Buttons buttons, boolean collectEnabled, View picker,
+        int pickerWidth, View owner, ScreenshotTrash.Target target) {
+      int size = colors.dp(48), pad = colors.dp(8);
+      if (buttons.collect != null && !collectEnabled) buttons.collect.setVisibility(View.GONE);
+      if (target != null && trash == null && owner != null) {
+        trash = new ScreenshotTrash(owner, target, colors);
+        rail.addView(trash, new LinearLayout.LayoutParams(size, size));
+      }
+      if (trash != null) trash.setVisibility(target != null ? View.VISIBLE : View.GONE);
+      // Split capture and later action updates can reset these OOS dimensions.
+      if (rail.getMinimumHeight() != 0) rail.setMinimumHeight(0);
+      int index = 0;
+      for (int i = 0; i < rail.getChildCount(); i++) {
+        View action = rail.getChildAt(i);
+        if (action.getVisibility() == View.GONE) continue;
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) action.getLayoutParams();
+        lp.width = action == picker ? pickerWidth : size;
+        lp.height = size;
+        lp.gravity = Gravity.CENTER_VERTICAL;
+        lp.setMargins(0, 0, 0, 0);
+        lp.setMarginStart(index++ == 0 ? 0 : pad);
+        lp.setMarginEnd(0);
+        lp.resolveLayoutDirection(rail.getLayoutDirection());
+        if (action instanceof TextView text) style(text, buttons.icon(action));
+      }
     }
 
     void style(TextView action, ShelfIcon icon) {
