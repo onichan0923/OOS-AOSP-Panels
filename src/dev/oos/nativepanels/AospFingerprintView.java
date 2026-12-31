@@ -39,7 +39,7 @@ final class AospFingerprintView implements View.OnAttachStateChangeListener,
   String attach(Context context, boolean gestures) {
     View message = AospCredentialLayout.find(page, "keyguardMessageWidget");
     if (!(message instanceof TextView text) || message instanceof EditText
-        || !message.getClass().getName().equals("com.oplus.keyguard.security.view.OplusBouncerKeyguardMessageArea"))
+        || message.onCheckIsTextEditor())
       return "system";
     int color = context.getResources().getIdentifier("materialColorOnSurface", "color", Protocol.TARGET);
     if (color == 0) return "system";
@@ -50,12 +50,13 @@ final class AospFingerprintView implements View.OnAttachStateChangeListener,
         View root = LayoutInflater.from(context).inflate(layout, page, false);
         View group = AospCredentialLayout.find(root, "alternate_bouncer_message_area_container");
         View area = AospCredentialLayout.find(root, "alternate_bouncer_message_area");
-        if (area instanceof TextView target && area.getClass().getName().equals("com.android.keyguard.AuthKeyguardMessageArea")
+        if (area instanceof TextView target && !(target instanceof EditText) && !target.onCheckIsTextEditor()
             && group instanceof ViewGroup container && area.getParent() == container
-            && container.getChildCount() == 1 && container.getParent() == root) {
-          // Take only the SystemUI message block. Never create
-          // a second scrim, fingerprint target, accessibility overlay or window.
-          ((ViewGroup) root).removeView(container);
+            && container.getParent() instanceof ViewGroup parent) {
+          // Copy only the status block. Do not transplant sibling controls or overlays.
+          parent.removeView(container);
+          for (int i = container.getChildCount() - 1; i >= 0; i--)
+            if (container.getChildAt(i) != target) container.removeViewAt(i);
           installHeading(container, target);
         }
       }

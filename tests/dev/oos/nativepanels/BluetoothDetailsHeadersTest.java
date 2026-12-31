@@ -222,6 +222,33 @@ public class BluetoothDetailsHeadersTest {
     assertEquals(View.GONE, row.getVisibility());
   }
 
+  @Test public void reorderedPartialSlotsAndSpacersWorkWithoutASummary() {
+    LinearLayout header = preference("advanced_bluetooth_device_header");
+    LinearLayout row = add(header, new LinearLayout(activity), "bluetooth_entities_container");
+    row.addView(new Space(activity));
+    LinearLayout group = new LinearLayout(activity);
+    row.addView(group);
+    add(group, new SubDevice(activity), "layout_right");
+    group.addView(new Space(activity));
+    SubDevice left = add(group, new SubDevice(activity), "layout_left");
+    bind();
+    draw();
+    assertEquals(View.GONE, row.getVisibility());
+    group.removeView(left);
+    SubDevice replacement = add(group, new SubDevice(activity), "layout_left");
+    replacement.battery = 0;
+    draw();
+    assertEquals(View.VISIBLE, row.getVisibility());
+    replacement.battery = -1;
+    draw();
+    assertEquals(View.GONE, row.getVisibility());
+    TextView extra = new TextView(activity);
+    extra.setText("Charging");
+    group.addView(extra);
+    draw();
+    assertEquals(View.VISIBLE, row.getVisibility());
+  }
+
   @Test public void unknownSlotLayoutKeepsTheStockBatteryRow() {
     LinearLayout header = preference("advanced_bluetooth_device_header");
     add(header, new TextView(activity), "entity_header_summary");

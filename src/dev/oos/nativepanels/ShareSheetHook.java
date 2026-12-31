@@ -52,21 +52,22 @@ final class ShareSheetHook {
     Class<?> chooser = Class.forName(PACKAGE + ".ChooserActivity", false, loader);
     Class<?> drawer = Class.forName(PACKAGE + ".widget.ResolverDrawerLayout", false, loader);
     Method inflate = drawer.getDeclaredMethod("onFinishInflate");
-    Field blur = Reflect.field(drawer, "mMaterialBlurEnable");
-    Field content = Reflect.field(drawer, "mContentLayout");
-    Method preview = chooser.getDeclaredMethod("updateStickyContentPreview");
-    if (!Activity.class.isAssignableFrom(chooser) || !ViewGroup.class.isAssignableFrom(drawer)
-        || blur.getType() != boolean.class || !LinearLayout.class.isAssignableFrom(content.getType()))
+    Field blur = Reflect.optionalField(drawer, "mMaterialBlurEnable");
+    Field content = Reflect.optionalField(drawer, "mContentLayout");
+    if (!Activity.class.isAssignableFrom(chooser) || !ViewGroup.class.isAssignableFrom(drawer))
       throw new NoSuchMethodException("Unknown resolver drawer");
 
-    module.hook(preview).setId("native-panels:share-preview")
-        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
-          Object result = chain.proceed();
-          Activity host = (Activity)chain.getThisObject();
-          ShareSheetStyle style = sheets.get(host);
-          if (style != null) style.preview(host.getWindow().getDecorView());
-          return result;
-        });
+    module.installPart("share-preview", () -> {
+      Method preview = chooser.getDeclaredMethod("updateStickyContentPreview");
+      module.hook(preview).setId("native-panels:share-preview")
+          .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
+            Object result = chain.proceed();
+            Activity host = (Activity)chain.getThisObject();
+            ShareSheetStyle style = sheets.get(host);
+            if (style != null) style.preview(host.getWindow().getDecorView());
+            return result;
+          });
+    });
 
     module.hook(inflate).setId("native-panels:share-drawer")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
@@ -74,14 +75,17 @@ final class ShareSheetHook {
           ViewGroup view = (ViewGroup)chain.getThisObject();
           Activity host = owner(view.getContext());
           if (!chooser.isInstance(host) || !isShare(host.getIntent())) return result;
-          if (!(content.get(view) instanceof LinearLayout sheet) || sheet.getParent() != view
+          Object candidate = content == null ? null : content.get(view);
+          if (!(candidate instanceof LinearLayout)) candidate = ShareSheetStyle.find(view, "content_layout");
+          if (!(candidate instanceof LinearLayout sheet) || sheet.getParent() != view
               || ShareSheetStyle.find(sheet, "chooser_scrollable_container") == null) return result;
           Bundle settings = HostPreferences.read(HostPreferences.open(module), host, SETTINGS, CombinedQsSettings.SHARE_SHEET);
           if (settings == null || !settings.getBoolean(CombinedQsSettings.SHARE_SHEET)) return result;
           ShareSheetStyle style = new ShareSheetStyle(host);
           // The drawer registers a blur callback on attach that replaces its background.
           // Disable that callback on this drawer only, before it is attached.
-          blur.setBoolean(view, false);
+          if (blur != null && blur.getType() == boolean.class && !java.lang.reflect.Modifier.isStatic(blur.getModifiers()))
+            blur.setBoolean(view, false);
           style.surface(sheet);
           sheets.put(host, style);
           return result;

@@ -131,6 +131,7 @@ public class NotificationControlCornersTest {
       row.addView(guts);
       activity.setContentView(row);
       View content = new View(activity);
+      guts.addView(new View(activity), 0, 0);
       guts.mBackground.setCornerRadius(3f);
       NotificationHook hook = new NotificationHook();
       guts.mBackground.setColor(Color.WHITE);

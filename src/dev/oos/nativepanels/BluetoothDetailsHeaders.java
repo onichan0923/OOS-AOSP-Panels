@@ -34,10 +34,11 @@ final class BluetoothDetailsHeaders {
       if (!(view instanceof ViewGroup header) || !bound.add(header)) return;
       if (!advanced) hideDuplicate(header, id.applyAsInt("bt_header_icon"));
       int status = id.applyAsInt(advanced ? "entity_header_summary" : "bt_header_connection_summary");
-      if (status == 0 || !(header.findViewById(status) instanceof TextView summary)) return;
+      TextView summary = status != 0 && header.findViewById(status) instanceof TextView t ? t : null;
       int container = advanced ? id.applyAsInt("bluetooth_entities_container") : 0;
       Preview preview = container != 0 && header.findViewById(container) instanceof ViewGroup row
           ? new Preview(row, id) : null;
+      if (summary == null && preview == null) return;
       Status listener = new Status(header, summary, preview);
       header.addOnAttachStateChangeListener(listener);
       if (header.isAttachedToWindow()) listener.onViewAttachedToWindow(header);
@@ -63,7 +64,7 @@ final class BluetoothDetailsHeaders {
   private record Status(View header, TextView summary, Preview preview)
       implements TextWatcher, View.OnAttachStateChangeListener {
     @Override public void onViewAttachedToWindow(View header) {
-      summary.addTextChangedListener(this);
+      if (summary != null) summary.addTextChangedListener(this);
       update();
       if (preview != null) {
         header.getViewTreeObserver().addOnPreDrawListener(preview);
@@ -72,7 +73,7 @@ final class BluetoothDetailsHeaders {
     }
 
     @Override public void onViewDetachedFromWindow(View header) {
-      summary.removeTextChangedListener(this);
+      if (summary != null) summary.removeTextChangedListener(this);
       if (preview != null) header.getViewTreeObserver().removeOnPreDrawListener(preview);
     }
 
@@ -81,7 +82,7 @@ final class BluetoothDetailsHeaders {
     @Override public void afterTextChanged(Editable text) { update(); }
 
     private void update() {
-      summary.setVisibility(TextUtils.isEmpty(summary.getText()) ? View.GONE : View.VISIBLE);
+      if (summary != null) summary.setVisibility(TextUtils.isEmpty(summary.getText()) ? View.GONE : View.VISIBLE);
       // Settings updates the battery slots after the summary, sometimes asynchronously.
       if (preview != null) header.invalidate();
     }
@@ -92,8 +93,8 @@ final class BluetoothDetailsHeaders {
     private final ViewGroup row;
     private final int[] ids;
     private final int icon, level, ring;
-    private View layout;
-    private Slot[] slots;
+    private final View[] boundSlots = new View[3];
+    private final Slot[] slots = new Slot[3];
     private boolean collapsed;
 
     Preview(ViewGroup row, ToIntFunction<String> id) {
@@ -107,19 +108,11 @@ final class BluetoothDetailsHeaders {
     @Override public boolean onPreDraw() { return !update(); }
 
     boolean update() {
-      // Settings inflates the three slots on first refresh. Cache lookups for this
-      // layout, but let Settings replace it or supply an unknown layout unchanged.
-      View current = row.getChildCount() == 1 ? row.getChildAt(0) : null;
-      boolean content = true;
+      boolean content;
       try {
-        if (layout != current) {
-          layout = current;
-          slots = null;
-          if (current instanceof ViewGroup group) slots = readSlots(group);
-        }
-        if (slots != null) content = slots[0].hasContent() || slots[1].hasContent() || slots[2].hasContent();
+        content = hasContent(row, true);
       } catch (ReflectiveOperationException | RuntimeException | LinkageError unsupported) {
-        slots = null;
+        content = true;
       }
       if (!collapsed && !content && row.getVisibility() == View.VISIBLE) {
         collapsed = true;
@@ -134,17 +127,39 @@ final class BluetoothDetailsHeaders {
       return false;
     }
 
-    private Slot[] readSlots(ViewGroup group) throws NoSuchMethodException {
-      if (group.getChildCount() != ids.length) return null;
-      Slot[] result = new Slot[ids.length];
-      for (int i = 0; i < ids.length; i++) {
-        View slot = ids[i] == 0 ? null : group.findViewById(ids[i]);
-        if (slot == null || slot.getParent() != group) return null;
+    // A ROM may omit any subdevice or add spacers. Never collapse an unknown
+    // visible control. Cache the reader per actual slot, including replacements.
+    private boolean hasContent(ViewGroup group, boolean allowWrapper) throws ReflectiveOperationException {
+      boolean known = false;
+      for (int n = 0; n < group.getChildCount(); n++) {
+        View child = group.getChildAt(n);
+        int i = 0;
+        while (i < ids.length && (ids[i] == 0 || ids[i] != child.getId())) i++;
+        if (i < ids.length) {
+          known = true;
+          if (boundSlots[i] != child) {
+            slots[i] = readSlot(child);
+            boundSlots[i] = child;
+          }
+          if (slots[i] == null || slots[i].hasContent()) return true;
+        } else if (child.getVisibility() != View.VISIBLE || child instanceof android.widget.Space) {
+          continue;
+        } else if (allowWrapper && child instanceof ViewGroup wrapper && !child.isClickable()) {
+          if (hasContent(wrapper, false)) return true;
+          known = true;
+        } else if (child.getClass() != View.class || child.isClickable() || child.isFocusable()
+            || !TextUtils.isEmpty(child.getContentDescription())) return true;
+      }
+      return !known;
+    }
+
+    private Slot readSlot(View slot) {
+      try {
         if (icon != 0 && slot.findViewById(icon) instanceof ImageView art) {
           if (level == 0 || ring == 0 || !(slot.findViewById(level) instanceof TextView text)) return null;
           View indicator = slot.findViewById(ring);
           if (indicator == null) return null;
-          result[i] = () -> slot.getVisibility() == View.VISIBLE && (
+          return () -> slot.getVisibility() == View.VISIBLE && (
               (art.getVisibility() == View.VISIBLE && art.getAlpha() == 1f && art.getDrawable() != null)
               || (text.getVisibility() == View.VISIBLE && !TextUtils.isEmpty(text.getText()))
               || indicator.getVisibility() == View.VISIBLE);
@@ -155,11 +170,10 @@ final class BluetoothDetailsHeaders {
           Method image = slot.getClass().getMethod("getImage");
           if (battery.getReturnType() != int.class || !Drawable.class.isAssignableFrom(image.getReturnType()))
             return null;
-          result[i] = () -> slot.getVisibility() == View.VISIBLE && (
+          return () -> slot.getVisibility() == View.VISIBLE && (
               (int)battery.invoke(slot) >= 0 || (slot.getAlpha() == 1f && image.invoke(slot) != null));
         }
-      }
-      return result;
+      } catch (NoSuchMethodException unsupported) { return null; }
     }
   }
 

@@ -82,10 +82,15 @@ final class NotificationControlCorners implements View.OnAttachStateChangeListen
   // A smaller custom radius would still get cut off by the row's stock clip.
   // Keep its live bounds (including scroll/overlap insets) and never edit its shared Path.
   static Path clip(ViewGroup guts, Path original) {
-    View content = guts.getChildAt(0);
-    if (content == null || !(content.getTag(BINDING) instanceof NotificationControlCorners binding)
-        || !binding.themed || binding.surface == null || binding.surface.clip == null || original.isEmpty())
-      return original;
+    if (original.isEmpty()) return original;
+    NotificationControlCorners binding = null;
+    for (int i = 0; i < guts.getChildCount(); i++) {
+      if (guts.getChildAt(i).getTag(BINDING) instanceof NotificationControlCorners candidate && candidate.themed) {
+        if (binding != null) return original;
+        binding = candidate;
+      }
+    }
+    if (binding == null || binding.surface == null || binding.surface.clip == null) return original;
     original.computeBounds(binding.bounds, true);
     Path path = binding.surface.clip;
     path.rewind();

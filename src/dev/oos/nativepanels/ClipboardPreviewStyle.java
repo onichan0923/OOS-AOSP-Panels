@@ -192,13 +192,13 @@ final class ClipboardPreviewStyle {
           || !(named(root, "hidden_preview") instanceof TextView hidden)
           || !(named(root, "image_preview") instanceof ImageView image)
           || !(named(root, "actions_container") instanceof ScrollView scroll)
-          || !(named(root, "actions") instanceof LinearLayout actions)
-          || !(named(root, "share_chip") instanceof FrameLayout share)
-          || !(named(root, "remote_copy_chip") instanceof FrameLayout remote)) return null;
+          || !(named(root, "actions") instanceof LinearLayout actions)) return null;
+      FrameLayout share = named(root, "share_chip") instanceof FrameLayout chip && chip.getParent() == actions ? chip : null;
+      FrameLayout remote = named(root, "remote_copy_chip") instanceof FrameLayout chip && chip.getParent() == actions ? chip : null;
       View border = named(root, "preview_border");
       if (border == null || border.getParent() != root || preview.getParent() != root || scroll.getParent() != root
           || text.getParent() != preview || image.getParent() != preview || hidden.getParent() != preview
-          || actions.getParent() != scroll || share.getParent() != actions || remote.getParent() != actions) return null;
+          || actions.getParent() != scroll) return null;
       return new Parts(preview, border, text, hidden, image, scroll, actions, share, remote);
     }
   }
@@ -243,8 +243,7 @@ final class ClipboardPreviewStyle {
   }
 
   static boolean apply(Parts v, Constraints constraints) throws ReflectiveOperationException {
-    if (v.actions.getOrientation() != LinearLayout.VERTICAL || v.share.getChildCount() != 1
-        || v.remote.getChildCount() != 1 || v.border.getId() <= 0
+    if (v.actions.getOrientation() != LinearLayout.VERTICAL || v.border.getId() <= 0
         || !(v.scroll.getLayoutParams() instanceof ViewGroup.MarginLayoutParams ap)
         || !(v.border.getLayoutParams() instanceof ViewGroup.MarginLayoutParams bp)
         || !(v.preview.getLayoutParams() instanceof ViewGroup.MarginLayoutParams pp)) return false;
@@ -275,8 +274,8 @@ final class ClipboardPreviewStyle {
     v.actions.setGravity(Gravity.CENTER_VERTICAL);
     v.actions.setPadding(0, 0, 0, 0);
     v.actions.setBackground(null);
-    palette.chip(v.share, ShelfIcon.SHARE.load(palette));
-    palette.chip(v.remote, ShelfIcon.DEVICES.load(palette));
+    if (v.share != null) palette.chip(v.share, ShelfIcon.SHARE.load(palette));
+    if (v.remote != null) palette.chip(v.remote, ShelfIcon.DEVICES.load(palette));
     // SystemUI can add smart actions after the initial inflation.
     v.actions.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> {
       for (int i = 0; i < v.actions.getChildCount(); i++) {
@@ -315,10 +314,22 @@ final class ClipboardPreviewStyle {
   private static final class Palette extends ShelfPalette {
     Palette(Context context) { super(context); }
 
+    private static <T extends View> T uniqueChild(ViewGroup group, Class<T> type) {
+      T match = null;
+      for (int i = 0; i < group.getChildCount(); i++) {
+        View child = group.getChildAt(i);
+        if (!type.isInstance(child)) continue;
+        if (match != null) return null;
+        match = type.cast(child);
+      }
+      return match;
+    }
+
     void chip(FrameLayout chip, Drawable icon) {
+      LinearLayout body = uniqueChild(chip, LinearLayout.class);
       if (!(chip.getParent() instanceof LinearLayout parent)
           || !(chip.getLayoutParams() instanceof LinearLayout.LayoutParams lp)
-          || !(chip.getChildAt(0) instanceof LinearLayout body)) return;
+          || body == null) return;
       lp.topMargin = 0;
       lp.setMarginStart(chip == parent.getChildAt(0) ? 0 : dp(8));
       lp.height = dp(48);
@@ -326,7 +337,7 @@ final class ClipboardPreviewStyle {
       chip.setLayoutParams(lp);
       chip.setBackground(new RippleDrawable(ColorStateList.valueOf((foreground & 0xffffff) | 0x33000000),
           round(accent, 32), null));
-      TextView label = body.getChildAt(0) instanceof TextView text ? text : null;
+      TextView label = uniqueChild(body, TextView.class);
       if (icon == null) {
         body.setBackground(null);
         body.setGravity(Gravity.CENTER);

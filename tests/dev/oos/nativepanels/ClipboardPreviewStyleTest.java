@@ -231,6 +231,20 @@ public class ClipboardPreviewStyleTest {
     down.recycle();
   }
 
+  @Test public void remoteChipIsOptionalAndDecorationsCanPrecedeTheLabel() throws Exception {
+    actions.removeView(remote);
+    LinearLayout body = (LinearLayout)share.getChildAt(0);
+    body.addView(new View(body.getContext()), 0, new LinearLayout.LayoutParams(0, 0));
+    View decoration = new View(share.getContext());
+    share.addView(decoration, 0, new FrameLayout.LayoutParams(0, 0));
+    assertTrue(ClipboardPreviewStyle.apply(new ClipboardPreviewStyle.Parts(preview, border, text, hidden,
+        image, scroll, actions, share, null), new ClipboardPreviewStyle.Constraints(LayoutParams.class)));
+    layout(411);
+    assertEquals("Share", share.getContentDescription());
+    assertEquals(View.VISIBLE, decoration.getVisibility());
+    assertEquals(48, share.getWidth());
+  }
+
   @Test public void shelfKeepsTheOriginalButtonsAndUsesThePreviewEnd() throws Exception {
     int[] clicks = {0};
     share.setOnClickListener(v -> clicks[0]++);

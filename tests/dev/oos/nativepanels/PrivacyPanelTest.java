@@ -73,6 +73,8 @@ public class PrivacyPanelTest {
       guard.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
       int[] dismissals = {0};
       backdrop.setOnClickListener(v -> dismissals[0]++);
+      decor.addView(new View(context), 0, 0);
+      backdrop.addView(new View(context), 0, 0);
       backdrop.addView(guard, -1, -1);
       backdrop.addView(card, new FrameLayout.LayoutParams(-1, 100, Gravity.CENTER));
       decor.addView(backdrop, -1, -1);

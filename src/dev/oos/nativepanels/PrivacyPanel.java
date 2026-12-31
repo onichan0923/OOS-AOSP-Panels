@@ -52,9 +52,9 @@ final class PrivacyPanel {
     hookWorker(CONTROLLER + "$showDialog$1$1", true);
     // The separate shade may route this particular tap straight to Safety Center.
     // Hook the indicator dispatcher as well as the OEM dialog used by the other shade layout.
-    hookIndicator("com.oplus.systemui.separate.OplusSeparateQSPrivacyManager$QSPrivaryImpl");
-    hookIndicator(OOS_DIALOG);
-    r.privacyHook = true;
+    r.module.installPart("privacy-separate", () ->
+        hookIndicator("com.oplus.systemui.separate.OplusSeparateQSPrivacyManager$QSPrivaryImpl"));
+    r.module.installPart("privacy-oos", () -> hookIndicator(OOS_DIALOG));
   }
 
   private void hookIndicator(String owner) throws Throwable {
@@ -69,6 +69,7 @@ final class PrivacyPanel {
             return null;
           });
         });
+    r.privacyHook = true;
   }
 
   private void hookWorker(String name, boolean ui) throws Throwable {
@@ -109,26 +110,39 @@ final class PrivacyPanel {
         });
   }
 
-  static void restoreOutsideDismiss(View decor) {
-    // PrivacyDialogDelegateV2 forces fullscreen before AnimatedDialog can take ownership
-    // of the temporary touch guard. Keep the original backdrop's dismiss listener.
-    if (!(decor instanceof ViewGroup root) || !(root.getChildAt(0) instanceof FrameLayout backdrop)
-        || !backdrop.hasOnClickListeners() || backdrop.getChildCount() != 2
-        || !(backdrop.getChildAt(0) instanceof FrameLayout guard)
-        || !(backdrop.getChildAt(1) instanceof FrameLayout card)
-        || guard.getClass() != card.getClass() || !card.isClickable()
-        || card.findViewById(android.R.id.content) == null
-        || !guard.isClickable() || guard.hasOnClickListeners() || guard.getChildCount() != 0
-        || guard.getBackground() != null || guard.getVisibility() != View.VISIBLE
-        || guard.getImportantForAccessibility() != View.IMPORTANT_FOR_ACCESSIBILITY_NO) return;
+  private static FrameLayout touchGuard(FrameLayout backdrop) {
+    FrameLayout result = null;
+    for (int i = 0; i < backdrop.getChildCount(); i++) {
+      if (!(backdrop.getChildAt(i) instanceof FrameLayout guard) || !guard.isClickable()
+          || guard.hasOnClickListeners() || guard.getChildCount() != 0 || guard.getBackground() != null
+          || guard.getVisibility() != View.VISIBLE
+          || guard.getImportantForAccessibility() != View.IMPORTANT_FOR_ACCESSIBILITY_NO) continue;
+      if (result != null) return null;
+      result = guard;
+    }
+    return result;
+  }
 
+  static void restoreOutsideDismiss(View decor) {
+    // Locate the native card via its content. Other decorations may precede either sibling.
+    for (View child = decor.findViewById(android.R.id.content); child != null && child != decor;
+        child = child.getParent() instanceof View parent ? parent : null) {
+      if (!(child instanceof FrameLayout card) || !card.isClickable()
+          || !(card.getParent() instanceof FrameLayout backdrop) || !backdrop.hasOnClickListeners()) continue;
+      FrameLayout guard = touchGuard(backdrop);
+      if (guard != null && guard != card) waitForCard(decor, backdrop, card, guard);
+      return;
+    }
+  }
+
+  private static void waitForCard(View decor, FrameLayout backdrop, View card, View guard) {
     // During a chip launch SystemUI draws a ghost while the real card is invisible.
     // Wait for the actual content, including when animations are disabled.
     decor.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
       @Override public boolean onPreDraw() {
         if (card.getParent() == backdrop && !card.isShown()) return true;
         decor.getViewTreeObserver().removeOnPreDrawListener(this);
-        if (card.getParent() == backdrop && guard.getParent() == backdrop)
+        if (card.getParent() == backdrop && backdrop.hasOnClickListeners() && touchGuard(backdrop) == guard)
           guard.setVisibility(View.GONE);
         return true;
       }

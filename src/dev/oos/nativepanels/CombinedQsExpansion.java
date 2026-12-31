@@ -1,5 +1,7 @@
 package dev.oos.nativepanels;
 
+import static dev.oos.nativepanels.Reflect.optionalMethod;
+
 import android.animation.ValueAnimator;
 import android.app.Fragment;
 import android.view.MotionEvent;
@@ -443,12 +445,25 @@ final class CombinedQsExpansion {
         .getDeclaredMethod("invoke"));
   }
 
+  // Some ROMs insert decoration ahead of the composition. Keep the common
+  // single-child path cheap: this also runs while the shade is moving.
+  static View contentView(ViewGroup frame) {
+    if (frame.getChildCount() == 1) return frame.getChildAt(0);
+    for (int i = 0; i < frame.getChildCount(); i++) {
+      if (!(frame.getChildAt(i) instanceof ViewGroup group)) continue;
+      if (group.getClass().getName().equals("androidx.compose.ui.platform.ComposeView")) return group;
+      for (int j = 0; j < group.getChildCount(); j++)
+        if (group.getChildAt(j).getClass().getName().equals("androidx.compose.ui.platform.AndroidComposeView"))
+          return group;
+    }
+    return null;
+  }
+
   // A ComposeView can have valid layout and visibility while nested
   // RenderNodes retain empty display lists. Refresh those once, without
   // disposing the composition, resetting the scene or toggling visibility.
   static boolean invalidateLayers(View root) {
-    if (!(root instanceof ViewGroup frame) || frame.getChildCount() == 0
-        || !(frame.getChildAt(0) instanceof ViewGroup content)) return false;
+    if (!(root instanceof ViewGroup frame) || !(contentView(frame) instanceof ViewGroup content)) return false;
     for (int i = 0; i < content.getChildCount(); i++) {
       View owner = content.getChildAt(i);
       if (!owner.getClass().getName().equals("androidx.compose.ui.platform.AndroidComposeView")) continue;
@@ -468,18 +483,13 @@ final class CombinedQsExpansion {
       Field dirty = Reflect.optionalField(root.getClass(), "dirtyClipData");
       if (dirty != null && dirty.getType() == boolean.class) dirty.setBoolean(root, true);
     } catch (IllegalAccessException | RuntimeException ignored) {}
-    if (root instanceof ViewGroup frame && frame.getChildCount() > 0) {
-      View content = frame.getChildAt(0);
+    View content = root instanceof ViewGroup frame ? contentView(frame) : null;
+    if (content != null) {
       content.requestLayout();
       content.invalidate();
     }
     root.requestLayout();
     root.invalidate();
-  }
-
-  private static Method optionalMethod(Class<?> controller, String name, Class<?>... args) {
-    try { return Reflect.method(controller, name, args); }
-    catch (NoSuchMethodException missing) { return null; }
   }
 
   static boolean isOpen(float progress, int state, boolean dozing, boolean visible, boolean enabled) {
@@ -508,7 +518,7 @@ final class CombinedQsExpansion {
   private static String describe(Fragment fragment) {
     View root = fragment.getView();
     if (!(root instanceof ViewGroup frame)) return "no root view";
-    View child = frame.getChildCount() == 0 ? null : frame.getChildAt(0);
+    View child = contentView(frame);
     String geometry = "root=" + frame.getWidth() + "x" + frame.getHeight()
         + " attached=" + frame.isAttachedToWindow() + " shown=" + frame.isShown();
     try {

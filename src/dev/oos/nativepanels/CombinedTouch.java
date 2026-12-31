@@ -183,7 +183,8 @@ final class CombinedTouch {
           boolean accepted = (Boolean)c.proceed();
           if (accepted || !inDown || !atControl || owner == null || c.getThisObject() != owner.frame) return accepted;
           View child = (View)c.getArg(2);
-          if (owner.frame.getChildCount() == 0 || child != owner.frame.getChildAt(0) || !child.isShown()) return false;
+          if (child == null || child.getParent() != owner.frame || !child.isShown() || !belongs(host, child))
+            return false;
           float x = (Float)c.getArg(0), y = (Float)c.getArg(1);
           Path path = (Path)clipPath.get(owner.frame);
           if (!ownsCurrentDown() && path != null && excludes(path, x, y + owner.frame.getTranslationY())) { last = "drawn clip"; return false; }

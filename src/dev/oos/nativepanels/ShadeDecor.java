@@ -378,7 +378,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
   }
 
   private void syncContentMotion() throws ReflectiveOperationException {
-    View content = frame.getChildCount() > 0 ? frame.getChildAt(0) : null;
+    View content = CombinedQsExpansion.contentView(frame);
     if (content != movingContent) resetContentMotion();
     if (content == null || content == headerHost || runtime.settingsLaunch.isTracking(frame)) {
       resetContentMotion();
