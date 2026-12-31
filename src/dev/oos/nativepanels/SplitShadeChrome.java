@@ -185,9 +185,9 @@ final class SplitShadeChrome {
     }
   }
 
-  private View header, icons, battery, stockPrivacyGroup;
-  private boolean hidPrivacyGroup;
-  private boolean hidIcons, hidBattery;
+  private View header;
+  private final StockPart carrierText = new StockPart(), carrierGroup = new StockPart();
+  private final StockPart icons = new StockPart(), battery = new StockPart(), privacyGroup = new StockPart();
   private long retryAfter;
 
   private static View named(View parent, String name) {
@@ -195,52 +195,69 @@ final class SplitShadeChrome {
     return id == 0 ? null : parent.findViewById(id);
   }
 
-  void showNativeHeader(View frame, boolean enabled) {
-    if (!enabled || (header != null && (!header.isAttachedToWindow() || header.getRootView() != frame.getRootView()))) restore();
-    if (!enabled) return;
-    if (header == null || (icons == null && battery == null)) {
+  // Leave layout space intact and only undo visibility changes made by this header.
+  private static final class StockPart {
+    private View view;
+    private boolean hidden;
+
+    void bind(View next) {
+      if (view == next) return;
+      hide(false);
+      view = next;
+    }
+
+    void hide(boolean replace) {
+      if (view == null) return;
+      int visibility = view.getVisibility();
+      if (!replace || visibility == View.GONE) {
+        if (hidden && visibility == View.INVISIBLE) view.setVisibility(View.VISIBLE);
+        hidden = false;
+      } else if (visibility == View.VISIBLE) {
+        view.setVisibility(View.INVISIBLE);
+        hidden = true;
+      }
+    }
+  }
+
+  void syncHeader(View frame, boolean replaceText, boolean replaceIcons, boolean replacePrivacy) {
+    if (!replaceText && !replaceIcons) { restore(); return; }
+    if (header != null && (!header.isAttachedToWindow() || header.getRootView() != frame.getRootView()))
+      restore();
+    if (header == null || (icons.view == null && battery.view == null)) {
       long now = SystemClock.uptimeMillis();
-      if (now < retryAfter) return;
-      retryAfter = now + 350;
-      header = named(frame.getRootView(), "split_shade_status_bar");
-      if (header == null) return;
-      battery = named(header, "batteryRemainingIcon");
-      icons = battery == null ? named(header, "shade_header_system_icons") : null;
-      if (icons == null) icons = named(header, "statusIcons");
+      if (now >= retryAfter) {
+        retryAfter = now + 350;
+        if (header == null) header = named(frame.getRootView(), "split_shade_status_bar");
+        if (header == null) return;
+        // OPlus places its own carrier label alongside the standard carrier group.
+        // The portrait and lock screen headers can use the same IDs outside this subtree.
+        carrierText.bind(named(header, "qs_carrier_text"));
+        carrierGroup.bind(named(header, "carrier_group"));
+        battery.bind(named(header, "batteryRemainingIcon"));
+        View group = battery.view == null ? named(header, "shade_header_system_icons") : null;
+        icons.bind(group != null ? group : named(header, "statusIcons"));
+        privacyGroup.bind(named(header, "icons"));
+      }
     }
-    hidIcons = suppress(icons, hidIcons);
-    hidBattery = suppress(battery, hidBattery);
-  }
-
-  private static boolean suppress(View view, boolean owned) {
-    if (view == null || view.getVisibility() == View.GONE) return false;
-    if (view.getVisibility() != View.VISIBLE) return owned;
-    view.setVisibility(View.INVISIBLE);
-    return true;
-  }
-
-  // Keep the stock privacy indicator available unless its replacement is actually visible.
-  void syncPrivacy(boolean replacementVisible) {
-    if (replacementVisible && header != null) {
-      if (stockPrivacyGroup == null) stockPrivacyGroup = named(header, "icons");
-      hidPrivacyGroup = suppress(stockPrivacyGroup, hidPrivacyGroup);
-    } else if (hidPrivacyGroup) {
-      if (stockPrivacyGroup != null && stockPrivacyGroup.getVisibility() == View.INVISIBLE)
-        stockPrivacyGroup.setVisibility(View.VISIBLE);
-      hidPrivacyGroup = false;
-    }
+    carrierText.hide(replaceText);
+    carrierGroup.hide(replaceText);
+    icons.hide(replaceIcons);
+    battery.hide(replaceIcons);
+    privacyGroup.hide(replacePrivacy);
   }
 
   void restore() {
-    if (hidIcons && icons != null && icons.getVisibility() == View.INVISIBLE) icons.setVisibility(View.VISIBLE);
-    if (hidBattery && battery != null && battery.getVisibility() == View.INVISIBLE) battery.setVisibility(View.VISIBLE);
-    syncPrivacy(false);
-    stockPrivacyGroup = icons = battery = header = null;
-    hidIcons = hidBattery = false;
+    carrierText.bind(null);
+    carrierGroup.bind(null);
+    icons.bind(null);
+    battery.bind(null);
+    privacyGroup.bind(null);
+    header = null;
     retryAfter = 0;
   }
 
-  boolean suppressed() { return hidIcons || hidBattery; }
+  boolean suppressed() { return icons.hidden || battery.hidden; }
+  boolean carrierHidden() { return carrierText.hidden || carrierGroup.hidden; }
 
   /** A sibling immediately behind the live stack, in the same compositing layer. */
   static final class Surface extends View {

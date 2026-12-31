@@ -671,7 +671,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
   }
 
   String report() {
-    return "QS layout: headerInContent=" + (headerHost != null && headerHost.isAttachedToWindow() && headerHost.getParent() != frame) + " split=" + splitLayout() + " lastSplitHeader=" + lastSharedWidth + "x" + lastSharedHeight + " oosIconsHidden=" + splitChrome.suppressed() + " inset(portrait/split)=" + lastPortraitInset + "/" + lastSplitInset + " headerY=" + headerTranslation + " header=" + header.getHeight() + "px mode=" + (hasAutomaticBrightness ? "supported" : "unavailable")
+    return "QS layout: headerInContent=" + (headerHost != null && headerHost.isAttachedToWindow() && headerHost.getParent() != frame) + " split=" + splitLayout() + " lastSplitHeader=" + lastSharedWidth + "x" + lastSharedHeight + " oosIconsHidden=" + splitChrome.suppressed() + " oosCarrierHidden=" + splitChrome.carrierHidden() + " inset(portrait/split)=" + lastPortraitInset + "/" + lastSplitInset + " headerY=" + headerTranslation + " header=" + header.getHeight() + "px mode=" + (hasAutomaticBrightness ? "supported" : "unavailable")
         + " iconGroup=" + (statusIcons == null ? "none" : statusIcons.status()) + " estimate=" + estimate.status()
         + " brightnessInSlider=" + buttons.keySet().stream().anyMatch(View::isAttachedToWindow) + " brightnessObserver=" + (resolver != null)
         + " inlineDragStarts=" + dragStarts + " previews=" + preview.shown + " previewActive=" + preview.visible() + " mirrorClears=" + mirrorClears
@@ -935,8 +935,10 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
         updateHostHeight();
         layout.measuredHeader(lastReserve, lastReserve);
       }
-      splitChrome.showNativeHeader(frame, headerBound && showSplit);
-      splitChrome.syncPrivacy(showSplit && sharedHeader.placed() && statusIcons != null && statusIcons.chipVisible());
+      // The date and clock can already be on screen while the status icon controller is still binding.
+      boolean shared = showSplit && sharedHeader.placed();
+      splitChrome.syncHeader(frame, shared, showSplit && headerBound,
+          shared && statusIcons != null && statusIcons.chipVisible());
       if (lockedShade || editing || mirroring) layout.notificationScrim.hide();
       else layout.notificationScrim.update(frame, layout.shadeExpansion, fraction);
       if (editing) {
