@@ -78,7 +78,7 @@
     <string name="restart_all">すべて再起動</string>
     <string name="scope_ui">システム UI</string>
     <string name="scope_launcher">ホーム</string>
-    <string name="scope_screenshot">スクショ</string>
+    <string name="scope_screenshot">スクリーンショット</string>
     <string name="scope_share">共有パネル</string>
     <string name="scope_settings">設定とワイヤレス設定</string>
     <string name="scope_permission">権限コントローラ</string>
