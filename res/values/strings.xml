@@ -69,7 +69,7 @@
     <string name="permission_scope_root_timeout">Waiting for root access or applying the change took too long. Check that your root manager allows this module, then tap Restart controller. You can also restart your phone to apply the change.</string>
     <string name="permission_scope_root_failed">The change could not be applied automatically. Check that this module has root access, then tap Restart controller. You can also restart your phone to apply the change.</string>
     <string name="permission_scope_retry">Continue setup</string>
-    <string name="try_hint">Tap a name to try a panel. Turn on its switch to use it in Quick Settings.</string>
+    <string name="try_hint">Tap a name to try a panel or turn on its switch to use it in Quick Settings</string>
     <string name="root_pending">Requesting root access…</string>
     <string name="restart_ui">Restart System UI</string>
     <string name="restart_title">Restart System UI?</string>
@@ -198,7 +198,7 @@
     <string name="lock_capsule_text">Use a consistent text size in lock screen pills</string>
     <string name="aosp_credential_bouncer">AOSP unlock screen</string>
     <string name="pin_auto_confirm">Auto-confirm PIN</string>
-    <string name="pin_auto_confirm_desc">Works with PINs of 6 or more digits. A 6-digit PIN shows six empty circles.</string>
+    <string name="pin_auto_confirm_desc">Supports PINs of 6 or more digits and shows six empty circles for 6-digit PINs</string>
     <string name="aosp_credential_bouncer_desc">Use the built-in PIN, password and pattern screens</string>
     <string name="lock_overflow">Lock screen notification pill</string>
     <string name="lock_overflow_desc">Group extra notification icons below the last card</string>

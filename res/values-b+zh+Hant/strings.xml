@@ -65,7 +65,7 @@
     <string name="permission_scope_root_timeout">等候 root 授權或套用設定逾時。請確認 root 管理器已允許本模組，再點「重啟權限控制器」。也可以重啟手機，讓設定生效。</string>
     <string name="permission_scope_root_failed">未能自動套用。請確認本模組已取得 root 權限，再點「重啟權限控制器」。也可以重啟手機，讓設定生效。</string>
     <string name="permission_scope_retry">繼續設定</string>
-    <string name="try_hint">點按名稱試用，開啟右側開關替換原有面板。</string>
+    <string name="try_hint">點按名稱試用，開啟右側開關替換原有面板</string>
     <string name="root_pending">正在取得 root 權限…</string>
     <string name="restart_ui">重啟系統介面</string>
     <string name="restart_title">重啟系統介面？</string>
@@ -194,7 +194,7 @@
     <string name="lock_capsule_text">統一鎖屏膠囊字級</string>
     <string name="aosp_credential_bouncer">AOSP 解鎖介面</string>
     <string name="pin_auto_confirm">自動確認 PIN 碼</string>
-    <string name="pin_auto_confirm_desc">適用於 6 位以上的 PIN 碼。剛好 6 位時會顯示六個空心圓。</string>
+    <string name="pin_auto_confirm_desc">適用於 6 位以上的 PIN 碼，剛好 6 位時會顯示六個空心圓</string>
     <string name="aosp_credential_bouncer_desc">使用系統內建的 PIN 碼、密碼與圖案解鎖介面</string>
     <string name="lock_overflow">鎖定畫面通知膠囊</string>
     <string name="lock_overflow_desc">將多出的通知以圖示收在卡片下方</string>

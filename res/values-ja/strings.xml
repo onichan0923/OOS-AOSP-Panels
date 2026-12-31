@@ -66,7 +66,7 @@
     <string name="permission_scope_root_timeout">root 権限の許可、または設定の反映がタイムアウトしました。root 管理アプリでこのモジュールが許可されていることを確認し、「権限コントローラを再起動」をタップしてください。端末を再起動して反映することもできます。</string>
     <string name="permission_scope_root_failed">設定を自動で反映できませんでした。このモジュールに root 権限を許可してから、「権限コントローラを再起動」をタップしてください。端末を再起動して反映することもできます。</string>
     <string name="permission_scope_retry">設定を続ける</string>
-    <string name="try_hint">項目名をタップして試し、スイッチで置き換えます。</string>
+    <string name="try_hint">項目名をタップして試し、スイッチで置き換えます</string>
     <string name="root_pending">root 権限をリクエスト中…</string>
     <string name="restart_ui">システム UI を再起動</string>
     <string name="restart_title">システム UI を再起動しますか？</string>
@@ -195,7 +195,7 @@
     <string name="lock_capsule_text">ロック画面のカプセルの文字サイズを統一する</string>
     <string name="aosp_credential_bouncer">AOSP ロック解除画面</string>
     <string name="pin_auto_confirm">PIN を自動確認</string>
-    <string name="pin_auto_confirm_desc">6 桁以上の PIN で利用できます。6 桁の場合は入力欄に白抜きの丸が 6 つ表示されます。</string>
+    <string name="pin_auto_confirm_desc">6 桁以上の PIN に対応し、6 桁の場合は入力欄に白抜きの丸を 6 つ表示</string>
     <string name="aosp_credential_bouncer_desc">システム内蔵の PIN、パスワード、パターン入力画面を使用</string>
     <string name="lock_overflow">ロック画面の通知アイコン</string>
     <string name="lock_overflow_desc">収まらない通知をカードの下にアイコンで表示</string>
