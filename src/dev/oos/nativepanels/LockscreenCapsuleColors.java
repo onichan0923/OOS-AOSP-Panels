@@ -259,7 +259,7 @@ final class LockscreenCapsuleColors {
   }
 
   String report() {
-    return " capsuleColors=" + ready + " capsuleDraws=" + draws + " handles=" + ears
+    return " capsuleColours=" + ready + " capsuleDraws=" + draws + " handles=" + ears
         + " capsuleActions=" + (actions == null ? "unavailable" : actions.report());
   }
 }

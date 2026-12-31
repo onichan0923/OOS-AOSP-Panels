@@ -9,7 +9,7 @@ public final class ScreenshotSettingsProvider extends OptionalHostSettingsProvid
   static String diagnostic(Context context) {
     String last = context.createDeviceProtectedStorageContext()
         .getSharedPreferences("screenshot", Context.MODE_PRIVATE).getString(RESULT, null);
-    return last == null ? "" : "\nScreenshot trash: " + last;
+    return last == null ? "" : "\nScreenshot bin: " + (ScreenshotTrash.Result.TRASHED.name().equals(last) ? "MOVED" : last);
   }
 
   public ScreenshotSettingsProvider() {

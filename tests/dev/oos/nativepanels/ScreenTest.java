@@ -437,6 +437,23 @@ public class ScreenTest {
     checkLanguage("Shirasagi · OPlus AOSP Panels", "AOSP keyboard picker", "Diagnostics", "Restart System UI?", "en");
   }
 
+  @Test @Config(qualifiers = "en-rGB-w360dp-h800dp-xhdpi")
+  public void britishEnglishSettingsFitOnANarrowScreen() {
+    try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      MainActivity app = screen.get();
+      View root = app.getWindow().getDecorView();
+      assertEquals("Open-source licence", app.getString(R.string.license_title));
+      assertEquals("Move screenshot to the bin", app.getString(R.string.screenshot_trash));
+      assertNotNull(findText(root, "Icon shapes and colour updates"));
+      openPage(root, SettingsPage.QUICK);
+      root.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
+          View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.EXACTLY));
+      root.layout(0, 0, 720, 1600);
+      assertLabelsFit(findText(root, "Torch brightness"));
+      assertLabelsFit(findText(root, app.getString(R.string.channels_long_press)));
+    }
+  }
+
   @Test
   @Config(qualifiers = "ja-rJP-w360dp-h800dp-xhdpi")
   public void japaneseHomeAndDiagnostics() throws Exception {

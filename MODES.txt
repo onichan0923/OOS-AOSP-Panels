@@ -10,9 +10,9 @@ DaggerOplusReferenceGlobalRootComponent$OplusReferenceSysUIComponentImpl.modesDi
 -> ComponentSystemUIDialog with native Compose ModesDialogContent and ModesDialogViewModel.
 The model uses ZenModeInteractor and ZenModeRepositoryImpl / ZenModesBackend.
 Native callbacks activate/deactivate modes and decide whether to ask for duration.
-The native createDialog lifecycle observer clears currentDialog when the dialog stops.
+The native createDialog lifecycle observer clears currentDialog when the panel closes.
 
-Showing the dialog:
+Showing the panel:
 Run on main thread, getCurrentDialog/createDialog, then use the original
 DialogTransitionAnimator.show(Dialog, Controller, false) with a controller from the tile Expandable.
 Jank marker: 58, configure_priority_modes, matching the supplied showDialog continuation body.
@@ -30,7 +30,7 @@ Scope interception to the exact ModesDialogDelegate and currentDialog owned by t
 The footer uses the native access$actualLaunchFromDialog(delegate, intent) helper.
 For mode long presses, replace only the destination Intent and let launchFromDialog run
 its original coroutine. Compose reads haptic feedback after the long-click callback
-returns, so dismissing the dialog inside that callback can detach the node too early.
+returns, so dismissing the panel inside that callback can detach the node too early.
 If neither OOS target resolves, keep the original long-press intent and launch path.
 Primary target, copied from OplusZenModePreferenceController.getZenModeIntent:
   action: android.settings.ZEN_MODE_SETTINGS
@@ -47,11 +47,11 @@ Unrelated launchFromDialog actions remain unchanged.
 Duration:
 ZenModeInteractor.shouldAskForZenDuration returns true for manual DND only when zen_duration=-1.
 Then native ModesDialogDelegate.makeDndDurationDialog creates the duration picker.
-Other configured durations keep their normal native behavior.
+Other configured durations keep their usual behaviour.
 
 Limitations:
 Host tests cannot render OOS SystemUI Compose or exercise real notification/Zen services.
-The user must verify mode listing, toggle synchronization, duration choices (when enabled),
+The user must verify mode listing, switch synchronisation, duration choices (when enabled),
 settings navigation, reopening and tile-source animation on the phone.
 
 AOSP architecture reference (the supplied ROM is authoritative for reflection signatures):

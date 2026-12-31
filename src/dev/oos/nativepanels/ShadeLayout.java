@@ -479,7 +479,7 @@ final class ShadeLayout {
                   }
                   case "equals" -> proxy == values[0];
                   case "hashCode" -> System.identityHashCode(proxy);
-                  case "toString" -> "QS tile colors";
+                  case "toString" -> "QS tile colours";
                   default -> throw new UnsupportedOperationException(m.getName());
                 });
           } catch (ReflectiveOperationException unavailable) { warn(unavailable); }

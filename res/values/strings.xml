@@ -11,10 +11,10 @@
     <string name="summary_notifications">Unlock screen and notification icons</string>
     <string name="summary_previews">Screenshots and clipboard</string>
     <string name="summary_system">Permissions, sharing, Bluetooth and more</string>
-    <string name="summary_launcher">Icon shapes and color updates</string>
+    <string name="summary_launcher">Icon shapes and colour updates</string>
     <string name="summary_about">Backups, updates and donations</string>
     <string name="support_title">Support Shirasagi</string>
-    <string name="support_message">Shirasagi is completely free. If you like the project, you can leave a tip. Thank you 🥺</string>
+    <string name="support_message">Shirasagi is completely free. If you like the project, you’re welcome to leave a tip. Thank you 🥺</string>
     <string name="support_wechat">WeChat</string>
     <string name="support_kofi" translatable="false">Ko-fi</string>
     <string name="support_save">Save image</string>
@@ -28,7 +28,7 @@
     <string name="intro_use_anyway">Use anyway</string>
     <string name="intro_warning_message">The current system version has not been tested. Some features may not work as expected.</string>
     <string name="help_scope">Tested only on the global version of ColorOS 17. Only the Classic Quick Settings layout is supported.</string>
-    <string name="help_companions">We recommend using Shirasagi with Material You for ColorOS, COUI Expressive, and ColorOS Notification Icon Enhancer.</string>
+    <string name="help_companions">We recommend using Shirasagi with Material You for ColorOS, COUI Expressive and ColorOS Notification Icon Enhancer.</string>
     <string name="help_myfc" translatable="false">MYFC</string>
     <string name="help_coe" translatable="false">COE</string>
     <string name="help_coloros_notify_icon" translatable="false">ColorOSNotifyIcon</string>
@@ -42,11 +42,11 @@
     <string name="media">Media output</string>
     <string name="media_output_myfc">MYFC compatibility mode</string>
     <string name="channels">AOSP notification controls</string>
-    <string name="channels_long_press">AOSP notification controls on long press</string>
-    <string name="flashlight">Flashlight brightness</string>
+    <string name="channels_long_press">Press and hold a notification to show AOSP controls</string>
+    <string name="flashlight">Torch brightness</string>
     <string name="ime">AOSP keyboard picker</string>
     <string name="hide_vpn_suggestion">Hide suggestions to disconnect the VPN</string>
-    <string name="vpn_suggestion_missing">This system does not have the VPN suggestion dialog.</string>
+    <string name="vpn_suggestion_missing">This system does not prompt you to disconnect the VPN.</string>
     <string name="vpn_scope_requesting">Approve the LSPosed request for Network services.</string>
     <string name="vpn_scope_setup">Tap Continue setup to add Network services to the module scope.</string>
     <string name="app_info_open">“Open” button in App info</string>
@@ -60,12 +60,12 @@
     <string name="share_scope_setup">Tap Continue setup to add IntentResolver to the module scope.</string>
     <string name="restart_share">Restart share panel</string>
     <string name="share_restart_failed">Could not restart the share panel. Check root access and try again.</string>
-    <string name="permission_dialogs">AOSP permission dialogs</string>
+    <string name="permission_dialogs">AOSP permission prompts</string>
     <string name="permission_unverified_title">Unverified feature</string>
-    <string name="permission_unverified_message">AOSP permission dialogs have not been tested on the CN version. If a dialog looks wrong or does not appear, turn this feature off.</string>
+    <string name="permission_unverified_message">AOSP permission prompts have not been tested on the CN version. If a prompt looks wrong or does not appear, turn this feature off.</string>
     <string name="permission_unverified_enable">Enable anyway</string>
     <string name="permission_controller_missing">Could not identify a supported system permission controller.</string>
-    <string name="permission_dialogs_not_seen">No new permission dialog has been reported yet.</string>
+    <string name="permission_dialogs_not_seen">No new permission prompts have been reported yet.</string>
     <string name="permission_scope_connecting">Connecting to LSPosed…</string>
     <string name="permission_scope_requesting">Approve the LSPosed prompt to add Permission Controller. If no prompt appears, check your notifications.</string>
     <string name="permission_scope_missing">Permission Controller still needs to be added. Tap Continue setup, then approve the LSPosed and root prompts to apply the change automatically.</string>
@@ -94,11 +94,11 @@
     <string name="update_rate_limit">GitHub’s request limit was reached. Check the releases page for the latest version.</string>
     <string name="update_retry">Try again</string>
     <string name="update_no_browser">No app can open the GitHub release page.</string>
-    <string name="license_title">Open-source license</string>
+    <string name="license_title">Open-source licence</string>
     <string name="github_project">GitHub project page</string>
-    <string name="license_summary">This module’s original code is licensed under GNU GPL version 3 only (GPL-3.0-only). You can use, modify and share it. If you distribute a modified APK, you must license it under GPLv3 and provide recipients with its complete corresponding source code under the terms of the license.\n\nThe source for each official APK is available under “Source code” on its GitHub release page. Third-party components and artwork retain their own licenses.</string>
-    <string name="license_full">Read full license</string>
-    <string name="license_unavailable">The license text could not be read from the APK.</string>
+    <string name="license_summary">This module’s original code is licensed under GNU GPL version 3 only (GPL-3.0-only). You can use, modify and share it. If you share a modified APK, you must do so under the same licence and provide the complete corresponding source code to everyone who receives it.\n\nThe source for each official APK is available under “Source code” on its GitHub release page. Third-party components and artwork retain their own licences.</string>
+    <string name="license_full">Read the full licence</string>
+    <string name="license_unavailable">Couldn’t read the licence text from the APK.</string>
     <string name="open_picker">Open picker</string>
     <string name="open_panel">Open panel</string>
     <string name="replace_accessible">Replace the system shortcut for %1$s</string>
@@ -143,17 +143,17 @@
     <string name="unreadable">Unavailable</string>
     <string name="control_ready">SystemUI control channel is ready</string>
     <string name="graph_missing">SystemUI dependency graph unavailable. Check the module scope and restart System UI.</string>
-    <string name="internet_open">Internet: requested the AOSP dialog</string>
+    <string name="internet_open">Internet: requested the AOSP panel</string>
     <string name="bt_denied">Bluetooth configuration is restricted for this user</string>
-    <string name="bt_open">Bluetooth: requested the AOSP dialog</string>
-    <string name="media_open">Media output: requested the AOSP dialog</string>
+    <string name="bt_open">Bluetooth: requested the AOSP panel</string>
+    <string name="media_open">Media output: requested the AOSP panel</string>
     <string name="auto_disabled">Could not open the AOSP panel. Its replacement was turned off. You can copy the log from Diagnostics.</string>
-    <string name="cleanup_error">Could not clean up the dialog</string>
+    <string name="cleanup_error">Could not clear the panel after use</string>
     <string name="status_native_haptics">AOSP</string>
     <string name="status_header">SystemUI: connected\nDependency graph: %1$s</string>
     <string name="available">Available</string>
     <string name="missing">Unavailable</string>
-    <string name="status_hooks">Wi-Fi shortcut: %1$s\nDetail panels: %2$s\nMedia: %3$s\nOOS settings links: %4$s\nMobile data switching: %5$s\nDo Not Disturb: %6$s\nAOSP notification controls: %7$s\nFlashlight brightness: %8$s\nPrivacy indicator: %9$s\nUser switcher: %10$s</string>
+    <string name="status_hooks">Wi-Fi shortcut: %1$s\nDetail panels: %2$s\nMedia: %3$s\nOOS settings links: %4$s\nMobile data switching: %5$s\nDo Not Disturb: %6$s\nAOSP notification controls: %7$s\nTorch brightness: %8$s\nPrivacy indicator: %9$s\nUser switcher: %10$s</string>
     <string name="last_result">Latest result: %1$s</string>
     <string name="wifi_pause">Mobile data: requested a pause in Wi-Fi auto-connect</string>
     <string name="wifi_create_error">Could not create WifiPickerTracker</string>
@@ -161,10 +161,10 @@
     <string name="wifi_count">Wi-Fi networks reported: %1$d</string>
     <string name="wifi_stop">Wi-Fi: tracker stopped</string>
     <string name="bt_model_error">Bluetooth ViewModel constructor mismatch</string>
-    <string name="torch_limited">The system is limiting flashlight brightness</string>
-    <string name="torch_retry">Flashlight brightness is restricted. Try again later.</string>
+    <string name="torch_limited">The system is limiting torch brightness</string>
+    <string name="torch_retry">Torch brightness is restricted. Try again later.</string>
     <string name="torch_unsupported">Camera2 brightness levels: %1$d. The brightness slider needs multiple levels.</string>
-    <string name="torch_open">Flashlight: opened the brightness slider. Camera2 brightness levels: %1$d</string>
+    <string name="torch_open">Torch: opened the brightness slider. Camera2 brightness levels: %1$d</string>
     <string name="ime_save_error">Could not save the previous keyboard picker setting</string>
     <string name="ime_write_error">Could not write the keyboard picker setting</string>
     <string name="ime_verify_error">The keyboard picker setting did not take effect</string>
@@ -187,7 +187,7 @@
     <string name="combined_desc">AOSP tiles and brightness slider in combined mode</string>
     <string name="qs_clock_seconds">Show seconds on the clock</string>
     <string name="oplus_haptics">Use OPlus haptics</string>
-    <string name="oplus_haptics_desc">For notification long presses, Quick Settings tiles and the brightness slider</string>
+    <string name="oplus_haptics_desc">Applies when you press and hold a notification, use Quick Settings tiles or adjust the brightness</string>
     <string name="qs_hide_estimate">Hide estimated battery time remaining</string>
     <string name="combined_unavailable">Factory hook unavailable</string>
     <string name="combined_waiting">Waiting for the QS factory</string>
@@ -201,7 +201,7 @@
     <string name="home_battery">AOSP battery icon</string>
     <string name="clipboard_overlay">AOSP clipboard preview</string>
     <string name="clipboard_sync_toast">Hide paste notices for App Services and Link to Windows</string>
-    <string name="lock_capsule_colors">Use a solid theme color for the notification pill at the bottom of the lock screen</string>
+    <string name="lock_capsule_colors">Use a solid theme colour for the notification pill at the bottom of the lock screen</string>
     <string name="lock_capsule_text">Use a consistent text size in lock screen pills</string>
     <string name="aosp_credential_bouncer">AOSP unlock screen</string>
     <string name="pin_auto_confirm">Auto-confirm PIN</string>
@@ -226,8 +226,8 @@
     <string name="bluetooth_scope_root_timeout">Applying the change took too long. Check that root access is allowed, then tap Restart settings apps, or restart your phone.</string>
     <string name="bluetooth_scope_root_failed">The change could not be applied automatically. Check root access and tap Restart settings apps, or restart your phone.</string>
     <string name="bluetooth_scope_retry">Continue setup</string>
-    <string name="launcher_icons">Refresh icon pack colors</string>
-    <string name="launcher_icons_desc">Match system colors and light or dark mode, including custom icons</string>
+    <string name="launcher_icons">Refresh icon pack colours</string>
+    <string name="launcher_icons_desc">Keep all icons, including custom icons, in sync with system colours and light or dark mode</string>
     <string name="launcher_shape">Home screen icon shape</string>
     <string name="launcher_presets">Also apply to default OPlus icons</string>
     <string name="system_icon_mask">Also apply to system icons</string>
@@ -263,8 +263,8 @@
     <string name="screenshot_restart_failed">Could not restart Screenshot. Check root access and try again.</string>
     <string name="native_recording">Screen record</string>
     <string name="native_recording_unavailable">AOSP screen recording is unavailable</string>
-    <string name="screenshot_trash_failed">Could not move this screenshot to trash</string>
-    <string name="screenshot_trash">Move screenshot to trash</string>
+    <string name="screenshot_trash_failed">Couldn’t move this screenshot to the bin</string>
+    <string name="screenshot_trash">Move screenshot to the bin</string>
     <string name="screenshot_show_mind_space">Show Mind Space</string>
     <string name="screenshot_show_delete">Show delete button</string>
     <string name="feature_status">Feature status</string>
@@ -280,7 +280,7 @@
     <string name="backup_connect">Wait for System UI to connect and finish saving changes.</string>
     <string name="export_settings">Back up</string>
     <string name="import_settings">Restore</string>
-    <string name="restore_confirm">Replace current settings with this backup? You may need to add scopes or restart System UI afterward.</string>
+    <string name="restore_confirm">Replace current settings with this backup? You may need to add scopes or restart System UI afterwards.</string>
     <string name="backup_done">Settings backed up</string>
     <string name="backup_failed">Couldn’t save the backup.</string>
     <string name="backup_invalid">Can’t read this backup. Check the file and version.</string>

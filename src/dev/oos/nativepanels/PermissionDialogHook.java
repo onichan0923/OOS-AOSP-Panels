@@ -48,7 +48,7 @@ final class PermissionDialogHook {
         });
     // LayoutInflater.from is small enough to have been inlined into this caller.
     if (!module.deoptimize(createView))
-      module.log(Log.WARN, "OOSNativePanels", "Permission view deoptimization unavailable", null);
+      module.log(Log.WARN, "OOSNativePanels", "Permission view deoptimisation unavailable", null);
     module.hook(createView).setId("native-panels:permission-view")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(c -> {
           Activity activity = (Activity)activityField.get(c.getThisObject());
@@ -71,12 +71,12 @@ final class PermissionDialogHook {
             try { background = PermissionDialogColors.apply((View)view); }
             catch (RuntimeException failure) {
               // A cosmetic failure must not rerun the handler or interrupt its permission request.
-              warnOnce("background", "Permission dialog kept original background", failure);
+              warnOnce("background", "Permission prompt kept its original background", failure);
             }
           }
           reportLater(activity, "Package: " + activity.getPackageName()
               + "\nGrant UI: " + (applied ? "native APK resources" : "original (inflater not reached)")
-              + "\nDialog background: " + (background != null ? background : "unchanged"));
+              + "\nPrompt background: " + (background != null ? background : "unchanged"));
           return view;
         });
   }

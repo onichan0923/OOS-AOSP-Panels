@@ -227,9 +227,9 @@ final class ScreenshotTrash extends TextView {
         report(result);
         return;
       }
-      Log.w("Shirasagi", "Screenshot trash verification: " + result);
+      Log.w("Shirasagi", "Screenshot bin check: " + result);
     } catch (RuntimeException error) {
-      Log.w("Shirasagi", "Screenshot trash update: " + error.getClass().getSimpleName());
+      Log.w("Shirasagi", "Screenshot bin update: " + error.getClass().getSimpleName());
     }
     // A denied or ignored direct update must not turn into a permanent delete.
     try {
@@ -253,7 +253,7 @@ final class ScreenshotTrash extends TextView {
   }
 
   private void failed(String reason) {
-    Log.w("Shirasagi", "Screenshot trash failed: " + reason);
+    Log.w("Shirasagi", "Failed to move screenshot to the bin: " + reason);
     ForkJoinPool.commonPool().execute(() -> report(reason.endsWith("timeout") ? Result.TIMEOUT : Result.FAILED));
     Toast.makeText(getContext().getApplicationContext(), failure, Toast.LENGTH_SHORT).show();
   }

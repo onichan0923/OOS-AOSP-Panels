@@ -58,7 +58,7 @@ final class SystemIconMaskHook implements SharedPreferences.OnSharedPreferenceCh
         watchRemoval(context);
         connect(0);
       } catch (RuntimeException | LinkageError error) {
-        Log.w(TAG, "Cannot initialize icon mask", error);
+        Log.w(TAG, "Cannot initialise icon mask", error);
       }
     });
   }

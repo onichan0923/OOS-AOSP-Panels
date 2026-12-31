@@ -44,7 +44,7 @@ public final class PermissionDialogSettingsProvider extends ContentProvider {
       if (extras != null) PermissionDialogSettings.remember(getContext(), extras.getString("report"));
       return Bundle.EMPTY;
     }
-    throw new IllegalArgumentException("Unknown permission dialog settings method");
+    throw new IllegalArgumentException("Unknown permission prompt settings method");
   }
 
   @Override public String getType(Uri uri) { return null; }

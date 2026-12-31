@@ -162,7 +162,7 @@ final class ShadeBattery {
       case "getGlyph-0d7_KjU" -> method.invoke(nativeColors);
       case "equals" -> proxy == args[0];
       case "hashCode" -> System.identityHashCode(proxy);
-      case "toString" -> "QS battery colors";
+      case "toString" -> "QS battery colours";
       default -> method.invoke(nativeColors, args);
     });
     themedPalettes.put(nativeColors.getClass(), colors);

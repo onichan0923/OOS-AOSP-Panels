@@ -747,7 +747,7 @@ public class ScreenshotPreviewTest {
       assertTrue(CombinedQsSettings.setEnabled(app, CombinedQsSettings.HIDE_MIND_SPACE, false));
       assertFalse(provider.call(key, null, null).getBoolean(CombinedQsSettings.HIDE_MIND_SPACE, true));
       provider.call(key, "TRASHED", null);
-      assertEquals("\nScreenshot trash: TRASHED", ScreenshotSettingsProvider.diagnostic(app));
+      assertEquals("\nScreenshot bin: MOVED", ScreenshotSettingsProvider.diagnostic(app));
       assertThrows(IllegalArgumentException.class, () -> provider.call(key, "file:///private", null));
       assertThrows(IllegalArgumentException.class, () -> provider.call(CombinedQsSettings.LAUNCHER_ICONS, null, null));
       ShadowBinder.setCallingUid(10612);

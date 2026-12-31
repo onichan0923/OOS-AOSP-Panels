@@ -22,7 +22,7 @@ The module does not instantiate that obfuscated class or launch an unexported Ac
 
 Hook scope: InternetDetailsContentController.startActivity(Intent,View), only when its callback belongs to our InternetDialogManager.
 Only NETWORK_PROVIDER_SETTINGS and WIFI_DETAILS_SETTINGS are rewritten.
-Original source View and startActivity implementation still perform dialog transitions and keyguard-aware launching.
+Original source View and startActivity implementation still handle panel transitions and keyguard-aware launching.
 Missing selection falls back to OOS Wi-Fi list; no attempt to guess a network.
 User confirmed version 0.2.1 panel functionality and OOS navigation. Internet navigation routing is unchanged in 0.3.0.
 

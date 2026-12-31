@@ -178,9 +178,9 @@ public class ChannelPanelTest {
     try (var host = new TestSystemUiReceiver()) {
       host.preferences.edit().putBoolean("channels", true).apply();
       ChannelPanel panel = host.runtime.channels;
-      panel.installFailed(new NoSuchMethodException("No compatible notification popup action"));
+      panel.installFailed(new NoSuchMethodException("No compatible notification pop-up action"));
       assertTrue(panel.report().contains("hook=unavailable enabled=true presses=0"));
-      assertTrue(panel.report().contains("NoSuchMethodException: No compatible notification popup action"));
+      assertTrue(panel.report().contains("NoSuchMethodException: No compatible notification pop-up action"));
       Intent set = new Intent().putExtra("command", "set").putExtra("feature", "channels");
       var reply = host.runtime.handleCommand(set.putExtra("enabled", true));
       assertEquals(Protocol.UNAVAILABLE, reply.code());

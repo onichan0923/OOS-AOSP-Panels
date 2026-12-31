@@ -219,7 +219,7 @@ final class LockscreenOverflow {
         && doze.getFloat(env) == 0 && opening.getFloat(env) == 0 && center.progress(list) <= 0;
   }
 
-  String report() { return "Lock overflow: hook=" + ready + " center=" + (center != null)
+  String report() { return "Lock overflow: hook=" + ready + " centre=" + (center != null)
       + " scale=" + (scaleY != null) + " peak=" + peak + " last=" + last; }
 
   // DynamicStackAlgorithm requests a scale before it computes how much of the

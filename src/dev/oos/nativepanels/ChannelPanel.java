@@ -63,10 +63,10 @@ final class ChannelPanel {
       try {
         if (Modifier.isStatic(done.getDeclaredMethod("invoke").getModifiers())) continue;
       } catch (NoSuchMethodException absent) { continue; }
-      if (match != null) throw new NoSuchMethodException("Ambiguous notification popup actions" + signatures(methods, row));
+      if (match != null) throw new NoSuchMethodException("Ambiguous notification pop-up actions" + signatures(methods, row));
       match = new PopupAction(method, rowIndex, flagIndex, doneIndex);
     }
-    if (match == null) throw new NoSuchMethodException("No compatible notification popup action" + signatures(methods, row));
+    if (match == null) throw new NoSuchMethodException("No compatible notification pop-up action" + signatures(methods, row));
     return match;
   }
 

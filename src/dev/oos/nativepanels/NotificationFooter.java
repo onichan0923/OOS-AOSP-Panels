@@ -73,5 +73,5 @@ final class NotificationFooter {
 
   Object notificationHook() { return colors.notificationHook(); }
   String state() { return state; }
-  String report() { return state + " colors=" + colors.status() + spacing.status(); }
+  String report() { return state + " colours=" + colors.status() + spacing.status(); }
 }
