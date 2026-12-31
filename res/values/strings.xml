@@ -21,9 +21,10 @@
     <string name="intro_use_anyway">Use anyway</string>
     <string name="intro_warning_message">The current system version has not been tested. Some features may not work as expected.</string>
     <string name="help_scope">Tested only on the global version of ColorOS 17. Only the Classic Quick Settings layout is supported.</string>
-    <string name="help_companions">We recommend using Shirasagi with Material You for ColorOS and COUI Expressive.</string>
+    <string name="help_companions">We recommend using Shirasagi with Material You for ColorOS, COUI Expressive, and ColorOS Notification Icon Enhancer.</string>
     <string name="help_myfc" translatable="false">MYFC</string>
     <string name="help_coe" translatable="false">COE</string>
+    <string name="help_coloros_notify_icon" translatable="false">ColorOSNotifyIcon</string>
     <string name="help_telegram">Open the %1$s group on Telegram</string>
     <string name="help_link_failed">No app can open this link.</string>
     <string name="connect">Connect to System UI</string>

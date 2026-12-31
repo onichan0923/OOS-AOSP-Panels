@@ -194,6 +194,7 @@ public class ReleaseDialogsTest {
       ShadowLooper.idleMainLooper();
       AlertDialog restored = dialog(ui.get(), HelpDialog.TAG);
       assertCommunityLink(ui.get(), restored, R.id.help_coe, "https://t.me/couiexpressive");
+      assertCommunityLink(ui.get(), restored, R.id.help_coloros_notify_icon, "https://t.me/XiaofangInternet");
       restored.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
       ShadowLooper.idleMainLooper();
       assertFalse(restored.isShowing());

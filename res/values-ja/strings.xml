@@ -21,7 +21,7 @@
     <string name="intro_use_anyway">それでも使用する</string>
     <string name="intro_warning_message">現在のシステムバージョンでは動作を確認していません。一部の機能が正しく動作しない可能性があります。</string>
     <string name="help_scope">動作確認は ColorOS 17 のグローバル版でのみ行っています。クイック設定は「クラシック」のみに対応しています。</string>
-    <string name="help_companions">Material You for ColorOS と COUI Expressive の併用をおすすめします。</string>
+    <string name="help_companions">Material You for ColorOS、COUI Expressive、ColorOS Notification Icon Enhancer との併用をおすすめします。</string>
     <string name="help_telegram">%1$s のグループを Telegram で開く</string>
     <string name="help_link_failed">このリンクを開けるアプリがありません。</string>
     <string name="connect">システム UI に接続</string>

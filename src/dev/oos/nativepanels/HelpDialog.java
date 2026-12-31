@@ -43,6 +43,7 @@ public final class HelpDialog extends DialogFragment {
     MainActivity.wrapText(body.findViewById(R.id.help_companions));
     link(body.findViewById(R.id.help_myfc), "https://t.me/+6AnXLj3reLI3ZWRl");
     link(body.findViewById(R.id.help_coe), "https://t.me/couiexpressive");
+    link(body.findViewById(R.id.help_coloros_notify_icon), "https://t.me/XiaofangInternet");
     return dialog.setTitle(R.string.help_title)
         .setView(body)
         .setPositiveButton(R.string.close, null)

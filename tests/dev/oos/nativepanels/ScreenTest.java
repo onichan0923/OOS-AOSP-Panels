@@ -1042,7 +1042,8 @@ public class ScreenTest {
       assertNotNull(findText(panel, activity.getString(R.string.help_title)));
       assertNotNull(findText(panel, activity.getString(R.string.help_scope)));
       assertNotNull(findText(panel, activity.getString(R.string.help_companions)));
-      for (String label : new String[]{"MYFC", "COE"}) {
+      assertTrue(activity.getString(R.string.help_companions).contains("ColorOS Notification Icon Enhancer"));
+      for (String label : new String[]{"MYFC", "COE", "ColorOSNotifyIcon"}) {
         MaterialButton link = (MaterialButton)findText(panel, label);
         assertNotNull(link);
         assertNotNull(link.getIcon());
@@ -1058,6 +1059,7 @@ public class ScreenTest {
       captureLayout(panel, "help-" + tag + ".png");
       assertLabelsFit(panel.findViewById(R.id.help_myfc));
       assertLabelsFit(panel.findViewById(R.id.help_coe));
+      assertLabelsFit(panel.findViewById(R.id.help_coloros_notify_icon));
       assertDialogActions(notes, false);
       notes.dismiss();
       ShadowLooper.idleMainLooper();
