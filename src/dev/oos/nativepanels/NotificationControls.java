@@ -1,10 +1,13 @@
 package dev.oos.nativepanels;
 
 import android.content.Context;
+import android.content.res.Resources;
 import android.graphics.Path;
+import android.graphics.drawable.RippleDrawable;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageButton;
 import io.github.libxposed.api.XposedInterface;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
@@ -127,10 +130,42 @@ final class NotificationControls {
         || !(runtime.type(Kind.NORMAL.type).isInstance(view) || runtime.type(Kind.PARTIAL.type).isInstance(view)
         || runtime.type(Kind.CONVERSATION.type).isInstance(view))) return null;
     isolateEditor(view);
+    bindSettingsRipple(view, "info");
+    bindSettingsRipple(view, "app_settings");
     corners = NotificationControlCorners.bind(view, row, runtime.notificationFooter.notificationHook(), this::installClip);
     String type = view.getClass().getSimpleName();
     Method open = Reflect.method(manager.getClass(), "openGuts", View.class, int.class, int.class, contract);
     return new Request(manager, open, item, x, y, type);
+  }
+
+  // An unbounded auto-radius ripple projects behind NotificationGuts and spills past the card.
+  // Keep the original button and theme, matching SystemUI's partial-conversation gear.
+  static void bindSettingsRipple(View content, String name) {
+    int id = content.getResources().getIdentifier(name, "id", Protocol.TARGET);
+    if (id != 0 && content.findViewById(id) instanceof ImageButton button) fitSettingsRipple(button);
+  }
+
+  private static final View.OnLayoutChangeListener SETTINGS_LAYOUT =
+      (button, l, t, r, b, ol, ot, or, ob) -> fitSettingsRipple(button);
+
+  private static void fitSettingsRipple(View button) {
+    button.removeOnLayoutChangeListener(SETTINGS_LAYOUT);
+    if (!(button.getBackground() instanceof RippleDrawable ripple)
+        || ripple.getNumberOfLayers() != 0 || ripple.getRadius() != RippleDrawable.RADIUS_AUTO) return;
+    int radius = Math.min(button.getWidth(), button.getHeight()) / 2;
+    if (radius == 0) {
+      button.addOnLayoutChangeListener(SETTINGS_LAYOUT);
+      return;
+    }
+    try {
+      int id = button.getResources().getIdentifier("ripple_drawable_20dp", "drawable", Protocol.TARGET);
+      if (id != 0 && button.getContext().getDrawable(id) instanceof RippleDrawable small && small.getRadius() > 0)
+        radius = Math.min(radius, small.getRadius());
+    } catch (Resources.NotFoundException unavailable) {
+      // ROMs without this drawable use the largest circle inside the touch target.
+    }
+    ripple.mutate();
+    ripple.setRadius(radius);
   }
 
   private void isolateEditor(View content) throws Throwable {
