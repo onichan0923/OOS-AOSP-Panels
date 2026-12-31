@@ -161,6 +161,8 @@ final class CombinedTileClicks {
         if (route == Action.SYSTEM) return chain.proceed();
         Object from = icon ? null : chain.getArg(0);
         if (from == null) from = Reflect.call(tileVm, "getExpandable");
+        if (route == Action.PANEL || (recorder && route == Action.DETAIL_OPLUS && !keyguard))
+          layout.tileExits.track(from);
         try {
           // Keep keyguard toggles and detail requests on the public tile entry points.
           if (route == Action.DETAIL_OPLUS) Reflect.invoke(secondaryClick, backend, from);

@@ -11,6 +11,7 @@ import io.github.libxposed.api.XposedInterface;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.Collection;
 
 
 /** Bridges the stock QS composition and its host view in combined mode. */
@@ -18,6 +19,7 @@ final class ShadeLayout {
   private final PanelRuntime runtime;
   final NotificationStackScrim notificationScrim = new NotificationStackScrim();
   final CombinedTouch touch;
+  final TileDialogExit tileExits;
   final CombinedMedia media;
   final CombinedBrightness brightness;
   final QsContentPlacement placement = new QsContentPlacement();
@@ -44,6 +46,8 @@ final class ShadeLayout {
   ShadeLayout(PanelRuntime runtime) {
     this.runtime = runtime;
     touch = new CombinedTouch(runtime);
+    tileExits = new TileDialogExit(() -> (Collection<?>) Reflect.call(
+        runtime.provider("provideDialogTransitionAnimatorProvider"), "getOpenedDialogs"));
     media = new CombinedMedia(runtime, this);
     brightness = new CombinedBrightness(() -> {
       ShadeDecor owner = decor.get();
@@ -51,11 +55,13 @@ final class ShadeLayout {
     });
   }
   void select(Fragment fragment) {
+    tileExits.clear();
     selected = new WeakReference<>(fragment);
     panelWidth.reset();
   }
 
   void clear() {
+    tileExits.clear();
     runtime.settingsLaunch.reset();
     media.bind(null);
     touch.reset();
@@ -173,6 +179,8 @@ final class ShadeLayout {
           float shade = (Float)chain.getArg(1);
           float panel = runtime.combinedQs.expansion.panelFraction(shade);
           float scene = runtime.combinedQs.expansion.gridFraction(original, shade);
+          try { tileExits.expansion(shadeExpansion, shade, qsExpansion, scene); }
+          catch (Throwable unavailable) { warn(unavailable); }
           qsExpansion = runtime.settingsLaunch.sceneDuringExit(scene, shade);
           ShadeDecor current = decor.get();
           float hostTranslation = (Float) chain.getArg(2);
@@ -489,6 +497,7 @@ final class ShadeLayout {
       catch (ReflectiveOperationException | RuntimeException | LinkageError missing) { warn(missing); }
     }
     runtime.settingsLaunch.panelState(open, value, restricted);
+    if (open && (!value || restricted)) tileExits.clear();
     open = value;
     lockedShade = restricted;
     ShadeDecor owner = decor.get();
@@ -588,8 +597,11 @@ final class ShadeLayout {
 
   String report() {
     ShadeDecor current = decor.get();
-    return (current == null ? "QS layout: no frame" : current.report() + " qsExpansion=" + qsExpansion + panelWidth.report() + "\n" + touch.report() + "\n" + media.report() + "\nQS notification scrim: " + notificationScrim.report() + "\n" + runtime.settingsLaunch.report() + (warning.isEmpty() ? "" : "\nQS layout warning: " + warning))
-        + "\n" + brightness.report();
+    if (current == null) return "QS layout: no frame\n" + brightness.report();
+    return current.report() + " qsExpansion=" + qsExpansion + panelWidth.report()
+        + "\n" + touch.report() + "\n" + media.report() + "\nQS notification scrim: " + notificationScrim.report()
+        + "\n" + runtime.settingsLaunch.report() + " tileExitEnds=" + tileExits.finished()
+        + (warning.isEmpty() ? "" : "\nQS layout warning: " + warning) + "\n" + brightness.report();
   }
 
   boolean isEditing() throws ReflectiveOperationException {
