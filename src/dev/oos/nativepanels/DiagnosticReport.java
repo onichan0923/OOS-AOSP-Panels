@@ -23,6 +23,8 @@ final class DiagnosticReport {
       String oldLabel = "Notification channels: ";
       if (controls.startsWith(oldLabel)) controls = controls.substring(oldLabel.length());
       out.append(context.getString(R.string.channels)).append(": ").append(controls).append('\n');
+      if (data.has("notificationPrefs"))
+        out.append("SystemUI prefs: ").append(data.getString("notificationPrefs")).append('\n');
       for (String key : new String[] {"clipboard", "toasts", "overflow"})
         out.append(data.getString(key)).append('\n');
       if (data.has("credentials")) out.append(context.getString(R.string.aosp_credential_bouncer))

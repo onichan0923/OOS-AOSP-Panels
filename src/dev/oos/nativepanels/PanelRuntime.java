@@ -45,6 +45,7 @@ final class PanelRuntime {
   volatile boolean wifiHook, detailsHook, mediaHook, navigationHook, carrierHook, modesHook;
   private volatile Application app;
   private SharedPreferences prefs;
+  private volatile String firstNotificationPrefs;
   private ImeMenuStyle imeMenu;
   Object bluetoothModel;
   Object internetManager;
@@ -85,6 +86,16 @@ final class PanelRuntime {
   private final java.util.Set<String> failedInGrid = java.util.concurrent.ConcurrentHashMap.newKeySet();
   private boolean saved(String key) {
     return prefs != null && prefs.getBoolean(key, false);
+  }
+
+  private String notificationPrefs() {
+    return "channels=" + preferenceState("channels") + " lock_overflow=" + preferenceState(Protocol.LOCK_OVERFLOW);
+  }
+
+  private String preferenceState(String key) {
+    if (prefs == null) return "unavailable";
+    if (!prefs.contains(key)) return "unset";
+    return saved(key) ? "on" : "off";
   }
 
   boolean locked() {
@@ -185,6 +196,8 @@ final class PanelRuntime {
     if (Protocol.RECORD_TILE.equals(intent.getStringExtra("command")))
       return new RuntimeReply(NativeRecording.command(this, intent.getBooleanExtra("click", false)),
           NativeRecording.tileLabel(app), Bundle.EMPTY, null);
+    // Capture only on the first settings request, before a set or restore can replace the evidence.
+    if (firstNotificationPrefs == null) firstNotificationPrefs = notificationPrefs();
     int code = 1;
     refreshCommandResources(app, intent.getStringExtra("locales"));
     String command = intent.getStringExtra("command");
@@ -644,6 +657,8 @@ final class PanelRuntime {
               .put(navigationHook).put(carrierHook).put(modesHook).put(channelsHook)
               .put(flashlightHook).put(privacyHook).put(detailsHook && users.ready))
           .put("channels", channels.report())
+          .put("notificationPrefs", "first(" + (firstNotificationPrefs == null ? "pending" : firstNotificationPrefs)
+              + ") now(" + notificationPrefs() + ")")
           .put("clipboard", clipboard.report())
           .put("toasts", clipboardToasts.report())
           .put("credentials", credentialBouncer.report())

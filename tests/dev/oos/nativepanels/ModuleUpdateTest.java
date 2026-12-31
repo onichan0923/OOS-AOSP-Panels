@@ -99,6 +99,31 @@ public class ModuleUpdateTest {
     }
   }
 
+  @Test public void distinguishesMissingAndDisabledNotificationSettingsWithoutChangingThem() throws Exception {
+    try (TestSystemUiReceiver host = new TestSystemUiReceiver()) {
+      host.runtime.channelsHook = true;
+      host.runtime.overflow.ready = true;
+      var app = RuntimeEnvironment.getApplication();
+      host.preferences.edit().remove("channels").putBoolean(Protocol.LOCK_OVERFLOW, false).commit();
+      Intent status = new Intent().putExtra("command", "status");
+      SystemUiStartupSettings.include(app, status);
+      var before = host.preferences.getAll();
+      RuntimeReply first = host.runtime.handleCommand(status);
+      assertEquals(before, host.preferences.getAll());
+      for (String key : new String[]{"channels", Protocol.LOCK_OVERFLOW}) {
+        assertFalse(first.values().getBoolean(key));
+        assertTrue(first.values().getBundle(Protocol.AVAILABLE).getBoolean(key));
+        assertEquals(1, host.runtime.handleCommand(new Intent().putExtra("command", "set")
+            .putExtra("feature", key).putExtra("enabled", true)).code());
+      }
+      RuntimeReply next = host.runtime.handleCommand(status);
+      assertTrue(next.values().getBoolean("channels"));
+      assertTrue(next.values().getBoolean(Protocol.LOCK_OVERFLOW));
+      assertTrue(DiagnosticReport.render(app, next.report()).contains(
+          "SystemUI prefs: first(channels=unset lock_overflow=off) now(channels=on lock_overflow=on)"));
+    }
+  }
+
   @Test public void staleOrPartialStatusCannotBeMistakenForLiveSettings() throws Exception {
     try (TestSystemUiReceiver host = new TestSystemUiReceiver()) {
       Bundle state = host.runtime.handleCommand(new Intent().putExtra("command", "status")).values();
