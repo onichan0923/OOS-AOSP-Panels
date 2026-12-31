@@ -285,6 +285,7 @@ public class ScreenTest {
       assertEquals("Ko-fi", kofi.getText().toString());
       assertEquals(wechat.getWidth(), kofi.getWidth(), 1);
       assertEquals(wechat.getTop(), kofi.getTop());
+      assertEquals(wechat.getBottom(), kofi.getBottom());
       for (MaterialButton button : new MaterialButton[]{wechat, kofi}) {
         assertTrue(button.getStrokeWidth() > 0);
         assertNotNull(button.getIcon());
