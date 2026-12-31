@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="preview/shirasagi.svg" width="160" height="160" alt="Shirasagi app icon">
+  <img src=".github/shirasagi.svg" width="160" height="160" alt="Shirasagi app icon">
 </p>
 
 <h1 align="center">Shirasagi · OPlus AOSP Panels</h1>

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="preview/shirasagi.svg" width="160" height="160" alt="Shirasagi 應用程式圖示">
+  <img src=".github/shirasagi.svg" width="160" height="160" alt="Shirasagi 應用程式圖示">
 </p>
 
 <h1 align="center">Shirasagi・歐加 AOSP 面板</h1>

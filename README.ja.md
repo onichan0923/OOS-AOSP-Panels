@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="preview/shirasagi.svg" width="160" height="160" alt="しらさぎのアプリアイコン">
+  <img src=".github/shirasagi.svg" width="160" height="160" alt="しらさぎのアプリアイコン">
 </p>
 
 <h1 align="center">しらさぎ・OPlus AOSP パネル</h1>
