@@ -8,6 +8,7 @@ import android.view.View;
 import io.github.libxposed.api.XposedInterface;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -26,15 +27,56 @@ final class PermissionDialogHook {
     this.loader = loader;
   }
 
-  void install() throws ReflectiveOperationException {
+  record Binding(Field activity, Method createView) {
+    static Binding resolve(PermissionControllerHost host, Class<?> handler, Class<?> grantActivity)
+        throws ReflectiveOperationException {
+      Field field = activityField(host, handler, grantActivity);
+      Method create;
+      try { create = handler.getDeclaredMethod("createView"); }
+      catch (NoSuchMethodException missing) {
+        if (host != PermissionControllerHost.ANDROID) throw missing;
+        create = Reflect.uniqueMethod(handler, method -> Modifier.isPublic(method.getModifiers())
+            && !method.isSynthetic() && !method.isBridge() && isViewFactory(method));
+      }
+      if (!isViewFactory(create))
+        throw new NoSuchMethodException("Unsupported permission grant view signature");
+      return new Binding(field, create);
+    }
+
+    private static Field activityField(PermissionControllerHost host, Class<?> handler, Class<?> activity)
+        throws NoSuchFieldException {
+      Field named = Reflect.optionalField(handler, "mActivity");
+      if (named != null && holdsActivity(named, activity)) return named;
+      Field match = null;
+      if (host == PermissionControllerHost.ANDROID) {
+        for (Field field : handler.getDeclaredFields()) {
+          if (field.isSynthetic() || !holdsActivity(field, activity)) continue;
+          if (match != null) throw new NoSuchFieldException("Ambiguous grant activity");
+          match = field;
+        }
+      }
+      if (match == null) throw new NoSuchFieldException("Missing grant activity");
+      match.setAccessible(true);
+      return match;
+    }
+
+    private static boolean holdsActivity(Field field, Class<?> activity) {
+      return !Modifier.isStatic(field.getModifiers()) && Activity.class.isAssignableFrom(field.getType())
+          && field.getType().isAssignableFrom(activity);
+    }
+
+    private static boolean isViewFactory(Method method) {
+      return !Modifier.isStatic(method.getModifiers()) && !Modifier.isAbstract(method.getModifiers())
+          && method.getParameterCount() == 0 && View.class.isAssignableFrom(method.getReturnType());
+    }
+  }
+
+  void install(PermissionControllerHost host) throws ReflectiveOperationException {
     Class<?> activityType = Class.forName(UI + "GrantPermissionsActivity", false, loader);
     Class<?> handlerType = Class.forName(UI + "handheld.GrantPermissionsViewHandlerImpl", false, loader);
-    Field activityField = Reflect.field(handlerType, "mActivity");
-    Method createView = handlerType.getDeclaredMethod("createView");
-    if (!Activity.class.isAssignableFrom(activityType)
-        || !Activity.class.isAssignableFrom(activityField.getType())
-        || !View.class.isAssignableFrom(createView.getReturnType()))
-      throw new NoSuchMethodException("Unsupported permission grant view signature");
+    Binding binding = Binding.resolve(host, handlerType, activityType);
+    Field activityField = binding.activity();
+    Method createView = binding.createView();
 
     Method from = LayoutInflater.class.getMethod("from", Context.class);
     module.hook(from).setId("native-panels:permission-inflater")
@@ -62,8 +104,7 @@ final class PermissionDialogHook {
             reportLater(activity, "Grant UI: original\n" + failure);
             return c.proceed();
           }
-          // The unmodified handler chooses its layout and binds the original result
-          // listener, SecureButtons, location controls and grant/deny actions.
+          // The handler runs exactly once and binds all listeners and permission decisions.
           Object view = inflation.run(activity, presentation, c::proceed);
           boolean applied = view instanceof View root && root.getResources() == presentation.getResources();
           String background = null;
@@ -74,8 +115,12 @@ final class PermissionDialogHook {
               warnOnce("background", "Permission prompt kept its original background", failure);
             }
           }
+          String fallback = host == PermissionControllerHost.ANDROID
+              ? "original (no matching inflation)" : "original (inflater not reached)";
           reportLater(activity, "Package: " + activity.getPackageName()
-              + "\nGrant UI: " + (applied ? "native APK resources" : "original (inflater not reached)")
+              + (host == PermissionControllerHost.ANDROID
+                  ? "\nGrant handler: " + activityField.getName() + "/" + createView.getName() : "")
+              + "\nGrant UI: " + (applied ? "native APK resources" : fallback)
               + "\nPrompt background: " + (background != null ? background : "unchanged"));
           return view;
         });

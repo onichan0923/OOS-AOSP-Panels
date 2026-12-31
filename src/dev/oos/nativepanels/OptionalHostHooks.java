@@ -29,8 +29,9 @@ final class OptionalHostHooks {
       }
       return;
     }
-    if (PermissionControllerHost.forPackage(packageName) != null) {
-      module.installPart("permission-dialogs", () -> new PermissionDialogHook(module, loader).install());
+    PermissionControllerHost controller = PermissionControllerHost.forPackage(packageName);
+    if (controller != null) {
+      module.installPart("permission-dialogs", () -> new PermissionDialogHook(module, loader).install(controller));
       return;
     }
     if (BluetoothDetailsSettings.SETTINGS_PACKAGE.equals(packageName)) {

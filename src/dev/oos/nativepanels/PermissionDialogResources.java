@@ -25,9 +25,12 @@ final class PermissionDialogResources {
     Resources resources = isolated.getResources();
     if (resources == original || resources == activity.getApplicationContext().getResources())
       throw new IllegalStateException("Permission UI resources are not isolated");
-    // Google's manifest package differs from its original AOSP resource namespace.
-    requireStyle(resources, "PermissionGrantButtonExpressive");
-    requireStyle(resources, "PermissionGrantDialogMaterial3");
+    // Google uses the AOSP resource namespace. The Android host checks the actual
+    // grant layout and its controls instead, as some builds ship only one variant.
+    if (!PermissionControllerHost.ANDROID.packageName.equals(activity.getPackageName())) {
+      requireStyle(resources, "PermissionGrantButtonExpressive");
+      requireStyle(resources, "PermissionGrantDialogMaterial3");
+    }
     resources.addLoaders(loader(activity.getApplicationInfo().sourceDir));
     Resources.Theme theme = resources.newTheme();
     theme.setTo(activity.getTheme());

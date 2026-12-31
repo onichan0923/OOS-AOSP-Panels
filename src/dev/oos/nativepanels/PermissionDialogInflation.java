@@ -22,7 +22,9 @@ final class PermissionDialogInflation {
 
   LayoutInflater select(Context source, LayoutInflater original) {
     Window window = current.get();
-    return window != null && window.source() == source
-        ? original.cloneInContext(window.presentation()) : original;
+    if (window == null || window.source() != source) return original;
+    LayoutInflater isolated = original.cloneInContext(window.presentation());
+    return PermissionControllerHost.ANDROID.packageName.equals(source.getPackageName())
+        ? new PermissionGrantInflater(original, isolated) : isolated;
   }
 }
