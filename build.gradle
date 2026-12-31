@@ -19,8 +19,8 @@ android {
         applicationId 'dev.oos.nativepanels'
         minSdk 30
         targetSdk 35
-        versionCode 103
-        versionName '1.2.0'
+        versionCode 104
+        versionName '1.2.1'
         buildConfigField 'String', 'SYSTEM_UI_REVISION', '"' + systemUiRevision + '"'
     }
     androidResources { additionalParameters += ['--stable-ids', file('gradle/system-ui-ids.txt').absolutePath] }
