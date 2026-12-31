@@ -14,7 +14,7 @@ enum SettingsPage {
   LAUNCHER(R.string.section_launcher, R.string.summary_launcher, R.drawable.ic_apps,
       R.color.home_orange_icon, R.color.home_orange_background),
   ABOUT(R.string.section_about, R.string.summary_about, R.drawable.ic_app_info,
-      R.color.home_grey_icon, R.color.home_grey_background),
+      R.color.home_purple_icon, R.color.home_purple_background),
   DIAGNOSTICS(R.string.diagnostics);
 
   final int title, summary, icon, iconColor, iconBackground;

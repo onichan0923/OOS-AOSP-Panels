@@ -12,4 +12,6 @@
     <color name="home_grey_background">@color/m3_ref_palette_grey90</color>
     <color name="home_orange_icon">@color/m3_ref_palette_orange30</color>
     <color name="home_orange_background">@color/m3_ref_palette_orange90</color>
+    <color name="home_purple_icon">@color/m3_ref_palette_purple30</color>
+    <color name="home_purple_background">@color/m3_ref_palette_purple90</color>
 </resources>

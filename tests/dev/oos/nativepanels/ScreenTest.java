@@ -1298,13 +1298,17 @@ public class ScreenTest {
       int background = circle.getColor().getDefaultColor();
       int foreground = icon.getImageTintList().getDefaultColor();
       assertTrue(page.name(), androidx.core.graphics.ColorUtils.calculateContrast(foreground, background) >= 4.5);
-      backgrounds.add(background);
+      assertTrue(page.name(), backgrounds.add(background));
       if (page == SettingsPage.QUICK) {
         assertEquals(icon.getContext().getColor(dark ? com.google.android.material.R.color.m3_ref_palette_blue_variant80
             : com.google.android.material.R.color.m3_ref_palette_blue_variant90), background);
+      } else if (page == SettingsPage.ABOUT) {
+        assertEquals(icon.getContext().getColor(com.google.android.material.R.color.m3_ref_palette_purple30), foreground);
+        assertEquals(icon.getContext().getColor(dark ? com.google.android.material.R.color.m3_ref_palette_purple80
+            : com.google.android.material.R.color.m3_ref_palette_purple90), background);
       }
     }
-    assertEquals(5, backgrounds.size());
+    assertEquals(6, backgrounds.size());
   }
 
   private MaterialCardView itemFor(View v) {
