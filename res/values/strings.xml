@@ -61,9 +61,6 @@
     <string name="restart_share">Restart share panel</string>
     <string name="share_restart_failed">Could not restart the share panel. Check root access and try again.</string>
     <string name="permission_dialogs">AOSP permission prompts</string>
-    <string name="permission_unverified_title">Unverified feature</string>
-    <string name="permission_unverified_message">AOSP permission prompts have not been tested on the CN version. If a prompt looks wrong or does not appear, turn this feature off.</string>
-    <string name="permission_unverified_enable">Enable anyway</string>
     <string name="permission_controller_missing">Could not identify a supported system permission controller.</string>
     <string name="permission_dialogs_not_seen">No new permission prompts have been reported yet.</string>
     <string name="permission_scope_connecting">Connecting to LSPosed…</string>
@@ -87,14 +84,13 @@
     <string name="scope_settings">Settings and Wireless settings</string>
     <string name="scope_permission">Permission controller</string>
     <string name="scope_network">Network services</string>
-    <string name="restart_scopes_note">Only scopes granted in LSPosed can be restarted. To restart the System Framework, restart your phone.</string>
+    <string name="restart_scopes_note">Changes to the System Framework take effect after you restart your phone.</string>
     <string name="restart_batch_requested">Restart requested for all running processes</string>
     <string name="restart_host_requested">Restart requested</string>
     <string name="restart_idle">No selected process is running</string>
     <string name="restart_hosts_failed">Some processes could not be restarted. Check root access.</string>
     <string name="restart_ui">Restart System UI</string>
     <string name="restart_title">Restart System UI?</string>
-    <string name="restart_explain">The status bar and Quick Settings will briefly disappear. Grant root access the first time you restart.</string>
     <string name="cancel">Cancel</string>
     <string name="restart">Restart</string>
     <string name="installed_version">Version %1$s</string>

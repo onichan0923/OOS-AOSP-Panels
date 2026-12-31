@@ -23,7 +23,6 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.fragment.app.DialogFragment;
 import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.core.view.ViewCompat;
@@ -203,7 +202,6 @@ public final class MainActivity extends AppCompatActivity {
         || getSupportFragmentManager().isStateSaved()) return;
     var fragments = getSupportFragmentManager();
     if (fragments.findFragmentByTag(IntroWarning.TAG) != null
-        || fragments.findFragmentByTag(PermissionWarning.TAG) != null
         || fragments.findFragmentByTag(HelpDialog.TAG) != null
         || fragments.findFragmentByTag(LauncherShapeDialog.TAG) != null
         || fragments.findFragmentByTag(SupportDialog.TAG) != null
@@ -949,11 +947,9 @@ public final class MainActivity extends AppCompatActivity {
       request("set", key, checked);
       return;
     }
-    if (checked && CombinedQsSettings.PERMISSION_DIALOG.equals(key)
-        && permissionScope.host != PermissionControllerHost.GOOGLE) {
+    if (checked && CombinedQsSettings.PERMISSION_DIALOG.equals(key) && permissionScope.host == null) {
       updateState();
-      if (permissionScope.host == null) notice(R.string.permission_controller_missing);
-      else confirmPermissionController();
+      notice(R.string.permission_controller_missing);
       return;
     }
     if (checked && VpnSuggestionHook.KEY.equals(key) && !VpnSuggestionHook.supported(this)) {
@@ -984,42 +980,8 @@ public final class MainActivity extends AppCompatActivity {
     }
   }
 
-  private void confirmPermissionController() {
-    var fragments = getSupportFragmentManager();
-    if (!fragments.isStateSaved() && fragments.findFragmentByTag(PermissionWarning.TAG) == null)
-      new PermissionWarning().showNow(fragments, PermissionWarning.TAG);
-  }
-
-  public static final class PermissionWarning extends DialogFragment {
-    static final String TAG = "permission_warning";
-
-    @Override public android.app.Dialog onCreateDialog(Bundle state) {
-      return new MaterialAlertDialogBuilder(requireContext(), R.style.WarningDialog)
-          .setTitle(R.string.permission_unverified_title)
-          .setMessage(R.string.permission_unverified_message)
-          .setNegativeButton(R.string.cancel, null)
-          .setPositiveButton(R.string.permission_unverified_enable,
-              (dialog, which) -> ((MainActivity) requireActivity()).enableAndroidPermissionDialogs())
-          .create();
-    }
-  }
-
-  private void enableAndroidPermissionDialogs() {
-    if (permissionScope.host != PermissionControllerHost.ANDROID || restoring) return;
-    if (CombinedQsSettings.setEnabled(this, CombinedQsSettings.PERMISSION_DIALOG, true))
-      permissionScope.request();
-    else notice(R.string.combined_save_failed);
-    updateState();
-  }
-
-  String restoreMessage(Bundle copy) {
-    String message = getString(R.string.restore_confirm);
-    if (permissionScope.host == PermissionControllerHost.ANDROID
-        && copy.getBoolean(CombinedQsSettings.PERMISSION_DIALOG)
-        && !CombinedQsSettings.enabled(this, CombinedQsSettings.PERMISSION_DIALOG))
-      return message + "\n\n" + getString(R.string.permission_unverified_message);
-    return message;
-  }
+  /** Kept for saved activity state from versions with a CN permission warning. */
+  public static final class PermissionWarning extends RetiredDialog {}
 
   private void recheckMaskAfterChange() {
     handler.removeCallbacks(recheckMask);
@@ -1308,7 +1270,7 @@ public final class MainActivity extends AppCompatActivity {
         handler.post(() -> {
           if (isFinishing() || isDestroyed()) return;
           new MaterialAlertDialogBuilder(this).setTitle(R.string.import_settings)
-              .setMessage(restoreMessage(copy))
+              .setMessage(R.string.restore_confirm)
               .setPositiveButton(R.string.import_settings, (dialog, which) -> {
                 if (backupReady()) request(Protocol.RESTORE, null, false, copy);
               }).setNegativeButton(R.string.cancel, null).show();
@@ -1384,7 +1346,6 @@ public final class MainActivity extends AppCompatActivity {
     if (restarting) return;
     new MaterialAlertDialogBuilder(this)
         .setTitle(R.string.restart_title)
-        .setMessage(R.string.restart_explain)
         .setNegativeButton(R.string.cancel, null)
         .setPositiveButton(R.string.restart, (dialog, which) -> restartSystemUi())
         .show();

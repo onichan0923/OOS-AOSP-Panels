@@ -57,9 +57,6 @@
     <string name="restart_share">共有パネルを再起動</string>
     <string name="share_restart_failed">共有パネルを再起動できませんでした。ルート権限を確認してもう一度お試しください。</string>
     <string name="permission_dialogs">AOSP 権限ダイアログ</string>
-    <string name="permission_unverified_title">未検証の機能</string>
-    <string name="permission_unverified_message">中国版では AOSP 権限ダイアログの動作を確認していません。ダイアログが正しく表示されない場合は、この機能をオフにしてください。</string>
-    <string name="permission_unverified_enable">有効にする</string>
     <string name="permission_controller_missing">対応するシステムの権限コントローラを特定できませんでした。</string>
     <string name="permission_dialogs_not_seen">新しい権限ダイアログの記録はまだありません。</string>
     <string name="permission_scope_connecting">LSPosed に接続中…</string>
@@ -83,14 +80,13 @@
     <string name="scope_settings">設定とワイヤレス設定</string>
     <string name="scope_permission">権限コントローラ</string>
     <string name="scope_network">ネットワークサービス</string>
-    <string name="restart_scopes_note">LSPosed で許可したスコープを再起動できます。システムフレームワークには端末の再起動が必要です。</string>
+    <string name="restart_scopes_note">システムフレームワークへの変更は、端末の再起動後に反映されます。</string>
     <string name="restart_batch_requested">実行中の対象プロセスすべてに再起動をリクエストしました</string>
     <string name="restart_host_requested">再起動をリクエストしました</string>
     <string name="restart_idle">対象のプロセスは実行されていません</string>
     <string name="restart_hosts_failed">再起動できないプロセスがあります。root 権限を確認してください。</string>
     <string name="restart_ui">システム UI を再起動</string>
     <string name="restart_title">システム UI を再起動しますか？</string>
-    <string name="restart_explain">ステータスバーとクイック設定が一時的に消えます。初回は root 権限を許可してください。</string>
     <string name="cancel">キャンセル</string>
     <string name="restart">再起動</string>
     <string name="installed_version">バージョン %1$s</string>

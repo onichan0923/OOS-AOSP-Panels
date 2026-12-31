@@ -7,8 +7,6 @@ import android.content.Context;
 import android.os.Looper;
 import android.view.View;
 import android.widget.TextView;
-import androidx.appcompat.app.AlertDialog;
-import com.google.android.material.color.MaterialColors;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import java.util.ArrayList;
 import java.util.List;
@@ -509,31 +507,30 @@ public class PermissionDialogScopeTest {
     useApplicationScope();
   }
 
-  private AlertDialog warning(MainActivity activity) {
-    var fragment = (MainActivity.PermissionWarning) activity.getSupportFragmentManager()
-        .findFragmentByTag(MainActivity.PermissionWarning.TAG);
-    assertNotNull(fragment);
-    return (AlertDialog) fragment.requireDialog();
+  @Test public void restoredWarningClosesWithoutEnablingTheController() {
+    useAndroidController();
+    try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      var fragments = screen.get().getSupportFragmentManager();
+      var legacy = new MainActivity.PermissionWarning();
+      legacy.showNow(fragments, "permission_warning");
+      assertNull(legacy.getDialog());
+      ShadowLooper.idleMainLooper();
+      assertNull(fragments.findFragmentByTag("permission_warning"));
+      assertFalse(permissionSwitch(screen.get()).isChecked());
+      assertTrue(service.requests.isEmpty());
+      assertTrue(restarter.jobs.isEmpty());
+    }
   }
 
-  @Test public void androidControllerWarnsBeforeSavingAndTargetsOnlyTheSelectedPackage() {
+  @Test public void androidControllerRequestsOnlyItsOwnScopeImmediatelyAndWaitsForApproval() {
     useAndroidController();
     service.packages = List.of(PermissionControllerHost.GOOGLE.packageName);
     try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       permissionSwitch(screen.get()).performClick();
-      assertFalse(permissionSwitch(screen.get()).isChecked());
-      assertTrue(service.requests.isEmpty());
-      warning(screen.get()).getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
-      ShadowLooper.idleMainLooper();
-      assertFalse(CombinedQsSettings.enabled(context, CombinedQsSettings.PERMISSION_DIALOG));
-      assertTrue(service.requests.isEmpty());
-      permissionSwitch(screen.get()).performClick();
+      assertTrue(CombinedQsSettings.enabled(context, CombinedQsSettings.PERMISSION_DIALOG));
+      assertEquals(REQUESTING, scope.state());
+      assertEquals(1, service.requests.size());
       screen.recreate();
-      ShadowLooper.idleMainLooper();
-      var confirm = warning(screen.get()).getButton(AlertDialog.BUTTON_POSITIVE);
-      assertEquals(MaterialColors.getColor(confirm, androidx.appcompat.R.attr.colorError),
-          confirm.getBackgroundTintList().getDefaultColor());
-      confirm.performClick();
       ShadowLooper.idleMainLooper();
       assertTrue(permissionSwitch(screen.get()).isChecked());
       assertEquals(1, service.requests.size());
@@ -552,27 +549,21 @@ public class PermissionDialogScopeTest {
     }
   }
 
-  @Test public void androidWarnsOnEveryEnableButNotWhenReopeningAnEnabledSetting() {
+  @Test public void androidControllerWithScopeAppliesEachEnableWithoutAnotherPrompt() {
     useAndroidController();
     service.packages = List.of(PermissionControllerHost.ANDROID.packageName);
     setEnabled(true);
     try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       ShadowLooper.idleMainLooper();
       var activity = screen.get();
-      var copy = new android.os.Bundle();
-      copy.putBoolean(CombinedQsSettings.PERMISSION_DIALOG, true);
-      assertEquals(activity.getString(R.string.restore_confirm), activity.restoreMessage(copy));
-      assertNull(activity.getSupportFragmentManager().findFragmentByTag(MainActivity.PermissionWarning.TAG));
       assertTrue(permissionSwitch(activity).isChecked());
       assertTrue(restarter.jobs.isEmpty());
       for (int i = 0; i < 2; i++) {
         permissionSwitch(activity).performClick();
         assertFalse(permissionSwitch(activity).isChecked());
-        assertTrue(activity.restoreMessage(copy).contains(activity.getString(R.string.permission_unverified_message)));
-        permissionSwitch(activity).performClick();
-        assertFalse(permissionSwitch(activity).isChecked());
         assertEquals(i, restarter.jobs.size());
-        warning(activity).getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        permissionSwitch(activity).performClick();
+        assertTrue(permissionSwitch(activity).isChecked());
         ShadowLooper.idleMainLooper();
         assertTrue(service.requests.isEmpty());
         assertSame(PermissionControllerHost.ANDROID, restarter.target);
@@ -581,6 +572,20 @@ public class PermissionDialogScopeTest {
         ShadowLooper.idleMainLooper();
         assertTrue(permissionSwitch(activity).isChecked());
       }
+    }
+  }
+
+  @Test public void missingControllerCannotBeEnabledFromTheScreen() {
+    org.robolectric.Shadows.shadowOf(context.getPackageManager())
+        .removePackage(PermissionControllerHost.GOOGLE.packageName);
+    scope = new PermissionDialogScope(context, restarter);
+    useApplicationScope();
+    try (var screen = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      permissionSwitch(screen.get()).performClick();
+      assertFalse(permissionSwitch(screen.get()).isChecked());
+      assertFalse(CombinedQsSettings.enabled(context, CombinedQsSettings.PERMISSION_DIALOG));
+      assertTrue(service.requests.isEmpty());
+      assertTrue(restarter.jobs.isEmpty());
     }
   }
 

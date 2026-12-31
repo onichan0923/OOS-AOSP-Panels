@@ -87,7 +87,7 @@ public class PanelLanguagesTest {
       String term = tag.equals("zh-Hans") ? "原生" : "AOSP";
       for (int id : new int[]{R.string.app_name, R.string.combined_qs, R.string.combined_desc,
           R.string.home_battery, R.string.clipboard_overlay, R.string.screenshot_preview,
-          R.string.ime, R.string.permission_dialogs, R.string.permission_unverified_message, R.string.bluetooth_details,
+          R.string.ime, R.string.permission_dialogs, R.string.bluetooth_details,
           R.string.notification_footer, R.string.native_recording_unavailable, R.string.users_opened}) {
         String text = localized.getString(id);
         assertTrue(tag + " " + text, text.contains(term));

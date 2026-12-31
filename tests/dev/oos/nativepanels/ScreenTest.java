@@ -924,7 +924,13 @@ public class ScreenTest {
         decor.findViewWithTag("system_ui_status_card").performClick();
         AlertDialog dialog = (AlertDialog)ShadowDialog.getLatestDialog();
         assertNotNull(findText(dialog.getWindow().getDecorView(), activity.getString(R.string.restart_title)));
-        dialog.dismiss();
+        View message = dialog.findViewById(android.R.id.message);
+        assertTrue(message == null || !message.isShown());
+        assertEquals(activity.getString(R.string.restart),
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).getText().toString());
+        dialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
+        ShadowLooper.idleMainLooper();
+        assertFalse(dialog.isShowing());
         assertStatus(decor, R.string.restart_required);
         capture(decor, "home-restart.png");
         decor.findViewWithTag(CombinedQsSettings.HOME_BATTERY).performClick();
@@ -1161,11 +1167,13 @@ public class ScreenTest {
       assertTrue(dialog.isShowing());
       assertNotNull(findText(dialog.getWindow().getDecorView(), confirm));
       assertDialogActions(dialog, true);
+      View panelView = dialog.getWindow().getDecorView();
+      TextView message = (TextView)findText(panelView, activity.getString(R.string.restart_scopes_note));
+      assertNotNull(message);
+      assertLabelsFit(message);
       if ("ja".equals(tag)) {
-        View panelView = dialog.getWindow().getDecorView();
         captureLayout(panelView, "restart-ja.png");
         TextView title = (TextView)findText(panelView, confirm);
-        TextView message = (TextView)findText(panelView, activity.getString(R.string.restart_scopes_note));
         assertEquals(LineBreakConfig.LINE_BREAK_WORD_STYLE_PHRASE, title.getLineBreakWordStyle());
         assertEquals(LineBreakConfig.LINE_BREAK_WORD_STYLE_PHRASE, message.getLineBreakWordStyle());
       }

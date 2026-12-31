@@ -56,9 +56,6 @@
     <string name="restart_share">重新啟動分享面板</string>
     <string name="share_restart_failed">無法重新啟動分享面板，請檢查 Root 權限後重試。</string>
     <string name="permission_dialogs">AOSP 權限視窗</string>
-    <string name="permission_unverified_title">尚未驗證的功能</string>
-    <string name="permission_unverified_message">AOSP 權限視窗尚未在中國版系統上測試。若視窗未出現或顯示異常，請關閉這項功能。</string>
-    <string name="permission_unverified_enable">仍要啟用</string>
     <string name="permission_controller_missing">無法辨識支援的系統權限控制器。</string>
     <string name="permission_dialogs_not_seen">尚未收到新的權限視窗記錄。</string>
     <string name="permission_scope_connecting">正在連接 LSPosed…</string>
@@ -82,14 +79,13 @@
     <string name="scope_settings">設定與無線設定</string>
     <string name="scope_permission">權限控制器</string>
     <string name="scope_network">網路服務</string>
-    <string name="restart_scopes_note">可重啟已在 LSPosed 中授權的作用域。系統框架需要重新啟動手機才能生效。</string>
+    <string name="restart_scopes_note">對系統框架的修改需要重新啟動手機才能生效。</string>
     <string name="restart_batch_requested">已向所有執行中的目標程序送出重啟要求</string>
     <string name="restart_host_requested">已送出重啟要求</string>
     <string name="restart_idle">所選程序未在執行</string>
     <string name="restart_hosts_failed">部分程序未能重啟，請檢查 root 權限</string>
     <string name="restart_ui">重啟系統介面</string>
     <string name="restart_title">重啟系統介面？</string>
-    <string name="restart_explain">狀態列與快速設定會短暫消失後重新載入。首次使用需授予 root 權限。</string>
     <string name="cancel">取消</string>
     <string name="restart">重啟</string>
     <string name="installed_version">版本 %1$s</string>
