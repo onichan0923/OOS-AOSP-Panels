@@ -4,9 +4,8 @@ import android.app.Notification;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.graphics.drawable.Icon;
-import android.view.Gravity;
+import android.os.Looper;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import io.github.libxposed.api.XposedInterface.ExceptionMode;
 import java.lang.ref.WeakReference;
@@ -23,15 +22,18 @@ final class RecordingUi {
   private Class<?> active, countdown, recordingTimer;
   private boolean recording;
   private Method content, seconds, icon, chip;
-  private View host;
-  private Object current;
-  private final Runnable detach = this::remove;
+  private final RecordingChipHost chipHost;
+  private Object latestTimer;
+  private volatile String timerStatus = "idle";
   private volatile String status = "unavailable";
   private volatile int oldIcon, savedIcon, replaced;
   private volatile int carried, merged;
   private volatile String alertState = "unavailable";
 
-  RecordingUi(PanelRuntime runtime) { this.runtime = runtime; }
+  RecordingUi(PanelRuntime runtime) {
+    this.runtime = runtime;
+    chipHost = new RecordingChipHost(runtime.main);
+  }
 
   void resolveIcons(Context context) {
     var res = context.getResources();
@@ -65,7 +67,11 @@ final class RecordingUi {
   }
 
   void attach(View view) {
-    if (bar.get() != view) bar = new WeakReference<>(view);
+    bar = new WeakReference<>(view);
+    // The phone status bar can be recreated without a new recording event.
+    if (latestTimer != null) runtime.main.post(() -> {
+      if (latestTimer != null && bar.get() == view) update(latestTimer);
+    });
   }
 
   static boolean sameRecording(String recordingKey, String recorder, String shareKey, String sharing,
@@ -196,7 +202,7 @@ final class RecordingUi {
         });
   }
 
-  void installCountdown() throws ReflectiveOperationException {
+  void installChip() throws ReflectiveOperationException {
     Class<?> model = runtime.type(CHIPS + "model.OngoingActivityChipModel");
     active = runtime.type(model.getName() + "$Active");
     countdown = runtime.type(model.getName() + "$Content$Countdown");
@@ -209,8 +215,8 @@ final class RecordingUi {
             + "NotificationIconContainerViewBinder$IconViewStore"),
         runtime.type("androidx.compose.ui.Modifier"), runtime.type("androidx.compose.runtime.Composer"),
         int.class, int.class);
-    // OOS passes the real Countdown through this adapter, but only converts
-    // Timer content to a Live Alert. Observe the untouched model before conversion.
+    // OOS filters out the AOSP status bar chips on Fluid devices. The live alert
+    // adapter still receives the original timer, including its toolbar action.
     var ctor = runtime.type(LIVE + "LiveAlertChipModel$ScreenRecordChipModel").getDeclaredConstructor(
         runtime.type(LIVE + "OplusLiveAlertViewModel$OplusChipType"), model);
     runtime.module.hook(ctor).setId("native-panels:record-chip")
@@ -223,6 +229,40 @@ final class RecordingUi {
     status = "ready";
   }
 
+  void installTimerAlert() throws ReflectiveOperationException {
+    Class<?> model = runtime.type(CHIPS + "model.OngoingActivityChipModel");
+    Object inactive = runtime.type(model.getName() + "$Inactive").getConstructor(int.class).newInstance(1);
+    Method mode = runtime.type(LIVE + "LiveAlertChipModel$LiveAlertSbnChipModel").getDeclaredMethod("getMode");
+    // Let the adapter cancel only the duplicate live alert. If the native chip
+    // cannot be mounted, the original alert and its stop action remain available.
+    runtime.module.hook(mode).setId("native-panels:record-timer-alert")
+        .setExceptionMode(ExceptionMode.PROTECTIVE).intercept(c -> {
+          Object value = c.proceed();
+          if (Looper.myLooper() == runtime.main.getLooper() && chipHost.replacesAlert(value)
+              && !runtime.locked()) return inactive;
+          return value;
+        });
+    try {
+      runtime.module.deoptimize(runtime.type(LIVE + "OplusLiveAlertAdapter$bind$1$1$1$1")
+          .getDeclaredMethod("emit", Object.class, runtime.type("kotlin.coroutines.Continuation")));
+    } catch (ReflectiveOperationException ignored) {
+      // The name of this Kotlin collector varies between builds.
+    }
+  }
+
+  private boolean hasToolbar(Object value) throws Throwable {
+    if (!"ScreenRecord".equals(Reflect.call(value, "getKey"))) return false;
+    // The stock composable needs an IconViewStore for notification icons. The
+    // recorder supplies its own resource and an ExpandAction from SystemUI.
+    String model = CHIPS + "model.OngoingActivityChipModel$";
+    if (!runtime.type(model + "ChipIcon$SingleColorIcon").isInstance(icon.invoke(value))) return false;
+    Object action = Reflect.call(value, "getClickBehavior");
+    if (!runtime.type(model + "ClickBehavior$ExpandAction").isInstance(action)
+        || Reflect.call(action, "getOnClick") == null) return false;
+    Object features = runtime.provider("screenCaptureRecordFeaturesInteractorProvider");
+    return Boolean.TRUE.equals(Reflect.call(features, "isSmallScreenRecordingEnabled"));
+  }
+
   private void update(Object value) {
     try {
       Object body = active.isInstance(value) ? content.invoke(value) : null;
@@ -230,19 +270,31 @@ final class RecordingUi {
       recording = recordingTimer.isInstance(body);
       if (wasRecording != recording && (recording || !active.isInstance(value)))
         runtime.combinedQs.expansion.recordingChanged(recording);
-      // Countdown is the only iconless, noninteractive recording chip. All
-      // other states stay on the OEM path, including cancel and recording.
-      if (!countdown.isInstance(body) || (Long)seconds.invoke(body) <= 0 || icon.invoke(value) != null
-          || runtime.locked()) { remove(); return; }
+      latestTimer = null;
+      if (recording) {
+        if (!hasToolbar(value)) { chipHost.clear(); timerStatus = "system"; return; }
+        latestTimer = value;
+      } else {
+        timerStatus = "idle";
+        if (!countdown.isInstance(body) || (Long)seconds.invoke(body) <= 0
+            || icon.invoke(value) != null || runtime.locked()) { chipHost.clear(); return; }
+      }
       View root = bar.get();
-      if (root == null || !root.isAttachedToWindow()) { remove(); return; }
+      if (root == null || !root.isAttachedToWindow()) {
+        chipHost.clear();
+        if (recording) timerStatus = "waiting";
+        return;
+      }
       int id = root.getResources().getIdentifier("ongoing_activity_chip_primary", "id", Protocol.TARGET);
       View slot = id == 0 ? null : root.findViewById(id);
       if (slot == null || !(slot.getParent() instanceof LinearLayout row)
-          || !HomeStatusBattery.hasOwners(runtime, row)) { remove(); status = "no slot"; return; }
-      if (host != null && host.getParent() != row) remove();
-      if (host != null && current == value) return;
-      current = value;
+          || !HomeStatusBattery.hasOwners(runtime, row)) {
+        chipHost.clear();
+        if (recording) timerStatus = "no slot"; else status = "no slot";
+        return;
+      }
+      View host = chipHost.viewFor(row);
+      if (chipHost.showing(value)) return;
       Class<?> viewType = runtime.type("androidx.compose.ui.platform.ComposeView");
       if (host == null) host = (View)viewType.getConstructor(Context.class).newInstance(row.getContext());
       Class<?> two = runtime.type("kotlin.jvm.functions.Function2");
@@ -251,38 +303,25 @@ final class RecordingUi {
       Object render = Proxy.newProxyInstance(runtime.loader, new Class<?>[]{two}, (p, method, args) ->
           switch (method.getName()) {
             case "invoke" -> {
-              // IconViewStore is only read for notification icons, never a countdown.
+              // Preserve the original clock, click handling, accessibility and keyguard checks.
               chip.invoke(null, value, null, modifier, args[0], 0, 0);
               yield unit;
             }
             case "equals" -> p == args[0];
             case "hashCode" -> System.identityHashCode(p);
-            case "toString" -> "SystemUI recording countdown";
+            case "toString" -> "SystemUI recording chip";
             default -> throw new UnsupportedOperationException(method.getName());
           });
       viewType.getMethod("setContent", two).invoke(host, render);
-      if (host.getParent() == null) {
-        var params = new LinearLayout.LayoutParams(-2, -2);
-        params.gravity = Gravity.CENTER_VERTICAL;
-        row.addView(host, row.indexOfChild(slot), params);
-      }
-      status = "native";
-      // Cleanup only if the adapter disappears without sending a terminal state.
-      runtime.main.removeCallbacks(detach);
-      runtime.main.postDelayed(detach, 4500);
-    } catch (ReflectiveOperationException | RuntimeException unsupported) {
-      remove();
-      status = unsupported.getClass().getSimpleName();
+      chipHost.show(row, slot, host, value, recording);
+      if (recording) timerStatus = "native"; else status = "native";
+    } catch (Throwable unsupported) {
+      chipHost.clear();
+      String error = Reflect.unwrap(unsupported).getClass().getSimpleName();
+      if (recording) timerStatus = error; else status = error;
     }
   }
 
-  private void remove() {
-    runtime.main.removeCallbacks(detach);
-    if (host != null && host.getParent() instanceof ViewGroup parent) parent.removeView(host);
-    host = null;
-    current = null;
-  }
-
-  String report() { return "Recording: countdown=" + status + " savedIcons=" + replaced
+  String report() { return "Recording: countdown=" + status + " timer=" + timerStatus + " savedIcons=" + replaced
       + " restoredControls=" + carried + " mergedAlerts=" + merged + " pair=" + alertState; }
 }

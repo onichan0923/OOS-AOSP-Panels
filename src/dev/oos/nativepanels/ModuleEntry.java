@@ -59,7 +59,8 @@ public final class ModuleEntry extends XposedModule {
     // Start before the first lock screen when LSPosed already has a choice.
     if (runtime.credentialBouncer.readRemoteChoice(this) && Boolean.TRUE.equals(runtime.credentialBouncer.choice()))
       installPart("aosp-credential-bouncer", runtime.credentialBouncer::install);
-    installPart("record-countdown", runtime.recordingUi::installCountdown);
+    installPart("record-chip", runtime.recordingUi::installChip);
+    installPart("record-timer-alert", runtime.recordingUi::installTimerAlert);
     installPart("record-timer-copy", runtime.recordingUi::installTimerCopy);
     installPart("record-alerts", runtime.recordingUi::installAlerts);
     installPart("record-live-icon", runtime.recordingUi::installLiveIcon);
