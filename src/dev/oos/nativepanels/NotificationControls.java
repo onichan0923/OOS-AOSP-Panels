@@ -1,6 +1,7 @@
 package dev.oos.nativepanels;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.content.res.Resources;
 import android.graphics.Path;
 import android.graphics.drawable.RippleDrawable;
@@ -130,31 +131,47 @@ final class NotificationControls {
         || !(runtime.type(Kind.NORMAL.type).isInstance(view) || runtime.type(Kind.PARTIAL.type).isInstance(view)
         || runtime.type(Kind.CONVERSATION.type).isInstance(view))) return null;
     isolateEditor(view);
-    bindSettingsRipple(view, "info");
-    bindSettingsRipple(view, "app_settings");
+    bindHeaderRipples(view);
     corners = NotificationControlCorners.bind(view, row, runtime.notificationFooter.notificationHook(), this::installClip);
     String type = view.getClass().getSimpleName();
     Method open = Reflect.method(manager.getClass(), "openGuts", View.class, int.class, int.class, contract);
     return new Request(manager, open, item, x, y, type);
   }
 
-  // An unbounded auto-radius ripple projects behind NotificationGuts and spills past the card.
-  // Keep the original button and theme, matching SystemUI's partial-conversation gear.
-  static void bindSettingsRipple(View content, String name) {
-    int id = content.getResources().getIdentifier(name, "id", Protocol.TARGET);
-    if (id != 0 && content.findViewById(id) instanceof ImageButton button) fitSettingsRipple(button);
+  static void bindHeaderRipples(View content) {
+    Resources resources = content.getResources();
+    // The shade theme can supply an opaque highlight. Use SystemUI's own notification
+    // ripple on every bind, including fixed-radius buttons reused after a theme change.
+    ColorStateList colours = null;
+    int colour = resources.getIdentifier("notification_ripple_untinted_color", "color", Protocol.TARGET);
+    if (colour != 0) {
+      try { colours = content.getContext().getColorStateList(colour); }
+      catch (Resources.NotFoundException unavailable) { /* Keep the host theme. */ }
+    }
+    for (String name : new String[]{"info", "app_settings", "feedback"}) {
+      int id = resources.getIdentifier(name, "id", Protocol.TARGET);
+      if (id == 0 || !(content.findViewById(id) instanceof ImageButton button)
+          || !(button.getBackground() instanceof RippleDrawable ripple) || ripple.getNumberOfLayers() != 0)
+        continue;
+      if (colours != null) {
+        ripple.mutate();
+        ripple.setColor(colours);
+      }
+      fitHeaderRipple(button);
+    }
   }
 
-  private static final View.OnLayoutChangeListener SETTINGS_LAYOUT =
-      (button, l, t, r, b, ol, ot, or, ob) -> fitSettingsRipple(button);
+  // An unbounded auto-radius ripple projects behind NotificationGuts and spills past the card.
+  private static final View.OnLayoutChangeListener HEADER_LAYOUT =
+      (button, l, t, r, b, ol, ot, or, ob) -> fitHeaderRipple(button);
 
-  private static void fitSettingsRipple(View button) {
-    button.removeOnLayoutChangeListener(SETTINGS_LAYOUT);
+  private static void fitHeaderRipple(View button) {
+    button.removeOnLayoutChangeListener(HEADER_LAYOUT);
     if (!(button.getBackground() instanceof RippleDrawable ripple)
         || ripple.getNumberOfLayers() != 0 || ripple.getRadius() != RippleDrawable.RADIUS_AUTO) return;
     int radius = Math.min(button.getWidth(), button.getHeight()) / 2;
     if (radius == 0) {
-      button.addOnLayoutChangeListener(SETTINGS_LAYOUT);
+      button.addOnLayoutChangeListener(HEADER_LAYOUT);
       return;
     }
     try {

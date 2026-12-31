@@ -24,16 +24,22 @@ public class NotificationSettingsRippleTest {
     return new RippleDrawable(ColorStateList.valueOf(0x30808080), null, null);
   }
 
-  private static ImageButton gear(int nativeRadius) {
+  private static ImageButton gear(int nativeRadius, ColorStateList... palette) {
     Context app = RuntimeEnvironment.getApplication();
     Resources base = app.getResources();
     var res = new Resources(base.getAssets(), base.getDisplayMetrics(), base.getConfiguration()) {
       @Override public int getIdentifier(String name, String type, String pkg) {
         if (Protocol.TARGET.equals(pkg)) {
+          if (palette.length > 0 && "notification_ripple_untinted_color".equals(name) && "color".equals(type))
+            return 789;
           if ("info".equals(name) && "id".equals(type)) return 123;
           if ("ripple_drawable_20dp".equals(name) && "drawable".equals(type)) return 456;
         }
         return super.getIdentifier(name, type, pkg);
+      }
+
+      @Override public ColorStateList getColorStateList(int id, Theme theme) {
+        return id == 789 ? palette[0] : super.getColorStateList(id, theme);
       }
 
       @Override public Drawable getDrawable(int id, Theme theme) {
@@ -51,13 +57,35 @@ public class NotificationSettingsRippleTest {
     return button;
   }
 
+  @Test public void rebindsNotificationColoursWithoutReplacingTheRippleOrItsFixedRadius() {
+    var palette = new ColorStateList[]{ColorStateList.valueOf(0x28000000)};
+    var button = gear(40, palette);
+    var ripple = new RippleDrawable(ColorStateList.valueOf(Color.WHITE), null, null) {
+      ColorStateList applied;
+
+      @Override public void setColor(ColorStateList value) {
+        super.setColor(value);
+        applied = value;
+      }
+    };
+    ripple.setRadius(35);
+    button.setBackground(ripple);
+    NotificationControls.bindHeaderRipples(button);
+    assertSame(palette[0], ripple.applied);
+    palette[0] = ColorStateList.valueOf(0x30ffffff);
+    NotificationControls.bindHeaderRipples(button);
+    assertSame(palette[0], ripple.applied);
+    assertSame(ripple, button.getBackground());
+    assertEquals(35, ripple.getRadius());
+  }
+
   @Test public void usesHostRadiusAfterLayoutWithoutChangingHitAreaOrSharedState() {
     var button = gear(60);
     var original = ripple();
     var sibling = (RippleDrawable) original.getConstantState().newDrawable();
     button.setBackground(original);
     button.setPadding(48, 48, 48, 48);
-    NotificationControls.bindSettingsRipple(button, "info");
+    NotificationControls.bindHeaderRipples(button);
     button.layout(0, 0, 168, 168);
     original.setBounds(0, 0, 168, 168);
     assertFalse(original.isProjected());
@@ -76,7 +104,7 @@ public class NotificationSettingsRippleTest {
       button.layout(0, 0, 96, 84);
       ripple.setBounds(0, 0, 96, 84);
       assertTrue(ripple.isProjected());
-      NotificationControls.bindSettingsRipple(button, "info");
+      NotificationControls.bindHeaderRipples(button);
       assertEquals(42, ripple.getRadius());
       assertFalse(ripple.isProjected());
     }
@@ -87,13 +115,13 @@ public class NotificationSettingsRippleTest {
     var fixed = ripple();
     fixed.setRadius(35);
     button.setBackground(ripple());
-    NotificationControls.bindSettingsRipple(button, "info");
+    NotificationControls.bindHeaderRipples(button);
     button.setBackground(fixed);
     button.layout(0, 0, 112, 112);
     assertEquals(35, fixed.getRadius());
     var masked = new RippleDrawable(ColorStateList.valueOf(Color.GRAY), null, new ColorDrawable(Color.WHITE));
     button.setBackground(masked);
-    NotificationControls.bindSettingsRipple(button, "info");
+    NotificationControls.bindHeaderRipples(button);
     assertEquals(RippleDrawable.RADIUS_AUTO, masked.getRadius());
   }
 }
