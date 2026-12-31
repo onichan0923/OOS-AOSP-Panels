@@ -6,6 +6,7 @@ import static org.junit.Assert.*;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import io.github.libxposed.api.XposedInterface;
@@ -55,6 +56,25 @@ public class HostPreferencesTest {
     assertFalse(next.getBoolean(HIDE_MIND_SPACE, true));
     assertTrue(next.getBoolean(SHOW_DELETE));
     assertTrue(first.getBoolean(SCREENSHOT));
+  }
+
+  @Test public void onlyKnownGallerySharesUseScreenshotsChooserWhenShareStylingIsOn() {
+    XposedInterface framework = framework(XposedInterface.PROP_CAP_REMOTE, () -> remote);
+    Intent gallery = new Intent("oplus.intent.action.SCREENSHOT_GALLERY_SHARE").setPackage("com.coloros.gallery3d");
+    Intent legacy = new Intent("oplus.intent.action.GALLERY_SHARE").setPackage("com.coloros.gallery3d");
+    remote.edit().putBoolean(SCREENSHOT, true).putBoolean(SHARE_SHEET, false).commit();
+    assertSame(gallery, ScreenshotShare.select(framework, offline, gallery));
+    remote.edit().putBoolean(SHARE_SHEET, true).commit();
+    assertNull(ScreenshotShare.select(framework, offline, gallery));
+    assertNull(ScreenshotShare.select(framework, offline, legacy));
+    Intent other = new Intent(gallery).setPackage("other.gallery");
+    assertSame(other, ScreenshotShare.select(framework, offline, other));
+    Intent edit = new Intent(Intent.ACTION_EDIT).setPackage("com.coloros.gallery3d");
+    assertSame(edit, ScreenshotShare.select(framework, offline, edit));
+    assertTrue(setEnabled(app, SHARE_SHEET, true));
+    assertNull(ScreenshotShare.select(null, app, gallery));
+    assertTrue(setEnabled(app, SHARE_SHEET, false));
+    assertSame(gallery, ScreenshotShare.select(null, app, gallery));
   }
 
   @Test public void lockScreenUsesOneExplicitStartupChoiceWithoutWakingTheApp() throws Exception {

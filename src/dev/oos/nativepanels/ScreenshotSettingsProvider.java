@@ -25,7 +25,8 @@ public final class ScreenshotSettingsProvider extends OptionalHostSettingsProvid
       getContext().createDeviceProtectedStorageContext().getSharedPreferences("screenshot", Context.MODE_PRIVATE)
           .edit().putString(RESULT, outcome.name()).apply();
     }
-    for (String option : new String[]{CombinedQsSettings.HIDE_MIND_SPACE, CombinedQsSettings.SHOW_DELETE})
+    for (String option : new String[]{CombinedQsSettings.HIDE_MIND_SPACE, CombinedQsSettings.SHOW_DELETE,
+        CombinedQsSettings.SHARE_SHEET})
       result.putBoolean(option, CombinedQsSettings.enabled(getContext(), option));
     return result;
   }

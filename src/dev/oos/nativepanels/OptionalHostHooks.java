@@ -19,6 +19,8 @@ final class OptionalHostHooks {
     }
     if (ScreenshotPreview.PACKAGE.equals(packageName)) {
       module.installPart("screenshot-preview", () -> ScreenshotPreview.install(module, loader));
+      module.installPart("longshot-preview", () -> LongshotPreview.install(module, loader));
+      module.installPart("screenshot-share", () -> ScreenshotShare.install(module, loader));
       return;
     }
     if (LauncherIconRefresh.PACKAGE.equals(packageName)) {
