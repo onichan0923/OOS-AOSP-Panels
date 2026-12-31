@@ -60,6 +60,7 @@ public final class ModuleEntry extends XposedModule {
     if (runtime.credentialBouncer.readRemoteChoice(this) && Boolean.TRUE.equals(runtime.credentialBouncer.choice()))
       installPart("aosp-credential-bouncer", runtime.credentialBouncer::install);
     installPart("record-chip", runtime.recordingUi::installChip);
+    installPart("record-cloud", runtime.recordingUi.cloud::install);
     installPart("record-timer-alert", runtime.recordingUi::installTimerAlert);
     installPart("record-timer-copy", runtime.recordingUi::installTimerCopy);
     installPart("record-alerts", runtime.recordingUi::installAlerts);

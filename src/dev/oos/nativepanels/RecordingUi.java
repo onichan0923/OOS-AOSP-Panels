@@ -5,6 +5,7 @@ import android.app.NotificationManager;
 import android.content.Context;
 import android.graphics.drawable.Icon;
 import android.os.Looper;
+import android.service.notification.StatusBarNotification;
 import android.view.View;
 import android.widget.LinearLayout;
 import io.github.libxposed.api.XposedInterface.ExceptionMode;
@@ -23,7 +24,14 @@ final class RecordingUi {
   private boolean recording;
   private Method content, seconds, icon, chip;
   private final RecordingChipHost chipHost;
-  private Object latestTimer;
+  final RecordingCloud cloud;
+  private Object latestTimer, cloudModel, pendingChip;
+  private String cloudTimerKey;
+  private final Runnable fallback = () -> {
+    Object value = pendingChip;
+    pendingChip = null;
+    if (value != null) showChip(value);
+  };
   private volatile String timerStatus = "idle";
   private volatile String status = "unavailable";
   private volatile int oldIcon, savedIcon, replaced;
@@ -33,6 +41,7 @@ final class RecordingUi {
   RecordingUi(PanelRuntime runtime) {
     this.runtime = runtime;
     chipHost = new RecordingChipHost(runtime.main);
+    cloud = new RecordingCloud(runtime);
   }
 
   void resolveIcons(Context context) {
@@ -232,14 +241,19 @@ final class RecordingUi {
   void installTimerAlert() throws ReflectiveOperationException {
     Class<?> model = runtime.type(CHIPS + "model.OngoingActivityChipModel");
     Object inactive = runtime.type(model.getName() + "$Inactive").getConstructor(int.class).newInstance(1);
-    Method mode = runtime.type(LIVE + "LiveAlertChipModel$LiveAlertSbnChipModel").getDeclaredMethod("getMode");
-    // Let the adapter cancel only the duplicate live alert. If the native chip
-    // cannot be mounted, the original alert and its stop action remain available.
+    Class<?> alert = runtime.type(LIVE + "LiveAlertChipModel$LiveAlertSbnChipModel");
+    Method mode = alert.getDeclaredMethod("getMode");
+    Method sbn = Reflect.optionalMethod(alert, "getSbn");
+    // The adapter reads the mode immediately before sending or cancelling its
+    // private alert. Only suppress it when the fallback chip is already visible.
     runtime.module.hook(mode).setId("native-panels:record-timer-alert")
         .setExceptionMode(ExceptionMode.PROTECTIVE).intercept(c -> {
           Object value = c.proceed();
-          if (Looper.myLooper() == runtime.main.getLooper() && chipHost.replacesAlert(value)
-              && !runtime.locked()) return inactive;
+          if (Looper.myLooper() != runtime.main.getLooper()) return value;
+          if (cloud.ready() && sbn != null && active != null && active.isInstance(value)
+              && sbn.invoke(c.getThisObject()) instanceof StatusBarNotification notification
+              && acceptCloud(value, notification)) return value;
+          if (chipHost.replacesAlert(value) && !runtime.locked()) return inactive;
           return value;
         });
     try {
@@ -248,6 +262,57 @@ final class RecordingUi {
     } catch (ReflectiveOperationException ignored) {
       // The name of this Kotlin collector varies between builds.
     }
+  }
+
+  private boolean acceptCloud(Object value, StatusBarNotification sbn) throws Throwable {
+    if (!RecordingCloud.recordingAlert(sbn) || !"ScreenRecord".equals(Reflect.call(value, "getKey"))) return false;
+    Object body = content.invoke(value);
+    boolean timer = recordingTimer.isInstance(body);
+    long remaining = 0;
+    if (timer) {
+      Object card = Reflect.call(value, "getChipCardModel");
+      if (card == null || !Protocol.TARGET.equals(Reflect.call(card, "getPackageName"))
+          || !hasToolbar(value)) return false;
+    } else {
+      if (!countdown.isInstance(body) || icon.invoke(value) != null) return false;
+      remaining = (Long)seconds.invoke(body);
+      if (remaining <= 0) return false;
+    }
+    if (!cloud.prepare(sbn.getNotification(), remaining, savedIcon)) return false;
+    cloudModel = value;
+    cloudTimerKey = timer ? sbn.getKey() : null;
+    if (timer) timerStatus = "fluid"; else status = "fluid";
+    cancelPending();
+    chipHost.clear();
+    return true;
+  }
+
+  boolean openFromCloud(Object event) {
+    try {
+      Object value = latestTimer;
+      if (value == null || value != cloudModel || !RecordingCloud.tapped(event, cloudTimerKey) || runtime.locked()
+          || !hasToolbar(value) || NativeRecording.state(runtime.provider("screenRecordingServiceInteractorProvider"),
+              true) != NativeRecording.State.RECORDING) return false;
+      // The small-screen ExpandAction ignores its Expandable argument. SystemUI
+      // still owns the keyguard check and the actual recording toolbar.
+      Object callback = Reflect.call(Reflect.call(value, "getClickBehavior"), "getOnClick");
+      Reflect.invoke(Reflect.method(callback.getClass(), "invoke", Object.class), callback, (Object)null);
+      return true;
+    } catch (Throwable unsupported) {
+      timerStatus = Reflect.unwrap(unsupported).getClass().getSimpleName();
+      return false;
+    }
+  }
+
+  void cloudRemoved() {
+    cloudModel = null;
+    cloudTimerKey = null;
+    if (latestTimer != null) update(latestTimer);
+  }
+
+  private void cancelPending() {
+    if (pendingChip != null) runtime.main.removeCallbacks(fallback);
+    pendingChip = null;
   }
 
   private boolean hasToolbar(Object value) throws Throwable {
@@ -270,7 +335,12 @@ final class RecordingUi {
       recording = recordingTimer.isInstance(body);
       if (wasRecording != recording && (recording || !active.isInstance(value)))
         runtime.combinedQs.expansion.recordingChanged(recording);
+      cancelPending();
       latestTimer = null;
+      if (cloudModel != value) {
+        cloudModel = null;
+        cloudTimerKey = null;
+      }
       if (recording) {
         if (!hasToolbar(value)) { chipHost.clear(); timerStatus = "system"; return; }
         latestTimer = value;
@@ -279,6 +349,22 @@ final class RecordingUi {
         if (!countdown.isInstance(body) || (Long)seconds.invoke(body) <= 0
             || icon.invoke(value) != null || runtime.locked()) { chipHost.clear(); return; }
       }
+      if (cloud.ready()) {
+        if (cloudModel == value) return;
+        // Conversion to a live alert runs on a worker. Give it one chance to
+        // hand off before mounting the old status bar chip on unsupported ROMs.
+        pendingChip = value;
+        runtime.main.postDelayed(fallback, 350);
+        return;
+      }
+      showChip(value);
+    } catch (Throwable unsupported) {
+      chipError(unsupported);
+    }
+  }
+
+  private void showChip(Object value) {
+    try {
       View root = bar.get();
       if (root == null || !root.isAttachedToWindow()) {
         chipHost.clear();
@@ -316,12 +402,16 @@ final class RecordingUi {
       chipHost.show(row, slot, host, value, recording);
       if (recording) timerStatus = "native"; else status = "native";
     } catch (Throwable unsupported) {
-      chipHost.clear();
-      String error = Reflect.unwrap(unsupported).getClass().getSimpleName();
-      if (recording) timerStatus = error; else status = error;
+      chipError(unsupported);
     }
   }
 
+  private void chipError(Throwable unsupported) {
+    chipHost.clear();
+    String error = Reflect.unwrap(unsupported).getClass().getSimpleName();
+    if (recording) timerStatus = error; else status = error;
+  }
+
   String report() { return "Recording: countdown=" + status + " timer=" + timerStatus + " savedIcons=" + replaced
-      + " restoredControls=" + carried + " mergedAlerts=" + merged + " pair=" + alertState; }
+      + " restoredControls=" + carried + " mergedAlerts=" + merged + " pair=" + alertState + cloud.report(); }
 }
