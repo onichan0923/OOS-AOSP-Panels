@@ -89,6 +89,12 @@ final class RecordingUi {
         && Protocol.TARGET.equals(recorder) && Protocol.TARGET.equals(sharing);
   }
 
+  // ScreenRecordChipInteractor emits a provisional timer before the projection
+  // host is known. Keep its clock and icon consistent, but never infer ownership.
+  static boolean canStyleTimer(String owner) {
+    return owner == null || owner.isEmpty() || Protocol.TARGET.equals(owner);
+  }
+
   // The generic projection chip has no managing package. The accompanying
   // OOS card can still identify its owner. Never guess when the two disagree.
   static String alertOwner(String card, String managing) {
@@ -190,7 +196,7 @@ final class RecordingUi {
           Object item = value.invoke(c.getThisObject());
           if (!running.isInstance(item) || !timer.isInstance(body.invoke(item))) return c.proceed();
           Object controls = card.invoke(item);
-          if (controls == null || !Protocol.TARGET.equals(owner.invoke(controls))) return c.proceed();
+          if (controls == null || !canStyleTimer((String)owner.invoke(controls))) return c.proceed();
           Object[] args = c.getArgs().toArray();
           args[0] = Icon.createWithResource(Protocol.TARGET, savedIcon);
           return c.proceed(args);
@@ -268,11 +274,13 @@ final class RecordingUi {
     if (!RecordingCloud.recordingAlert(sbn) || !"ScreenRecord".equals(Reflect.call(value, "getKey"))) return false;
     Object body = content.invoke(value);
     boolean timer = recordingTimer.isInstance(body);
+    String owner = null;
     long remaining = 0;
     if (timer) {
       Object card = Reflect.call(value, "getChipCardModel");
-      if (card == null || !Protocol.TARGET.equals(Reflect.call(card, "getPackageName"))
-          || !hasToolbar(value)) return false;
+      if (card == null) return false;
+      owner = (String)Reflect.call(card, "getPackageName");
+      if (!canStyleTimer(owner) || !hasToolbar(value)) return false;
     } else {
       if (!countdown.isInstance(body) || icon.invoke(value) != null) return false;
       remaining = (Long)seconds.invoke(body);
@@ -280,7 +288,8 @@ final class RecordingUi {
     }
     if (!cloud.prepare(sbn.getNotification(), remaining, savedIcon)) return false;
     cloudModel = value;
-    cloudTimerKey = timer ? sbn.getKey() : null;
+    // A provisional timer is display-only until the recorder confirms its host.
+    cloudTimerKey = Protocol.TARGET.equals(owner) ? sbn.getKey() : null;
     if (timer) timerStatus = "fluid"; else status = "fluid";
     cancelPending();
     chipHost.clear();

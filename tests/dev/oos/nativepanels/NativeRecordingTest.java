@@ -20,6 +20,15 @@ public class NativeRecordingTest {
     assertNull(RecordingUi.alertOwner("other", app));
   }
 
+  @Test public void theFirstTimerCanBeStyledBeforeProjectionOwnershipIsKnown() {
+    for (String pending : new String[]{null, ""}) {
+      assertTrue(RecordingUi.canStyleTimer(pending));
+      assertFalse(RecordingUi.sameRecording("ScreenRecord", pending, "ShareToApp", Protocol.TARGET, true));
+    }
+    assertTrue(RecordingUi.canStyleTimer(Protocol.TARGET));
+    assertFalse(RecordingUi.canStyleTimer("other"));
+  }
+
   @Test public void onlyMergeTheSystemUiProjectionWithAControllableRecording() {
     String app = Protocol.TARGET;
     assertTrue(RecordingUi.sameRecording("ScreenRecord", app, "ShareToApp", app, true));
