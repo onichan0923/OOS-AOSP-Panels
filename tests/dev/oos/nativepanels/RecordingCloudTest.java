@@ -57,6 +57,21 @@ public class RecordingCloudTest {
     assertFalse(RecordingCloud.configureClock(n, 0, NOW));
   }
 
+  @Test public void capsuleShowsBareSecondsThenReturnsToElapsedTime() {
+    Notification n = new Notification.Builder(context, "live_alert").setWhen(NOW + 3000)
+        .setUsesChronometer(true).setChronometerCountDown(true).build();
+    for (int seconds = 3; seconds > 0; seconds--) {
+      assertTrue(RecordingCloud.configureClock(n, seconds, NOW + (3 - seconds) * 1000L));
+      assertEquals(Integer.toString(seconds), n.extras.getString("android.shortCriticalText"));
+      assertEquals(NOW + 3000, n.when);
+    }
+    n.extras.putBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false);
+    assertTrue(RecordingCloud.configureClock(n, 0, NOW + 3000));
+    assertFalse(n.extras.containsKey("android.shortCriticalText"));
+    assertTrue(n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER));
+    assertEquals(NOW + 3000, n.when);
+  }
+
   @Test public void timerKeepsItsBaseExpandedTitleAndStopAction() {
     var stop = PendingIntent.getService(context, 0, new Intent("stop"), PendingIntent.FLAG_IMMUTABLE);
     Notification n = new Notification.Builder(context, "live_alert").setContentTitle("Recording")

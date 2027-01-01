@@ -15,6 +15,7 @@ import java.lang.reflect.Modifier;
 final class RecordingCloud {
   private static final String CONTAINER =
       "com.oplus.systemui.plugins.seedling.capsule.ui.view.CapsuleContainer";
+  private static final String SHORT_TEXT = "android.shortCriticalText";
   private final PanelRuntime runtime;
   private HookHandle gesture;
   private Object plugin;
@@ -136,10 +137,15 @@ final class RecordingCloud {
   static boolean configureClock(Notification n, long remaining, long now) {
     if (n.when <= 0 || !n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)
         || n.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN) != (remaining > 0)) return false;
-    // OOS 17.0.2 encodes Countdown as a duration. Newer adapters may already
-    // provide the wall-clock deadline that the plug-in expects.
-    if (remaining > 0 && n.when == remaining * 1000L) n.when += now;
-    n.extras.remove("android.shortCriticalText");
+    if (remaining > 0) {
+      // SystemUI emits each countdown second. Use it directly in the capsule
+      // and keep the expanded card's deadline valid on duration-based adapters.
+      if (n.when == remaining * 1000L) n.when += now;
+      n.extras.putString(SHORT_TEXT, Long.toString(remaining));
+    } else {
+      // Give the plug-in's elapsed-time chronometer priority once recording starts.
+      n.extras.remove(SHORT_TEXT);
+    }
     return true;
   }
 
