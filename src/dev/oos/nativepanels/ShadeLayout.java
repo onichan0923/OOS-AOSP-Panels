@@ -22,6 +22,7 @@ final class ShadeLayout {
   final TileDialogExit tileExits;
   final CombinedMedia media;
   final CombinedBrightness brightness;
+  WifiToggleHaptics wifiHaptics;
   final QsContentPlacement placement = new QsContentPlacement();
   private final QsPanelWidth panelWidth = new QsPanelWidth();
   private WeakReference<Object> headerController = new WeakReference<>(null);

@@ -675,7 +675,8 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
         + " iconGroup=" + (statusIcons == null ? "none" : statusIcons.status()) + " estimate=" + estimate.status()
         + " brightnessInSlider=" + buttons.keySet().stream().anyMatch(View::isAttachedToWindow) + " brightnessObserver=" + (resolver != null)
         + " inlineDragStarts=" + dragStarts + " previews=" + preview.shown + " previewActive=" + preview.visible() + " mirrorClears=" + mirrorClears
-        + " touchFeedback=" + touchFeedback + " haptics=" + haptics.status() + " sliderHaptics=" + brightnessHaptics.status();
+        + " touchFeedback=" + touchFeedback + " haptics=" + haptics.status() + " sliderHaptics=" + brightnessHaptics.status()
+        + " wifiHaptics=" + (layout == null || layout.wifiHaptics == null ? "unavailable" : layout.wifiHaptics.status());
   }
 
   void setOpen(boolean value, boolean restricted) {
@@ -687,6 +688,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     open = value;
     if (!value || restricted) estimate.expanded(false);
     if (layout != null && (!value || restricted)) {
+      if (layout.wifiHaptics != null) layout.wifiHaptics.clear();
       layout.media.frames.reset();
       layout.touch.cancelGestures();
       layout.notificationScrim.endPull();
@@ -806,6 +808,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
 
   // Independent of the auto-brightness button, which can be unavailable on the lock screen.
   private void bindTouchFeedback(boolean listen) {
+    if (layout != null && layout.wifiHaptics != null) layout.wifiHaptics.clear();
     brightnessHaptics.release();
     touchFeedback = false;
     try {

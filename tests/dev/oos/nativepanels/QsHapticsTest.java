@@ -1,10 +1,14 @@
 package dev.oos.nativepanels;
 
 import static org.junit.Assert.*;
+import static org.robolectric.Shadows.shadowOf;
 
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.Test;
@@ -53,6 +57,117 @@ public class QsHapticsTest {
   }
 
   private Player wrap() throws Exception { return (Player)haptics.wrap(api(), source); }
+
+  private record Tile(Object tile) {}
+  private record Model(Tile tileViewModel) {}
+  private final Object wifi = new Object();
+  private final Model model = new Model(new Tile(wifi));
+
+  private WifiToggleHaptics wifiFeedback() throws Exception {
+    return new WifiToggleHaptics(api(), Model.class, new Handler(Looper.getMainLooper()), () -> source);
+  }
+
+  @Test public void wifiFallbackRequiresTheRequestedChangeAndRespectsBothProfiles() throws Exception {
+    var feedback = wifiFeedback();
+    feedback.begin(wifi, "wifi", 1);
+    feedback.changed("bt", 2, haptics);
+    feedback.changed("wifi", 0, haptics);
+    feedback.changed("wifi", 1, haptics);
+    shadowOf(Looper.getMainLooper()).idle();
+    assertTrue(delegated.isEmpty());
+    feedback.changed("wifi", 2, haptics);
+    feedback.changed("wifi", 2, haptics);
+    shadowOf(Looper.getMainLooper()).idle();
+    assertEquals("fallback", feedback.status());
+    assertEquals(List.of(Token.SWITCH_ON), delegated);
+    oplus = true;
+    feedback.begin(wifi, "wifi", 2);
+    feedback.changed("wifi", 1, haptics);
+    shadowOf(Looper.getMainLooper()).idle();
+    assertEquals(List.of(QsHaptics.SHORT), requests);
+    assertEquals(List.of(Token.SWITCH_ON), delegated);
+  }
+
+  @Test public void wifiOnlyPlaysOnceWhetherTheCollectorRunsFirstOrLast() throws Exception {
+    var feedback = wifiFeedback();
+    feedback.begin(wifi, "wifi", 1);
+    feedback.changed("wifi", 2, haptics);
+    ((Player)feedback.player(haptics, model, source)).playToken(Token.SWITCH_ON, null);
+    shadowOf(Looper.getMainLooper()).idle();
+    assertEquals("native", feedback.status());
+    assertEquals(List.of(Token.SWITCH_ON), delegated);
+
+    feedback.begin(wifi, "wifi", 2);
+    feedback.changed("wifi", 1, haptics);
+    shadowOf(Looper.getMainLooper()).idle();
+    Player late = (Player)feedback.player(haptics, model, source);
+    late.playToken(Token.SWITCH_OFF, null);
+    assertEquals("fallback", feedback.status());
+    assertEquals(List.of(Token.SWITCH_ON, Token.SWITCH_OFF), delegated);
+    late.playToken(Token.LONG_PRESS, null);
+    Player other = (Player)feedback.player(haptics, new Model(new Tile(new Object())), source);
+    other.playToken(Token.SWITCH_OFF, null);
+    assertEquals(List.of(Token.SWITCH_ON, Token.SWITCH_OFF, Token.LONG_PRESS, Token.SWITCH_OFF), delegated);
+  }
+
+  @Test public void abandonedOrSupersededWifiTapsCannotBuzzLater() throws Exception {
+    var feedback = wifiFeedback();
+    feedback.begin(wifi, "wifi", 1);
+    feedback.changed("wifi", 2, haptics);
+    feedback.begin(wifi, "wifi", 2);
+    feedback.changed("wifi", 1, haptics);
+    feedback.clear();
+    shadowOf(Looper.getMainLooper()).idle();
+    assertTrue(delegated.isEmpty());
+    feedback.begin(wifi, "wifi", 1);
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+    feedback.changed("wifi", 2, haptics);
+    assertFalse(feedback.pending());
+    assertTrue(delegated.isEmpty());
+    feedback.begin(wifi, "wifi", 0);
+    assertFalse(feedback.pending());
+  }
+
+  @Test public void consecutiveWifiTapsKeepIndependentNativeAndFallbackEvents() throws Exception {
+    var feedback = wifiFeedback();
+    feedback.begin(wifi, "wifi", 1);
+    ((Player)feedback.player(haptics, model, source)).playToken(Token.SWITCH_ON, null);
+    assertFalse(feedback.awaitingChange());
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600));
+    feedback.begin(wifi, "wifi", 2);
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700));
+    assertTrue(feedback.awaitingChange());
+    feedback.changed("wifi", 1, haptics);
+    shadowOf(Looper.getMainLooper()).idle();
+    assertEquals(List.of(Token.SWITCH_ON, Token.SWITCH_OFF), delegated);
+  }
+
+  @Test public void missingWifiPlayerLeavesTheNativePathAvailable() throws Exception {
+    var feedback = new WifiToggleHaptics(api(), Model.class, new Handler(Looper.getMainLooper()),
+        () -> { throw new NoSuchFieldException(); });
+    feedback.begin(wifi, "wifi", 2);
+    feedback.changed("wifi", 1, haptics);
+    shadowOf(Looper.getMainLooper()).idle();
+    assertEquals("unavailable", feedback.status());
+    assertTrue(delegated.isEmpty());
+    ((Player)feedback.player(haptics, model, source)).playToken(Token.SWITCH_OFF, null);
+    assertEquals(List.of(Token.SWITCH_OFF), delegated);
+  }
+
+  @Test public void mutingWhileWifiIsSwitchingAlsoMutesTheFallback() throws Exception {
+    var feedback = wifiFeedback();
+    for (boolean profile : new boolean[]{false, true}) {
+      enabled = true;
+      oplus = profile;
+      feedback.begin(wifi, "wifi", 1);
+      feedback.changed("wifi", 2, haptics);
+      enabled = false;
+      shadowOf(Looper.getMainLooper()).idle();
+      assertEquals("muted", haptics.status());
+    }
+    assertTrue(requests.isEmpty());
+    assertTrue(delegated.isEmpty());
+  }
 
   private record Expandable(List<?> getTransitionSources) {}
   private record LegacySource(Object $onActivityLaunchTransitionStart) {}

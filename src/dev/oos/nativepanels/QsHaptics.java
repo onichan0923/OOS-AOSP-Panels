@@ -109,16 +109,34 @@ final class QsHaptics {
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
           Object source = chain.proceed();
           ShadeDecor owner = runtime.combinedQs.layout.hapticOwner();
-          return owner == null ? source : owner.haptics.wrap(api, source);
+          if (owner == null) return source;
+          WifiToggleHaptics wifi = runtime.combinedQs.layout.wifiHaptics;
+          if (wifi != null && wifi.pending())
+            return wifi.player(owner.haptics, chain.getArg(0), source);
+          return owner.haptics.wrap(api, source);
         });
+    // Only arm the fallback if we can also recognise the native request for this tile.
+    try {
+      runtime.combinedQs.layout.wifiHaptics = new WifiToggleHaptics(api, model, runtime.main,
+          () -> runtime.provider("provideMSDLPlayerProvider"));
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError unsupported) {
+      // Keep the normal SystemUI collector on other builds.
+    }
   }
 
   synchronized Object wrap(Api api, Object source) {
     if (!api.implementation.isInstance(source)) return source; // Including EmptyMSDLPlayer.
     if (source == original) return adapter;
-    adapter = Proxy.newProxyInstance(api.type.getClassLoader(), new Class<?>[]{api.type},
+    adapter = createAdapter(api, source, null);
+    original = source;
+    return adapter;
+  }
+
+  Object createAdapter(Api api, Object source, WifiToggleHaptics.Tap tap) {
+    return Proxy.newProxyInstance(api.type.getClassLoader(), new Class<?>[]{api.type},
         (proxy, method, args) -> {
           if (method.equals(api.play)) {
+            if (tap != null && !tap.accept(args[0])) return null;
             if (!enabled.getAsBoolean()) {
               status = "muted";
               return null;
@@ -133,8 +151,6 @@ final class QsHaptics {
             default -> Reflect.invoke(method, source, args);
           };
         });
-    original = source;
-    return adapter;
   }
 
   private boolean replace(Api api, Object source, Enum<?> token) {

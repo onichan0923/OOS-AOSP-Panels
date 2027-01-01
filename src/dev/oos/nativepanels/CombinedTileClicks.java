@@ -9,9 +9,11 @@ import java.util.Locale;
 
 /** Use the grid's native icon and body targets with the actions supplied by the tile backend. */
 final class CombinedTileClicks {
+  private static final String WIFI = "com.oplus.systemui.qs.tiles.OplusWifiTile";
+
   private static String oplusTogglePanel(String tileClass) {
     return switch (tileClass) {
-      case "com.oplus.systemui.qs.tiles.OplusWifiTile", "com.oplus.systemui.qs.tiles.OplusCellularTile" -> "internet";
+      case WIFI, "com.oplus.systemui.qs.tiles.OplusCellularTile" -> "internet";
       case "com.oplus.systemui.qs.tiles.OplusBluetoothTile" -> "bluetooth";
       case "com.oplus.systemui.qs.tiles.OplusDndTile" -> "modes";
       case "com.oplus.systemui.qs.tiles.OplusFlashlightTile" -> "flashlight";
@@ -158,6 +160,8 @@ final class CombinedTileClicks {
         Action route = recorder
             ? recorderAction(icon, dualTarget != null && dualTarget.getBoolean(snapshot), status, restricted)
             : action(icon, backendName, status, restricted, keyguard);
+        WifiToggleHaptics wifi = WIFI.equals(backendName) ? layout.wifiHaptics : null;
+        if (wifi != null) wifi.clear();
         if (route == Action.SYSTEM) return chain.proceed();
         Object from = icon ? null : chain.getArg(0);
         if (from == null) from = Reflect.call(tileVm, "getExpandable");
@@ -167,12 +171,18 @@ final class CombinedTileClicks {
           // Keep keyguard toggles and detail requests on the public tile entry points.
           if (route == Action.DETAIL_OPLUS) Reflect.invoke(secondaryClick, backend, from);
           else if (route == Action.TOGGLE_OPLUS && !keyguard && feature.equals("modes")) r.modes.toggleFromGrid();
-          else if (route == Action.TOGGLE_OPLUS) Reflect.invoke(click, backend, from);
-          else if (feature.equals("modes")) r.modes.show(from);
+          else if (route == Action.TOGGLE_OPLUS) {
+            if (wifi != null) {
+              ShadeDecor owner = layout.hapticOwner();
+              if (owner != null && owner.touchFeedbackEnabled()) wifi.begin(backend, name, status);
+            }
+            Reflect.invoke(click, backend, from);
+          } else if (feature.equals("modes")) r.modes.show(from);
           else if (feature.equals("flashlight")) r.flashlight.showFromGrid(from);
           else if (feature.equals("internet")) r.showInternet(from);
           else r.showBluetooth(from);
         } catch (Throwable e) {
+          if (wifi != null) wifi.clear();
           if (recorder) layout.warn(e);
           else r.failure(feature, e);
         }
@@ -187,7 +197,14 @@ final class CombinedTileClicks {
     Method map = mapper.getDeclaredMethod("toUiState", state, Resources.class);
     r.module.hook(map).setId("native-panels:combined-tile-targets").intercept(chain -> {
       Object original = chain.getArg(0);
-      if (!r.combinedQs.layout.hasCombinedGrid() || secondary.getBoolean(original)) return chain.proceed();
+      ShadeLayout layout = r.combinedQs.layout;
+      if (!layout.hasCombinedGrid()) return chain.proceed();
+      if (layout.wifiHaptics != null && layout.wifiHaptics.awaitingChange()) {
+        ShadeDecor owner = layout.hapticOwner();
+        if (owner != null && owner.touchFeedbackEnabled() && !byPolicy.getBoolean(original))
+          layout.wifiHaptics.changed((String) spec.get(original), enabledState.getInt(original), owner.haptics);
+      }
+      if (secondary.getBoolean(original)) return chain.proceed();
       String name = (String) spec.get(original);
       if (recorderSpec(name)) {
         // OOS reports the recorder menu through dualTarget. Compose reads handlesSecondaryClick.
