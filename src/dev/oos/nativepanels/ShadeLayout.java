@@ -601,6 +601,7 @@ final class ShadeLayout {
     return current.report() + " qsExpansion=" + qsExpansion + panelWidth.report()
         + "\n" + touch.report() + "\n" + media.report() + "\nQS notification scrim: " + notificationScrim.report()
         + "\n" + runtime.settingsLaunch.report() + " tileExitEnds=" + tileExits.finished()
+        + " dialogHapticResets=" + tileExits.hapticResets()
         + (warning.isEmpty() ? "" : "\nQS layout warning: " + warning) + "\n" + brightness.report();
   }
 

@@ -35,6 +35,66 @@ public class TileDialogExitTest {
     return dialog;
   }
 
+  private enum State { IDLE, DIALOG_LAUNCH, ACTIVITY_LAUNCH }
+  private static final class AnimationState {
+    State state = State.DIALOG_LAUNCH;
+    State getValue() { return state; }
+  }
+  private static final class Haptics {
+    private final AnimationState tileAnimationState = new AnimationState();
+    int ends;
+    void onDialogDrawingEnd() {
+      ends++;
+      tileAnimationState.state = State.IDLE;
+    }
+  }
+  private static class BoundReference {
+    private final Object receiver;
+    BoundReference(Object owner) { receiver = owner; }
+  }
+  private static final class DrawingEnd extends BoundReference {
+    final Haptics owner;
+    DrawingEnd(Haptics owner) { super(owner); this.owner = owner; }
+    public void invoke() { owner.onDialogDrawingEnd(); }
+  }
+  private record Wrapper(Object $onDialogDrawingEnd) {}
+
+  @Test public void homeAfterInternetDialogReleasesOnlyItsTileEvenAfterShadeClosed() {
+    Haptics wifi = new Haptics(), bluetooth = new Haptics();
+    var controller = new Wrapper(new DrawingEnd(wifi));
+    exits.track(controller);
+    exits.clear(); // Home already collapsed the shade before cancellation reached the controller.
+    exits.finishCancelledDialog(controller, Haptics.class);
+    exits.finishCancelledDialog(controller, Haptics.class);
+    assertEquals(State.IDLE, wifi.tileAnimationState.state);
+    assertEquals(1, wifi.ends);
+    assertEquals(State.DIALOG_LAUNCH, bluetooth.tileAnimationState.state);
+    assertEquals(1, exits.hapticResets());
+    assertEquals(0, lookups);
+  }
+
+  @Test public void normalExitAndSubsequentActivityLaunchKeepTheirOwnState() {
+    Haptics tile = new Haptics();
+    var controller = new Wrapper(new DrawingEnd(tile));
+    tile.onDialogDrawingEnd();
+    exits.finishCancelledDialog(controller, Haptics.class);
+    tile.tileAnimationState.state = State.ACTIVITY_LAUNCH;
+    exits.finishCancelledDialog(controller, Haptics.class);
+    assertEquals(1, tile.ends);
+    assertEquals(State.ACTIVITY_LAUNCH, tile.tileAnimationState.state);
+    assertEquals(0, exits.hapticResets());
+  }
+
+  @Test public void foreignOrMissingCallbacksAreIgnored() {
+    Haptics tile = new Haptics();
+    exits.finishCancelledDialog(new Wrapper(new DrawingEnd(tile)), Dialog.class);
+    exits.finishCancelledDialog(new Wrapper(null), Haptics.class);
+    exits.finishCancelledDialog(new Wrapper(new Object()), Haptics.class);
+    exits.finishCancelledDialog(new Object(), Haptics.class);
+    assertEquals(0, tile.ends);
+    assertEquals(0, exits.hapticResets());
+  }
+
   @Test public void collapseFinishesOnlyTheReturningTileAndOnlyOnce() throws Throwable {
     Dialog tile = tile();
     tile.isDismissing = true;
