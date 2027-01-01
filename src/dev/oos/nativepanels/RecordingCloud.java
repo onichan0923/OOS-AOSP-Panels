@@ -2,6 +2,9 @@ package dev.oos.nativepanels;
 
 import android.app.Notification;
 import android.content.Context;
+import android.content.res.Configuration;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.drawable.Icon;
 import android.os.Looper;
 import android.service.notification.StatusBarNotification;
@@ -22,6 +25,9 @@ final class RecordingCloud {
   private volatile String status = "unavailable";
   private volatile int taps;
   private Field smallIcon;
+  private Icon capsuleIcon;
+  private Configuration iconConfig;
+  private int iconSource;
 
   RecordingCloud(PanelRuntime runtime) { this.runtime = runtime; }
 
@@ -119,6 +125,32 @@ final class RecordingCloud {
         && sbn.getNotification() != null && "live_alert".equals(sbn.getNotification().getChannelId());
   }
 
+  // The plug-in paints every VectorDrawable white. Rasterise SystemUI's own
+  // glyph once per configuration for its separate, full-colour capsule slot.
+  private Icon recordingIcon(Context context, int source) {
+    if (context == null || source == 0) return null;
+    var res = context.getResources();
+    Configuration current = res.getConfiguration();
+    if (source == iconSource && current.equals(iconConfig)) return capsuleIcon;
+    try {
+      var glyph = res.getDrawable(source, null).mutate();
+      int width = glyph.getIntrinsicWidth(), height = glyph.getIntrinsicHeight();
+      if (width <= 0 || height <= 0) return null;
+      int red = res.getIdentifier("screenrecord_icon_color", "color", Protocol.TARGET);
+      glyph.setTint(red == 0 ? 0xffd93025 : res.getColor(red, null));
+      Bitmap pixels = Bitmap.createBitmap(res.getDisplayMetrics(), width, height, Bitmap.Config.ARGB_8888);
+      glyph.setBounds(0, 0, width, height);
+      glyph.draw(new Canvas(pixels));
+      capsuleIcon = Icon.createWithBitmap(pixels);
+      iconConfig = new Configuration(current);
+      iconSource = source;
+      return capsuleIcon;
+    } catch (RuntimeException unavailable) {
+      // The standard small icon and clock still work without this override.
+      return null;
+    }
+  }
+
   // Only the adapter's private SBN is changed. Keep its key, live alert options,
   // expanded title and stop PendingIntent. Short text takes priority over the clock.
   boolean prepare(Notification n, long remaining, int icon) throws IllegalAccessException {
@@ -129,8 +161,11 @@ final class RecordingCloud {
       smallIcon.set(n, Icon.createWithResource(Protocol.TARGET, icon));
       n.icon = icon;
     }
+    Context context = runtime.systemUiContext(null);
+    Icon red = recordingIcon(context, icon);
+    if (red != null) n.extras.putParcelable("oplus_small_icon", red);
     if (remaining > 0 && !n.extras.containsKey(Notification.EXTRA_TITLE))
-      n.extras.putCharSequence(Notification.EXTRA_TITLE, NativeRecording.tileLabel(runtime.systemUiContext(null)));
+      n.extras.putCharSequence(Notification.EXTRA_TITLE, NativeRecording.tileLabel(context));
     return true;
   }
 

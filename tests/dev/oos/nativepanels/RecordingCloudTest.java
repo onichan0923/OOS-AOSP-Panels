@@ -6,6 +6,9 @@ import android.app.Notification;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Icon;
 import android.service.notification.StatusBarNotification;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -70,6 +73,29 @@ public class RecordingCloudTest {
     assertFalse(n.extras.containsKey("android.shortCriticalText"));
     assertTrue(n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER));
     assertEquals(NOW + 3000, n.when);
+  }
+
+  @Test public void onlyTheCapsuleUsesTheRedIconThroughoutRecording() throws Exception {
+    PanelRuntime runtime = new PanelRuntime(null, getClass().getClassLoader());
+    runtime.attach(RuntimeEnvironment.getApplication());
+    RecordingCloud cloud = runtime.recordingUi.cloud;
+    Icon previous = null;
+    for (int seconds : new int[]{3, 2, 1, 0, 0}) {
+      Notification n = new Notification.Builder(context, "live_alert")
+          .setSmallIcon(R.drawable.ic_screenrecord).setWhen(NOW)
+          .setUsesChronometer(true).setChronometerCountDown(seconds > 0).build();
+      Icon original = n.getSmallIcon();
+      assertTrue(cloud.prepare(n, seconds, R.drawable.ic_screenrecord));
+      Icon icon = n.extras.getParcelable("oplus_small_icon", Icon.class);
+      assertNotNull(icon);
+      assertSame(original, n.getSmallIcon());
+      assertFalse(n.extras.containsKey("oplus.shortCriticalTextColor"));
+      if (previous != null) assertSame(previous, icon);
+      previous = icon;
+    }
+    Bitmap pixels = ((BitmapDrawable)previous.loadDrawable(context)).getBitmap();
+    assertEquals(0xffd93025, pixels.getPixel(pixels.getWidth() / 2, pixels.getHeight() / 2));
+    assertEquals(0, pixels.getPixel(0, 0));
   }
 
   @Test public void timerKeepsItsBaseExpandedTitleAndStopAction() {
