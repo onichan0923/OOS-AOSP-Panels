@@ -1,6 +1,8 @@
 package dev.oos.nativepanels;
 
 import android.app.Activity;
+import android.app.ActivityOptions;
+import android.appwidget.AppWidgetHost;
 import android.appwidget.AppWidgetHostView;
 import android.appwidget.AppWidgetProviderInfo;
 import android.view.View;
@@ -9,6 +11,7 @@ import io.github.libxposed.api.XposedInterface;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Reuse the launcher's edit shortcut, widget host and existing-widget result path. */
 final class LauncherWidgetEdit {
@@ -61,49 +64,106 @@ final class LauncherWidgetEdit {
         && host.getParent() == container && host.getAppWidgetId() == id ? host : null;
   }
 
-  private boolean edit(Object owner, Object view, Object item, boolean launch) {
+  private AppWidgetHostView editableHost(Object owner, Object view, Object item) {
     if (!enabled || !(owner instanceof Activity activity) || !launcher.isInstance(owner)
-        || activity.isFinishing() || activity.isDestroyed() || !widget.isInstance(item)) return false;
+        || activity.isFinishing() || activity.isDestroyed() || !widget.isInstance(item)) return null;
     try {
       int appWidgetId = id.getInt(item);
       AppWidgetHostView host = hostFor(view, appWidgetId);
       if (host == null || !host.isAttachedToWindow() || restoreStatus.getInt(item) != 0
-          || pending.get(owner) != null) return false;
+          || pending.get(owner) != null) return null;
       AppWidgetProviderInfo info = host.getAppWidgetInfo();
       if (!reconfigurable(info) || info.provider == null || !info.provider.equals(provider.get(item))
-          || !info.getProfile().equals(user.invoke(item))) return false;
-      if (!launch) return true;
+          || !info.getProfile().equals(user.invoke(item))) return null;
+      return host;
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+      return null;
+    }
+  }
 
+  private void launch(Object owner, AppWidgetHostView host, Object item, int appWidgetId) {
+    // The temporary wrapper can disappear during dismissal. Recheck the actual
+    // widget, its owner and the pending request before starting configuration.
+    if (host.getAppWidgetId() != appWidgetId || editableHost(owner, host, item) == null) return;
+    try {
+      AppWidgetProviderInfo info = host.getAppWidgetInfo();
       // Optional configuration is skipped by the launcher's add flow, even on an explicit edit.
       Object widgetHost = getHost.invoke(owner);
       Object args = forWidget.invoke(null, appWidgetId, handler.newInstance(info), item);
-      if (widgetHost == null || args == null) return false;
+      if (widgetHost == null || args == null) return;
       pending.set(owner, args);
       try {
-        configure.invoke(widgetHost, owner, appWidgetId, REQUEST_RECONFIGURE_APPWIDGET);
-        return true;
+        ActivityOptions options = launchOptions(host);
+        if (options != null && widgetHost instanceof AppWidgetHost platform) {
+          // Use the same widget host, configuration IntentSender and result code as
+          // LauncherAppWidgetHost, with an explicit origin for the window transition.
+          platform.startAppWidgetConfigureActivityForResult((Activity)owner, appWidgetId, 0,
+              REQUEST_RECONFIGURE_APPWIDGET, options.toBundle());
+        } else {
+          configure.invoke(widgetHost, owner, appWidgetId, REQUEST_RECONFIGURE_APPWIDGET);
+        }
       } catch (ReflectiveOperationException | RuntimeException | LinkageError failed) {
         if (pending.get(owner) == args) pending.set(owner, null);
         throw failed;
       }
     } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
-      if (launch) android.util.Log.w("OOSNativePanels", "Widget configuration unavailable", unavailable);
-      return false;
+      android.util.Log.w("OOSNativePanels", "Widget configuration unavailable", unavailable);
     }
+  }
+
+  static ActivityOptions launchOptions(View host) {
+    if (!host.isShown() || host.getWidth() <= 0 || host.getHeight() <= 0) return null;
+    return ActivityOptions.makeScaleUpAnimation(host, 0, 0, host.getWidth(), host.getHeight());
+  }
+
+  // COUI removes its temporary drag view and restores the widget before running
+  // the popup's end callbacks. A synchronous close (animations off) works too.
+  static void closeMenu(Object popup, Method dismiss, Runnable launch) {
+    var pending = new AtomicReference<>(launch);
+    Runnable after = () -> {
+      Runnable next = pending.getAndSet(null);
+      if (next != null) next.run();
+    };
+    boolean deferred = false;
+    if (popup != null) {
+      try {
+        Class<?> type = popup.getClass();
+        Method open = Reflect.method(type, "getMIsOpen");
+        if (Boolean.TRUE.equals(open.invoke(popup))) {
+          Reflect.method(type, "setEndRunnable", Runnable.class).invoke(popup, after);
+          deferred = true;
+        }
+      } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {}
+    }
+    try {
+      dismiss.invoke(null, true);
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError failed) {
+      deferred = false;
+    }
+    if (!deferred) after.run();
   }
 
   private void menu(ModuleEntry module, ClassLoader loader) throws ReflectiveOperationException {
     Class<?> entry = loader.loadClass(BASE + "popup.OplusBaseSystemShortcut$CardSetting");
     Field target = Reflect.field(entry, "mTarget"), view = Reflect.field(entry, "mOriginalView");
     Field item = Reflect.field(entry, "mItemInfo");
-    Method dismiss = Reflect.method(loader.loadClass(BASE + "popup.PopupMenuManager"), "closeOpenPopup", boolean.class);
+    Class<?> manager = loader.loadClass(BASE + "popup.PopupMenuManager");
+    Method dismiss = Reflect.method(manager, "closeOpenPopup", boolean.class);
+    Method current = Reflect.optionalMethod(manager, "getRegisteredPopupContainer");
     Method supported = Reflect.method(entry, "isEnabled");
     module.hook(Reflect.method(entry, "onClick", View.class)).setId("native-panels:widget-edit-click")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
           Object shortcut = chain.getThisObject();
-          if (!enabled || !edit(target.get(shortcut), view.get(shortcut), item.get(shortcut), true))
-            return chain.proceed();
-          try { dismiss.invoke(null, false); } catch (ReflectiveOperationException ignored) {}
+          if (!enabled) return chain.proceed();
+          Object owner = target.get(shortcut), original = view.get(shortcut), info = item.get(shortcut);
+          AppWidgetHostView host = editableHost(owner, original, info);
+          if (host == null) return chain.proceed();
+          int selected = host.getAppWidgetId();
+          Object popup = null;
+          try {
+            if (current != null) popup = current.invoke(null);
+          } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {}
+          closeMenu(popup, dismiss, () -> launch(owner, host, info, selected));
           return null;
         });
     module.hook(supported).setId("native-panels:widget-edit-enabled")
@@ -111,7 +171,7 @@ final class LauncherWidgetEdit {
           Object result = chain.proceed();
           if (!enabled || Boolean.TRUE.equals(result)) return result;
           Object shortcut = chain.getThisObject();
-          return edit(target.get(shortcut), view.get(shortcut), item.get(shortcut), false);
+          return editableHost(target.get(shortcut), view.get(shortcut), item.get(shortcut)) != null;
         });
   }
 
@@ -131,10 +191,13 @@ final class LauncherWidgetEdit {
                 if (!(button.get(v) instanceof View action) || action.hasOnClickListeners()
                     || !(widgetView.get(v) instanceof AppWidgetHostView host)) return;
                 Object owner = launcher.get(v);
-                if (!edit(owner, host, host.getTag(), false)) return;
+                if (editableHost(owner, host, host.getTag()) == null) return;
                 action.setOnClickListener(clicked -> {
-                  if (!edit(owner, host, host.getTag(), true)) return;
-                  try { close.invoke(v, false); } catch (ReflectiveOperationException ignored) {}
+                  Object info = host.getTag();
+                  if (editableHost(owner, host, info) == null) return;
+                  int selected = host.getAppWidgetId();
+                  try { close.invoke(v, true); } catch (ReflectiveOperationException ignored) {}
+                  launch(owner, host, info, selected);
                 });
                 action.setVisibility(View.VISIBLE);
               } catch (IllegalAccessException | RuntimeException ignored) {}
