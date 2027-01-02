@@ -88,6 +88,12 @@ public class HubAndBubbleTest {
     assertFalse(BubbleTasks.matches(recents, task));
   }
 
+  @Test public void embeddedPickerIsAboveTheDialogBeforeItIsAttached() throws Exception {
+    var surface = WidgetPickerSurface.inputSurface(RuntimeEnvironment.getApplication());
+    assertFalse(surface.isAttachedToWindow());
+    assertEquals(true, Reflect.method(android.view.SurfaceView.class, "isZOrderedOnTop").invoke(surface));
+  }
+
   @Test public void pickerReplyCrossesTheProcessBoundaryAsAFrameworkClass() {
     var received = new java.util.concurrent.atomic.AtomicInteger();
     var callback = new android.os.ResultReceiver(null) {

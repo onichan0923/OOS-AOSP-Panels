@@ -8,6 +8,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.PixelFormat;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.os.Handler;
@@ -49,7 +50,7 @@ final class WidgetPickerSurface extends ResultReceiver implements SurfaceHolder.
     dialog = new Dialog(host);
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
     FrameLayout frame = new FrameLayout(host);
-    view = new SurfaceView(host);
+    view = inputSurface(host);
     view.getHolder().addCallback(this);
     frame.addView(view, -1, -1);
     progress = new ProgressBar(host);
@@ -63,6 +64,15 @@ final class WidgetPickerSurface extends ResultReceiver implements SurfaceHolder.
     window.setLayout(-1, Math.round(host.getWindow().getDecorView().getHeight() * .94f));
     dialog.show();
     view.postDelayed(timeout, 1500);
+  }
+
+  static SurfaceView inputSurface(Context context) {
+    // setChildSurfacePackage requires the embedded window above its host for
+    // input. Below the dialog the catalogue is visible, but all touches hit SystemUI.
+    SurfaceView surface = new SurfaceView(context);
+    surface.getHolder().setFormat(PixelFormat.TRANSLUCENT);
+    surface.setZOrderOnTop(true);
+    return surface;
   }
 
   // The receiving process can only unparcel framework classes. Send the binder in a
