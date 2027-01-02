@@ -116,7 +116,8 @@ final class BubbleTasks {
     if (!acceptsMode(floating, mode, flexibleWindow, owned))
       return reject("window-mode-" + mode);
     detail = (owned ? "restore-" : "convert-") + mode;
-    conversion.submit(convert, controller, task, owned ? null : geometry(controller, task, request.start, width));
+    conversion.submit(convert, controller, task, owned ? null : geometry(controller, task, request.start, width),
+        floating && !owned);
     return true;
   }
 

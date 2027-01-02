@@ -39,13 +39,19 @@ public class BubbleConversionTest {
   }
 
   static final class Tx extends Transaction {
-    int applied;
+    int applied, scales, crops;
+    SurfaceControl reset;
     @Override public Transaction setScale(SurfaceControl surface, float x, float y) {
-      assertNotNull(surface);
+      assertEquals(1f, x, 0f);
+      assertEquals(1f, y, 0f);
+      reset = surface;
+      scales++;
       return this;
     }
     @Override public Transaction setCrop(SurfaceControl surface, Rect crop) {
-      assertNotNull(surface);
+      assertSame(reset, surface);
+      assertNull(crop);
+      crops++;
       return this;
     }
     @Override public void apply() { applied++; }
@@ -54,7 +60,8 @@ public class BubbleConversionTest {
   static final class Shell {
     final Shell mBubbleData = this, mTaskViewTransitions = this, mBubbleHelper = this;
     int entries, externalDone;
-    boolean isAppBubbleTask(RunningTaskInfo info) { return true; }
+    boolean owned = true;
+    boolean isAppBubbleTask(RunningTaskInfo info) { return owned; }
     void notificationEntryUpdated(Object item, boolean suppressFlyout, boolean showInShade) { entries++; }
     void onExternalDone(IBinder transition) { externalDone++; }
     void convert(RunningTaskInfo info, Object drag) {}
@@ -100,9 +107,9 @@ public class BubbleConversionTest {
         });
   }
 
-  private BubbleConversion submit() throws Exception {
+  private BubbleConversion submit(boolean floating) throws Exception {
     var guard = new BubbleConversion(Conversion.class);
-    guard.submit(Reflect.method(Shell.class, "convert", RunningTaskInfo.class, Object.class), shell, owner.mTaskInfo, null);
+    guard.submit(Reflect.method(Shell.class, "convert", RunningTaskInfo.class, Object.class), shell, owner.mTaskInfo, null, floating);
     return guard;
   }
 
@@ -112,7 +119,7 @@ public class BubbleConversionTest {
   }
 
   @Test public void missingSnapshotUsesTheTaskAndFinishesOnceEvenWithLateSurfaceCallback() throws Throwable {
-    var guard = submit();
+    var guard = submit(false);
     assertTrue(surface.isValid());
     assertEquals(true, guard.start(request(surface, null)));
     assertEquals(0, stockStarts);
@@ -120,6 +127,8 @@ public class BubbleConversionTest {
     assertSame(finish, owner.mFinishT);
     assertEquals(1, shell.entries);
     assertEquals(1, start.applied);
+    assertSame(surface, start.reset);
+    assertSame(surface, finish.reset);
     assertEquals(1, shell.externalDone);
     assertNull(owner.mTransition);
     assertEquals(1, owner.ready);
@@ -135,16 +144,40 @@ public class BubbleConversionTest {
   @Test public void validSnapshotOrUnrelatedConversionKeepsShellAnimation() throws Throwable {
     var guard = new BubbleConversion(Conversion.class);
     guard.start(request(surface, null));
-    guard = submit();
+    guard = submit(false);
     guard.start(request(surface, surface));
     assertEquals(2, stockStarts);
     assertEquals(0, shell.entries);
     assertEquals(0, owner.cleanups);
     assertEquals(0, start.applied);
+    assertEquals(0, start.scales + finish.scales);
+  }
+
+  @Test public void floatingSnapshotResetsOnlyTheTaskInBothShellTransactions() throws Throwable {
+    var image = new SurfaceControl.Builder().setName("snapshot").build();
+    var guard = submit(true);
+    assertEquals(true, guard.start(request(surface, image)));
+    assertEquals(1, stockStarts);
+    assertEquals("snapshot-reset", guard.report());
+    for (Tx tx : List.of(start, finish)) {
+      assertEquals(1, tx.scales);
+      assertEquals(1, tx.crops);
+      assertSame(surface, tx.reset);
+      assertEquals(0, tx.applied);
+    }
+  }
+
+  @Test public void floatingSnapshotDoesNotResizeATaskStillOwnedByTheWindowManager() throws Throwable {
+    shell.owned = false;
+    var guard = submit(true);
+    guard.start(request(surface, surface));
+    assertEquals(1, stockStarts);
+    assertEquals("snapshot-unowned", guard.report());
+    assertEquals(0, start.scales + finish.scales);
   }
 
   @Test public void missingTaskLeashReleasesTheConversionWithoutClaimingTheFinishCallback() throws Throwable {
-    var guard = submit();
+    var guard = submit(false);
     assertEquals(false, guard.start(request(null, null)));
     assertEquals(0, stockStarts);
     assertEquals(1, owner.cleanups);

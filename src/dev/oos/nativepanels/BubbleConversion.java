@@ -110,11 +110,12 @@ final class BubbleConversion {
 
   Object start(XposedInterface.Chain chain) throws Throwable {
     Object owner = chain.getThisObject();
-    if (transition.get(owner) != chain.getArg(0) || requested.remove(task.get(owner)) == null)
-      return chain.proceed();
+    if (transition.get(owner) != chain.getArg(0)) return chain.proceed();
+    Boolean floating = requested.remove(task.get(owner));
+    if (floating == null) return chain.proceed();
     try {
       if (prepare(owner, chain.getArg(1), (Transaction)chain.getArg(2),
-          (Transaction)chain.getArg(3), chain.getArg(4))) return true;
+          (Transaction)chain.getArg(3), chain.getArg(4), floating)) return true;
     } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
       // Never retry the unsafe stock path on an incomplete change. If Shell has not
       // accepted a finish callback yet, leave the transition to its default handler.
@@ -125,9 +126,9 @@ final class BubbleConversion {
     return chain.proceed();
   }
 
-  void submit(Method convert, Object controller, RunningTaskInfo original, Object drag)
+  void submit(Method convert, Object controller, RunningTaskInfo original, Object drag, boolean floating)
       throws ReflectiveOperationException {
-    requested.put(original, true);
+    requested.put(original, floating);
     last = "submitted";
     try { convert.invoke(controller, original, drag); }
     catch (ReflectiveOperationException | RuntimeException failure) {
@@ -141,7 +142,17 @@ final class BubbleConversion {
     return (mode == 6 || mode == 3) && expected != null && expected.equals(actual);
   }
 
-  private boolean prepare(Object owner, Object info, Transaction start, Transaction end, Object cb)
+  // Shell animates the snapshot and its host, but the actual task can still have
+  // the flexible window's transform. Only reset a task owned by the bubble root.
+  private boolean resetTask(Object shell, RunningTaskInfo current, SurfaceControl surface,
+      Transaction start, Transaction end) throws ReflectiveOperationException {
+    if (!(boolean)isBubbleTask.invoke(helper.get(shell), current)) return false;
+    start.setScale(surface, 1f, 1f).setCrop(surface, null);
+    end.setScale(surface, 1f, 1f).setCrop(surface, null);
+    return true;
+  }
+
+  private boolean prepare(Object owner, Object info, Transaction start, Transaction end, Object cb, boolean floating)
       throws ReflectiveOperationException {
     Object expected = token.get(task.get(owner));
     for (Object change : (List<?>)changes.invoke(info)) {
@@ -149,11 +160,19 @@ final class BubbleConversion {
           || !matches((int)mode.invoke(change), expected, token.get(current))) continue;
       SurfaceControl surface = (SurfaceControl)changeLeash.invoke(change);
       if (surface == null || !surface.isValid()) throw new IllegalStateException("Missing bubble task leash");
+      Object shell = outer.get(owner);
       if (snapshot.invoke(change) instanceof SurfaceControl image && image.isValid()) {
         last = "snapshot";
+        if (floating) {
+          try {
+            last = resetTask(shell, current, surface, start, end) ? "snapshot-reset" : "snapshot-unowned";
+          } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            last = "snapshot-reset-failed";
+            Log.w(TAG, "Could not reset the bubble task surface", unavailable);
+          }
+        }
         return false;
       }
-      Object shell = outer.get(owner);
       Object binder = transition.get(owner);
       ((Rect)bounds.get(owner)).set((Rect)startBounds.invoke(change));
       wct.set(owner, transaction.newInstance());
@@ -164,12 +183,7 @@ final class BubbleConversion {
       direct.put(owner, false);
       last = "waiting-surface";
       notifyEntry.invoke(data.get(shell), bubble.get(owner), true, false);
-      // A floating task can carry a previous scale and crop. Only normalise its
-      // own surface once WM has actually transferred it to the bubble root.
-      if ((boolean)isBubbleTask.invoke(helper.get(shell), current)) {
-        start.setScale(surface, 1f, 1f).setCrop(surface, null);
-        end.setScale(surface, 1f, 1f).setCrop(surface, null);
-      }
+      resetTask(shell, current, surface, start, end);
       start.apply();
       externalDone.invoke(views.get(shell), binder);
       transition.set(owner, null);
