@@ -48,6 +48,11 @@ final class HubEditBlur {
     // relock. onDestroy clears SHOWING too late for that decision on OPlus.
     // The editor has already saved and waited for the Hub to be idle here.
     // Leave the actual lock call, editModeOpen and authentication untouched.
+    // The synthetic lock accessor can be inlined into the completion coroutine.
+    try {
+      Class<?> done = runtime.type(editorType.getName() + "$onEditDone$1");
+      runtime.module.deoptimize(Reflect.method(done, "invokeSuspend", Object.class));
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {}
     runtime.module.hook(lock).setId("native-panels:hub-editor-relock")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
           Object editor = chain.getThisObject() == null ? chain.getArg(0) : chain.getThisObject();

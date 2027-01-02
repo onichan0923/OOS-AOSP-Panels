@@ -22,8 +22,12 @@ final class LockscreenWidgets {
   final HubWidgetSizing sizing = new HubWidgetSizing();
   private volatile int blurReturns;
   private final HubEditBlur editBlur = new HubEditBlur();
+  private final HubWidgetRefresh refresh = new HubWidgetRefresh();
   volatile String picker = "idle";
-  String report() { return sizing.report() + " blurReturns=" + blurReturns + " blurRestore=" + editBlur.last + " picker=" + picker; }
+  String report() {
+    return sizing.report() + " blurReturns=" + blurReturns + " blurRestore=" + editBlur.last
+        + " picker=" + picker + " widgetRefresh=" + refresh.last;
+  }
 
   void install(PanelRuntime runtime, Application host) throws ReflectiveOperationException {
     if (!Protocol.TARGET.equals(host.getPackageName())) return;
@@ -67,6 +71,7 @@ final class LockscreenWidgets {
     runtime.module.installPart("hub-layers", () -> layers.install(runtime, container));
     runtime.module.installPart("hub-blur-return", () -> editBlur.install(runtime, container, layers));
     runtime.module.installPart("hub-edit-blur", () -> installEditBlur(runtime));
+    runtime.module.installPart("hub-refresh", () -> refresh.install(runtime));
     runtime.module.installPart("hub-picker", () -> HubWidgetPicker.install(runtime));
     runtime.module.installPart("hub-grid", () -> sizing.install(runtime, host));
     runtime.module.installPart("hub-size-options", () -> sizing.installOptions(runtime));

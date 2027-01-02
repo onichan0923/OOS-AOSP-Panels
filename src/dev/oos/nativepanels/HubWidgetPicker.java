@@ -26,7 +26,7 @@ import java.util.concurrent.ForkJoinPool;
 final class HubWidgetPicker {
   // C17 EditWidgetsActivity.onActivityResult uses this request code for widget picks.
   private static final int PICK_WIDGET = 200;
-  private static final int NOT_KEYGUARD = 8;
+  static final int NOT_KEYGUARD = 8;
 
   static void install(PanelRuntime runtime) throws ReflectiveOperationException {
     String name = LockscreenWidgets.BASE + "widgets.EditWidgetsActivity";

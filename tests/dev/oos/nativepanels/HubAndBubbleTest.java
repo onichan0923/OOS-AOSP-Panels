@@ -39,6 +39,34 @@ public class HubAndBubbleTest {
     assertFalse(LockscreenWidgets.returningToHub(1, false, Edit.SHOWING));
   }
 
+  @Test public void refreshOnlyRetriesLoadingPlaceholdersAndThrottlesPerPackage() {
+    var context = RuntimeEnvironment.getApplication();
+    var placeholder = new FrameLayout(context);
+    var spinner = new android.widget.ProgressBar(context);
+    var caption = new android.widget.TextView(context);
+    caption.setText("読み込み中…");
+    placeholder.addView(spinner);
+    placeholder.addView(caption);
+    assertTrue(HubWidgetRefresh.loading(placeholder));
+    var content = new android.widget.ImageView(context);
+    placeholder.addView(content);
+    assertFalse(HubWidgetRefresh.loading(placeholder));
+    content.setVisibility(View.GONE);
+    assertTrue(HubWidgetRefresh.loading(placeholder));
+    caption.setVisibility(View.GONE);
+    var clock = new android.widget.TextClock(context);
+    placeholder.addView(clock);
+    assertFalse(HubWidgetRefresh.loading(placeholder));
+    clock.setVisibility(View.GONE);
+    spinner.setVisibility(View.GONE);
+    assertFalse(HubWidgetRefresh.loading(placeholder));
+    var refresh = new HubWidgetRefresh();
+    assertTrue(refresh.allow("clock", 1));
+    assertFalse(refresh.allow("clock", 3000));
+    assertTrue(refresh.allow("weather", 3001));
+    assertTrue(refresh.allow("clock", 30001));
+  }
+
   @Test public void taskRequestsExpireAndNeverAcceptFutureTimestamps() {
     var request = new BubbleTasks.Request(53, "sample", null, 100);
     assertTrue(request.fresh(100));
