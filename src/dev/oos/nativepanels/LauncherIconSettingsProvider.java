@@ -11,6 +11,7 @@ public final class LauncherIconSettingsProvider extends OptionalHostSettingsProv
     Bundle result = super.call(method, arg, extras);
     result.putBoolean(CombinedQsSettings.LAUNCHER_PRESETS,
         CombinedQsSettings.enabled(getContext(), CombinedQsSettings.LAUNCHER_PRESETS));
+    result.putBoolean(CombinedQsSettings.APP_BUBBLES, CombinedQsSettings.enabled(getContext(), CombinedQsSettings.APP_BUBBLES));
     result.putString(CombinedQsSettings.LAUNCHER_SHAPE, LauncherIconShape.read(getContext()).name());
     return result;
   }

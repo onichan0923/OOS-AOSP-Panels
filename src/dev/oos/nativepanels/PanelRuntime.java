@@ -22,6 +22,8 @@ final class PanelRuntime {
   final ClassLoader loader;
   final Handler main = new Handler(Looper.getMainLooper());
   final CombinedQs combinedQs;
+  final LockscreenWidgets widgets = new LockscreenWidgets();
+  final AppBubbles bubbles = new AppBubbles();
   final NotificationFooter notificationFooter = new NotificationFooter();
   final ClipboardPreviewStyle clipboard = new ClipboardPreviewStyle();
   final ClipboardSyncToasts clipboardToasts = new ClipboardSyncToasts();
@@ -271,6 +273,8 @@ final class PanelRuntime {
       values.putBoolean(CombinedQsSettings.QUERY, panel == R.string.combined_selected);
     Boolean credentials = credentialBouncer.choice();
     if (credentials != null) values.putBoolean(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, credentials);
+    values.putBoolean(CombinedQsSettings.LOCK_WIDGETS, widgets.requested);
+    capabilities.putBoolean(CombinedQsSettings.LOCK_WIDGETS, widgets.ready);
     Boolean battery = homeBattery.startupEnabled();
     if (battery != null) values.putBoolean(CombinedQsSettings.HOME_BATTERY, battery);
     capabilities.putBoolean(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, credentialBouncer.available());

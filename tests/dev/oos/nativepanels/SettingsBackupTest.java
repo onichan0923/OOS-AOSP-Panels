@@ -84,6 +84,16 @@ public class SettingsBackupTest {
         .putExtra(Protocol.RESTORE, copy));
   }
 
+  @Test public void bubblesAndWidgetsAreOptInForExistingInstallsAndBackups() throws Exception {
+    String json = document();
+    for (String key : new String[]{CombinedQsSettings.LOCK_WIDGETS, CombinedQsSettings.APP_BUBBLES}) {
+      String entry = "\"" + key + "\": false,";
+      assertTrue(json.contains(entry));
+      assertFalse(parse(json.replace(entry, "")).getBoolean(key, true));
+      assertTrue(parse(json.replace(entry, entry.replace("false", "true"))).getBoolean(key));
+    }
+  }
+
   @Test public void earlierBackupsKeepNativeCapsuleTextAndNewBackupsRestoreTheChoice() throws Exception {
     String json = document();
     String entry = "\"" + Protocol.LOCK_CAPSULE_TEXT + "\": false,";

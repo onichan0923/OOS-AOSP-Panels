@@ -38,6 +38,7 @@ public final class ModuleEntry extends XposedModule {
     installPart("application", () -> {
       Method start = android.app.Instrumentation.class.getMethod("callApplicationOnCreate", Application.class);
       hook(start).setId("native-panels:application").intercept(c -> {
+        installPart("lock-widgets", () -> runtime.widgets.install(runtime, (Application)c.getArg(0)));
         Object result = c.proceed();
         attachSystemUi(c.getArg(0));
         return result;
@@ -59,6 +60,7 @@ public final class ModuleEntry extends XposedModule {
     // Start before the first lock screen when LSPosed already has a choice.
     if (runtime.credentialBouncer.readRemoteChoice(this) && Boolean.TRUE.equals(runtime.credentialBouncer.choice()))
       installPart("aosp-credential-bouncer", runtime.credentialBouncer::install);
+    installPart("app-bubbles", () -> runtime.bubbles.install(runtime));
     installPart("record-chip", runtime.recordingUi::installChip);
     installPart("record-cloud", runtime.recordingUi.cloud::install);
     installPart("record-timer-alert", runtime.recordingUi::installTimerAlert);

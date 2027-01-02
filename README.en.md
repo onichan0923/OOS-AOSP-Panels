@@ -16,6 +16,8 @@
 
 | Area | Features |
 | --- | --- |
+| Lock screen widgets | Swipe left on the lock screen to open the AOSP widget hub. Restart SystemUI after changing this setting. |
+| App bubbles | Touch and hold an app on the home screen and select “Open in a bubble”. Requires the launcher and SystemUI scopes and support from the system. |
 | Quick Settings and status bar | AOSP tiles and brightness slider, media cards, two columns in landscape, optional clock seconds, optional battery time estimates in expanded Quick Settings, clock and date shortcuts to alarms and calendar, a separate Android screen recording tile and the AOSP battery icon |
 | Haptics | Choose AOSP or OPlus haptic feedback when you press and hold a notification, tap or long-press a tile, or adjust the brightness. Both options respect the system setting for touch feedback |
 | OOS Quick Settings | Replace individual panels for Internet, Bluetooth, media output, Do Not Disturb, torch brightness, user switching and privacy |
@@ -53,6 +55,8 @@ The project’s original code is licensed under the [GNU General Public License,
 | [Material Components for Android](https://github.com/material-components/material-components-android/releases/tag/1.14.0) | Material 3 Expressive settings UI |
 | [libxposed API](https://github.com/libxposed/api/releases/tag/102.0.0) | SystemUI integration |
 | [COUI Expressive (COE)](https://t.me/couiexpressive) | System icon mask reference, notification corners and footer colours |
+
+Thanks to **酷安@冰神纪元** for sharing **OplusX** and guidance on media artwork, notification clipping, the lock screen shade, app bubbles and lock screen widgets.
 
 ## Version history
 

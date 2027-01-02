@@ -1408,6 +1408,28 @@ public class ScreenTest {
     return position[1];
   }
 
+  @Test public void widgetRestartIsLocalToLockSettingsAndReversible() {
+    try (var controller = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      ShadowLooper.idleMainLooper();
+      View root = controller.get().getWindow().getDecorView();
+      openPage(root, SettingsPage.LOCK);
+      MaterialSwitch toggle = root.findViewWithTag(CombinedQsSettings.LOCK_WIDGETS);
+      assertFalse(toggle.isChecked());
+      assertFalse(root.findViewWithTag("widgets_restart").isShown());
+      toggle.performClick();
+      settlePage();
+      assertTrue(root.findViewWithTag("widgets_restart").isShown());
+      assertEquals(View.GONE, root.findViewWithTag("quick_restart").getVisibility());
+      controller.recreate();
+      settlePage();
+      root = controller.get().getWindow().getDecorView();
+      assertTrue(root.findViewWithTag("widgets_restart").isShown());
+      root.findViewWithTag(CombinedQsSettings.LOCK_WIDGETS).performClick();
+      settlePage();
+      assertFalse(root.findViewWithTag("widgets_restart").isShown());
+    }
+  }
+
   @Test public void settingsRowsUseExpressiveTextButtonFeedback() {
     try (var controller = Robolectric.buildActivity(MainActivity.class).setup().visible()) {
       assertRowRippleColors(controller.get());
@@ -1532,12 +1554,13 @@ public class ScreenTest {
       String[][] groups = {
           {"combined_qs", CombinedQsSettings.HOME_BATTERY, "channels", Protocol.OPLUS_HAPTICS},
           {"internet", "modes", "bluetooth", "media", "users", "privacy", "flashlight"},
-          {CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, Protocol.PIN_AUTO_CONFIRM, Protocol.LOCK_OVERFLOW,
+          {CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, Protocol.PIN_AUTO_CONFIRM, CombinedQsSettings.LOCK_WIDGETS,
+              Protocol.LOCK_OVERFLOW,
               Protocol.LOCK_CAPSULE_COLORS, Protocol.LOCK_CAPSULE_TEXT},
           {Protocol.CLIPBOARD, CombinedQsSettings.SCREENSHOT, Protocol.CLIPBOARD_TOAST},
           {CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.BLUETOOTH_DETAILS, "ime",
               VpnSuggestionHook.KEY, AppInfoOpenSettingsProvider.KEY, CombinedQsSettings.SHARE_SHEET},
-          {CombinedQsSettings.LAUNCHER_SHAPE, CombinedQsSettings.LAUNCHER_ICONS}
+          {CombinedQsSettings.LAUNCHER_SHAPE, CombinedQsSettings.APP_BUBBLES, CombinedQsSettings.LAUNCHER_ICONS}
       };
       int[] position = new int[2];
       SettingsPage[] destinations = {SettingsPage.QUICK, SettingsPage.QUICK, SettingsPage.LOCK,
@@ -1652,6 +1675,7 @@ public class ScreenTest {
 
   private void assertHomeSwitches(View decor) {
     String[] settings = {"combined_qs", CombinedQsSettings.HOME_BATTERY, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER,
+        CombinedQsSettings.LOCK_WIDGETS, CombinedQsSettings.APP_BUBBLES,
         CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, AppInfoOpenSettingsProvider.KEY,
         CombinedQsSettings.BLUETOOTH_DETAILS, VpnSuggestionHook.KEY,
         CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.LAUNCHER_PRESETS, CombinedQsSettings.SYSTEM_ICON_MASK,

@@ -293,4 +293,12 @@
     <string name="restore_done">設定を復元しました</string>
     <string name="restore_partial">一部の設定を復元できませんでした。「機能の適用状況」をご確認ください。</string>
     <string name="restore_failed">設定を復元できませんでした。システム UI との接続をご確認ください。</string>
+    <string name="lock_widgets">AOSP ロック画面ウィジェット</string>
+    <string name="lock_widgets_desc">ロック画面を左にスワイプしてウィジェットを表示</string>
+    <string name="app_bubbles">AOSP アプリバブル</string>
+    <string name="app_bubbles_desc">ホーム画面でアプリアイコンを長押ししてバブルで開く</string>
+    <string name="bubble_open">バブルで開く</string>
+    <string name="widget_picker">ウィジェットを追加</string>
+    <string name="widget_none">利用できるウィジェットはありません</string>
+    <string name="bubble_unavailable">このアプリをバブルで開けませんでした</string>
 </resources>

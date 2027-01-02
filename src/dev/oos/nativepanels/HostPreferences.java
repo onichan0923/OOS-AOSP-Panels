@@ -33,6 +33,12 @@ final class HostPreferences {
           result.putBoolean(key, true);
           continue;
         }
+        // Older launcher snapshots predate app bubbles. Keep their icon and shape
+        // choices usable without a second provider round trip.
+        if (CombinedQsSettings.APP_BUBBLES.equals(key) && !values.containsKey(key)) {
+          result.putBoolean(key, false);
+          continue;
+        }
         if (!(values.get(key) instanceof Boolean value)) return null;
         result.putBoolean(key, value);
       }

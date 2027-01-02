@@ -22,6 +22,7 @@ final class CombinedMedia {
   private final MediaEntryBridge entries = new MediaEntryBridge();
   private Object model, filter, listener, published;
   private MediaPlayerEvents playerEvents;
+  private MediaArtwork artwork;
   private volatile Object repository;
   private volatile Context mediaContext;
   private volatile boolean transportReady;
@@ -205,6 +206,8 @@ final class CombinedMedia {
     // It must see the same result as the media slot, even on an AOT-compiled SystemUI.
     try { runtime.module.deoptimize(runtime.type("com.android.systemui.qs.composefragment.QSFragmentCompose$setListenerCollections$1$1$$ExternalSyntheticLambda0")
         .getDeclaredMethod("invoke")); } catch (ReflectiveOperationException e) { layout.warn(e); }
+    try { artwork = new MediaArtwork(runtime, store, renderer, composer, data, makeState, getState, setState); }
+    catch (ReflectiveOperationException | RuntimeException | LinkageError missing) { layout.warn(missing); }
     try { installTransportGlyph(); }
     catch (ReflectiveOperationException unavailable) { layout.warn(unavailable); }
     try { ripple.install(runtime); }
@@ -287,7 +290,8 @@ final class CombinedMedia {
     Accessor drawable = accessor(action, "icon", "getIcon");
     Accessor callbackOf = accessor(action, "action", "getAction");
     Accessor labelOf = accessor(action, "contentDescription", "getContentDescription");
-    Method fallback = extension.getMethod("getIconForAod");
+    Method fallback = Reflect.optionalMethod(extension, "getIconForAod");
+    Field fallbackField = Reflect.optionalField(extension, "iconForAod");
     Method modelIcon = modelAction.getMethod("getIcon");
     Method modelClick = modelAction.getMethod("getOnClick");
     Method modelId = modelAction.getMethod("getId");
@@ -325,7 +329,9 @@ final class CombinedMedia {
           Object input = original;
           if (nativeIcon == null) {
             // Preserve OOS's Runnable, metadata and the shared lockscreen MediaAction.
-            Drawable present = (Drawable) fallback.invoke(ext);
+            Object value = fallback != null ? fallback.invoke(ext)
+                : fallbackField == null ? null : fallbackField.get(ext);
+            Drawable present = value instanceof Drawable d ? d : null;
             input = actions.withIcon(original, present != null ? present : context.getDrawable(glyph), ext);
             if (input == null) return chain.proceed();
           }
@@ -527,6 +533,7 @@ final class CombinedMedia {
   }
 
   void stop() {
+    if (artwork != null) artwork.clear();
     diagnostics.clear();
     ripple.clear();
     main.removeCallbacks(refresh);

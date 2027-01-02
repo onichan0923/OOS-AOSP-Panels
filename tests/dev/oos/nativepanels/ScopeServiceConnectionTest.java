@@ -74,6 +74,7 @@ public class ScopeServiceConnectionTest {
         Map.entry(CombinedQsSettings.SCREENSHOT, true), Map.entry(CombinedQsSettings.HIDE_MIND_SPACE, true),
         Map.entry(CombinedQsSettings.SHOW_DELETE, false), Map.entry(CombinedQsSettings.QUERY, false),
         Map.entry(CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER, false),
+        Map.entry(CombinedQsSettings.APP_BUBBLES, false), Map.entry(CombinedQsSettings.LOCK_WIDGETS, false),
         Map.entry(CombinedQsSettings.HOME_BATTERY, false), Map.entry(CombinedQsSettings.BLUETOOTH_DETAILS, false),
         Map.entry(CombinedQsSettings.PERMISSION_DIALOG, false), Map.entry(CombinedQsSettings.LAUNCHER_ICONS, false),
         Map.entry(CombinedQsSettings.LAUNCHER_PRESETS, true),

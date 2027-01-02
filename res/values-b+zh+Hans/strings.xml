@@ -292,4 +292,12 @@
     <string name="restore_done">已恢复设置</string>
     <string name="restore_partial">部分设置无法恢复，请查看「功能生效状态」。</string>
     <string name="restore_failed">无法恢复设置，请检查系统界面连接。</string>
+    <string name="lock_widgets">原生锁屏小组件</string>
+    <string name="lock_widgets_desc">在锁屏上向左滑动查看小组件</string>
+    <string name="app_bubbles">原生应用气泡</string>
+    <string name="app_bubbles_desc">长按桌面应用图标，选择以气泡形式打开</string>
+    <string name="bubble_open">以气泡形式打开</string>
+    <string name="widget_picker">添加小组件</string>
+    <string name="widget_none">没有可用的小组件</string>
+    <string name="bubble_unavailable">无法以气泡形式打开此应用</string>
 </resources>

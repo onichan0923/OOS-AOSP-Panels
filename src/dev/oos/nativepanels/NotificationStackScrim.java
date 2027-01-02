@@ -29,6 +29,27 @@ final class NotificationStackScrim {
   private Object controller;
   private View panel, nativeScrim, stack;
   private int stackId;
+  private NotificationBounds clipping;
+  private float window = Float.NaN;
+
+  View portraitStack(PanelRuntime runtime) throws ReflectiveOperationException {
+    return !effectiveSplit && stack != null && ownsShade(runtime) && runtime.combinedQs.layout.unlockedStack()
+        ? stack : null;
+  }
+
+  static float progress(float shade, float window) {
+    if (!Float.isFinite(window)) return shade;
+    return Float.isFinite(shade) ? Math.min(shade, window) : window;
+  }
+
+  void windowProgress(float next) {
+    if (Float.compare(next, window) == 0) return;
+    boolean edge = (window > 0f) != (next > 0f);
+    window = next;
+    if (effectiveSplit) return;
+    if (next <= 0f) hide();
+    if (edge && stack != null) stack.invalidate();
+  }
   private boolean splitShade;
   private boolean effectiveSplit;
   private SplitShadeChrome.Surface splitLayer;
@@ -135,10 +156,20 @@ final class NotificationStackScrim {
           return chain.proceed();
         });
     Class<?> listType = runtime.type("com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout");
+    try {
+      clipping = new NotificationBounds(listType);
+      clipping.installRows(runtime, this);
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError missing) {
+      runtime.combinedQs.layout.warn(missing);
+    }
     runtime.module.hook(listType.getDeclaredMethod("dispatchDraw", Canvas.class))
         .setId("native-panels:split-notification-clip")
         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
           View view = (View)chain.getThisObject();
+          if (clipping != null && view == portraitStack(runtime)) {
+            float open = progress(runtime.combinedQs.layout.shadeExpansion, window);
+            return NotificationBounds.draw(chain, view, 0f, clipping.edge(view, open));
+          }
           if (splitLayer == null || !splitLayer.forList(view)) return chain.proceed();
           Canvas canvas = (Canvas)chain.getArg(0);
           int save = canvas.save();
@@ -285,6 +316,7 @@ final class NotificationStackScrim {
   void update(View frame, float shade, float qs) {
     if (!installed || controller == null) return;
     effectiveSplit = splitFor(frame);
+    if (!effectiveSplit && window <= 0f) { hide(); return; }
     int alpha = surfaceAlpha(shade, qs, effectiveSplit);
     if (alpha == 0 && !(effectiveSplit && shade > 0f)) { hide(); return; }
     try {
@@ -303,6 +335,7 @@ final class NotificationStackScrim {
         if (panel == null) { problem = "no shade panel"; return; }
         nativeScrim = stack = null;
       }
+      if (clipping != null) resolveStack(frame);
       View host = layer != null && layer.isAttachedToWindow() && layer.getRootView() == frame.getRootView() &&
           layer.getWidth() > 0 && layer.getHeight() > 0 ? layer : panel;
       if (host == panel && !panel.isShown()) { hide(); return; }
@@ -320,7 +353,9 @@ final class NotificationStackScrim {
         nativeScrim.getLocationInWindow(scrimPos);
         int dx = scrimPos[0] - hostPos[0];
         l = src.left + dx; r = src.right + dx;
-        b = src.bottom + scrimPos[1] - hostPos[1];
+        // The bottom of the list can stop above the navigation inset. The shade
+        // surface belongs to the window, while the rows keep their own clip.
+        b = host == layer ? host.getHeight() : src.bottom + scrimPos[1] - hostPos[1];
         destination = Math.max(0, src.top + scrimPos[1]);
       } else {
         // The first expansion update can precede applyClippingImmediately.
@@ -440,6 +475,7 @@ final class NotificationStackScrim {
     releaseColumn();
     effectiveSplit = splitShade = false;
     controller = null;
+    window = Float.NaN;
     if (old != null && old.getParent() instanceof ViewGroup parent)
       parent.post(() -> { if (old.getParent() == parent) parent.removeView(old); });
   }

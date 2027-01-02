@@ -9,9 +9,10 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.WeakHashMap;
 
-/** Use the Android window-depth controller and Material scrim together in the unlocked shade. */
+/** Use the Android window-depth controller and Material scrim together for the combined shade. */
 final class ShadeBackdrop implements View.OnAttachStateChangeListener {
   private final PanelRuntime runtime;
+  private LockedShadeTint locked;
   private final WeakHashMap<View, WeakReference<Object>> controllers = new WeakHashMap<>();
   private Object depth, scrim, viewExtension;
   private View behind;
@@ -106,6 +107,8 @@ final class ShadeBackdrop implements View.OnAttachStateChangeListener {
     for (Method caller : new Method[]{schedule, updateSpring, onBlurApplied, tintChanged,
         Reflect.method(vx, "setBlurAndScaleAmount", float.class, String.class)})
       runtime.module.deoptimize(caller);
+    try { locked = new LockedShadeTint(sc, state.getType()); }
+    catch (ReflectiveOperationException | LinkageError missing) { runtime.combinedQs.layout.warn(missing); }
     ready = true;
   }
 
@@ -118,15 +121,39 @@ final class ShadeBackdrop implements View.OnAttachStateChangeListener {
 
   private void update(Object target) throws ReflectiveOperationException {
     View view = (View)layer.get(target);
-    WeakReference<Object> known = view == null ? null : controllers.get(view.getRootView());
+    ShadeLayout layout = runtime.combinedQs.layout;
+    ShadeDecor decor = layout.hapticOwner();
+    String mode = ((Enum<?>)state.get(target)).name();
+    if (decor == null || view == null || !view.isAttachedToWindow()
+        || decor.frame.getRootView() != view.getRootView()) {
+      if (target == scrim) release();
+      return;
+    }
+    boolean unlocked = "UNLOCKED".equals(mode);
+    layout.notificationScrim.windowProgress(unlocked ? expansion.getFloat(target) : Float.NaN);
+    if (!unlocked && target == scrim) release();
+    if (decor.preview.visible() || transparent.getBoolean(target) || blank.getBoolean(target)
+        || !affectsAlpha.getBoolean(target) || occluding.getBoolean(target)
+        || unlocking.getBoolean(target) || bouncerTransition.getBoolean(target)) {
+      if (target == scrim) release();
+      return;
+    }
+    if (!unlocked) {
+      if (locked != null && layout.lockedOpen() && runtime.combinedQs.status == R.string.combined_selected
+          && ("KEYGUARD".equals(mode) || "SHADE_LOCKED".equals(mode))) {
+        try {
+          locked.apply(target, "SHADE_LOCKED".equals(mode), palette(target, view), behindTint, behindAlpha);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+          locked = null;
+          layout.warn(failure);
+        }
+      }
+      return;
+    }
+    WeakReference<Object> known = controllers.get(view.getRootView());
     Object owner = known == null ? null : known.get();
     View window = owner == null ? null : (View)root.get(owner);
-    ShadeDecor decor = runtime.combinedQs.layout.hapticOwner();
-    if (window == null || decor == null || decor.preview.visible() || !view.isAttachedToWindow()
-        || decor.frame.getRootView() != view.getRootView() || window.getRootView() != view.getRootView()
-        || !"UNLOCKED".equals(((Enum<?>)state.get(target)).name()) || transparent.getBoolean(target)
-        || blank.getBoolean(target) || !affectsAlpha.getBoolean(target) || occluding.getBoolean(target)
-        || unlocking.getBoolean(target) || bouncerTransition.getBoolean(target)
+    if (window == null || window.getRootView() != view.getRootView()
         || !windowSupported.getBoolean(windowBlur.get(owner))) {
       if (target == scrim) release();
       return;
@@ -146,14 +173,19 @@ final class ShadeBackdrop implements View.OnAttachStateChangeListener {
       updateSpring.invoke(depth, 0, expansion.getFloat(scrim), 0f, false);
       schedule.invoke(depth);
     }
-    boolean supported = (Boolean)blurSupported.invoke(scrim);
-    Configuration config = behind.getResources().getConfiguration();
+    palette(scrim, behind);
+    applyTint();
+  }
+
+  private int palette(Object target, View view) throws ReflectiveOperationException {
+    boolean supported = (Boolean)blurSupported.invoke(target);
+    Configuration config = view.getResources().getConfiguration();
     if (paletteHasBlur != supported || !config.equals(paletteConfig)) {
-      panelColor = (Integer)color.invoke(null, behind.getContext(), supported, true);
+      panelColor = (Integer)color.invoke(null, view.getContext(), supported, true);
       paletteConfig = new Configuration(config);
       paletteHasBlur = supported;
     }
-    applyTint();
+    return panelColor;
   }
 
   private void applyTint() throws ReflectiveOperationException {

@@ -12,6 +12,7 @@ final class SystemUiStartupSettings {
   private static final String CACHE = "dev.oos.nativepanels.startup";
   private static final String TAG = "OOSNativePanels";
   private static final String QS = CombinedQsSettings.QUERY;
+  private static final String WIDGETS = CombinedQsSettings.LOCK_WIDGETS;
   private static final String BATTERY = CombinedQsSettings.HOME_BATTERY;
 
   record Setting(boolean enabled, String source) {}
@@ -54,6 +55,7 @@ final class SystemUiStartupSettings {
   static void include(Context app, Intent status) {
     status.putExtra(SystemUiSwitches.SNAPSHOT, SystemUiSwitches.snapshot(app));
     status.putExtra(QS, CombinedQsSettings.enabled(app, QS));
+    status.putExtra(WIDGETS, CombinedQsSettings.enabled(app, WIDGETS));
     status.putExtra(BATTERY, CombinedQsSettings.enabled(app, BATTERY));
     String credentials = CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER;
     status.putExtra(credentials, CombinedQsSettings.enabled(app, credentials));
@@ -65,7 +67,9 @@ final class SystemUiStartupSettings {
     if (data == null || !(data.get(QS) instanceof Boolean qs)
         || !(data.get(BATTERY) instanceof Boolean battery)) return;
     try {
-      cache(host).edit().putBoolean(QS, qs).putBoolean(BATTERY, battery).apply();
+      var editor = cache(host).edit().putBoolean(QS, qs).putBoolean(BATTERY, battery);
+      if (data.get(WIDGETS) instanceof Boolean widgets) editor.putBoolean(WIDGETS, widgets);
+      editor.apply();
     } catch (RuntimeException failure) {
       Log.w(TAG, "Could not sync startup settings", failure);
     }

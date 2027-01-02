@@ -1,0 +1,164 @@
+package dev.oos.nativepanels;
+
+import android.app.Application;
+import android.content.res.Resources;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewParent;
+import io.github.libxposed.api.XposedInterface;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.IdentityHashMap;
+
+/** Enable the installed Glanceable Hub. SystemUI retains gesture arbitration, device
+ * policy, suppression reasons, authentication, widget hosting and configuration. */
+final class LockscreenWidgets {
+  static final String BASE = "com.android.systemui.communal.";
+  volatile boolean requested, ready;
+
+  void install(PanelRuntime runtime, Application host) throws ReflectiveOperationException {
+    if (!Protocol.TARGET.equals(host.getPackageName())) return;
+    requested = SystemUiStartupSettings.read(runtime.module, host, CombinedQsSettings.LOCK_WIDGETS).enabled();
+    if (!requested) return;
+    Class<?> container = runtime.type("com.android.systemui.shade.GlanceableHubContainerController");
+    Class<?> repo = runtime.type(BASE + "data.repository.CommunalSettingsRepositoryImpl");
+    Class<?> settings = runtime.type(BASE + "domain.interactor.CommunalSettingsInteractor");
+    Class<?> provider = runtime.type(BASE + "dagger.CommunalModule$Companion");
+    Class<?> auto = runtime.type(BASE + "domain.interactor.CommunalAutoOpenInteractor");
+    Class<?> model = runtime.type(BASE + "ui.viewmodel.CommunalViewModel");
+    Object enabled = Reflect.method(runtime.type("kotlinx.coroutines.flow.StateFlowKt"),
+        "MutableStateFlow", Object.class).invoke(null, Boolean.TRUE);
+
+    // Register inert hooks first. On an incompatible ROM a partial install cannot
+    // leave the setting enabled with the rest of the dependencies missing.
+    replace(runtime, Reflect.method(repo, "getSettingEnabledByUser"), enabled);
+    replace(runtime, Reflect.method(settings, "getSettingEnabledForCurrentUser"), enabled);
+    for (Method m : new Method[] {Reflect.method(repo, "getFlagEnabled"),
+        Reflect.method(repo, "getV2FlagEnabled"), Reflect.method(settings, "isCommunalFlagEnabled"),
+        Reflect.method(settings, "isV2FlagEnabled"), Reflect.method(provider, "provideSwipeToHub", Resources.class)})
+      replace(runtime, m, Boolean.TRUE);
+    Method defaults = Reflect.optionalMethod(repo, "getHubEnabledByUserDefault");
+    if (defaults != null && defaults.getReturnType() == int.class)
+      replace(runtime, defaults, Integer.valueOf(1));
+    else if (defaults != null && defaults.getReturnType() == boolean.class)
+      replace(runtime, defaults, Boolean.TRUE);
+    // These inputs can be inlined by Dagger. Change only the manual swipe flag.
+    swipeInput(runtime, auto, "allowSwipeAlways", "com.android.systemui.dock.DockManager", null);
+    swipeInput(runtime, model, "swipeToHub", "com.android.systemui.keyguard.ui.transitions.BlurConfig",
+        BASE + "shared.log.CommunalSceneLogger");
+    for (String owner : new String[]{"CommunalSceneStartable", "CommunalSuppressionStartable",
+        "domain.suppression.dagger.CommunalSuppressionModule$Companion"}) {
+      try {
+        for (Method m : runtime.type(BASE + owner).getDeclaredMethods())
+          if (m.getName().equals("start") || m.getName().equals("getSuppressionReasons")
+              || m.getName().equals("provideSettingDisabledSuppressor")) runtime.module.deoptimize(m);
+      } catch (ClassNotFoundException | RuntimeException | LinkageError ignored) {}
+    }
+    runtime.module.installPart("hub-layers", () -> new Layers().install(runtime, container));
+    runtime.module.installPart("hub-picker", () -> HubWidgetPicker.install(runtime));
+    ready = true;
+  }
+
+  private void replace(PanelRuntime runtime, Method method, Object value) throws NoSuchMethodException {
+    if (!(method.getReturnType() == boolean.class && value instanceof Boolean)
+        && !(method.getReturnType() == int.class && value instanceof Integer)
+        && !method.getReturnType().isInstance(value)) throw new NoSuchMethodException(method.toString());
+    runtime.module.hook(method).setId("native-panels:hub-" + method.getName())
+        .intercept(chain -> ready ? value : chain.proceed());
+  }
+
+  private void swipeInput(PanelRuntime runtime, Class<?> owner, String name, String before, String after) {
+    Field flag = Reflect.optionalField(owner, name);
+    if (flag == null || flag.getType() != boolean.class) return;
+    for (Constructor<?> c : owner.getDeclaredConstructors()) {
+      Class<?>[] types = c.getParameterTypes();
+      for (int i = 1; i < types.length; ++i) {
+        if (types[i] != boolean.class || !types[i - 1].getName().equals(before)) continue;
+        if (after == null ? i + 1 != types.length
+            : i + 1 == types.length || !types[i + 1].getName().equals(after)) continue;
+        int index = i;
+        runtime.module.hook(c).setId("native-panels:hub-" + name).intercept(chain -> {
+          if (!ready) return chain.proceed();
+          Object[] args = chain.getArgs().toArray();
+          args[index] = true;
+          return chain.proceed(args);
+        });
+        return;
+      }
+    }
+  }
+
+  /** OOS leaves sibling lock screen layers visible behind the Hub. Use the
+   * controller's lifecycle events, never poll the window or intercept all View draws. */
+  static final class Layers implements View.OnAttachStateChangeListener {
+    private final IdentityHashMap<View, Float> hidden = new IdentityHashMap<>();
+    private View host;
+
+    void install(PanelRuntime runtime, Class<?> container) throws ReflectiveOperationException {
+      Field view = Reflect.field(container, "communalContainerView");
+      Field showing = Reflect.field(container, "hubShowing");
+      Field bouncer = Reflect.field(container, "anyBouncerShowing");
+      Field shade = Reflect.field(container, "shadeShowing");
+      runtime.module.hook(Reflect.method(container, "disposeView")).setId("native-panels:hub-dispose")
+          .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
+            restore();
+            return chain.proceed();
+          });
+      Method update = Reflect.method(container, "access$updateTouchHandlingState", container);
+      runtime.module.hook(update).setId("native-panels:hub-visibility")
+          .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
+            Object result = chain.proceed();
+            Object owner = chain.getArg(0);
+            View next = (View)view.get(owner);
+            if (next == null || !next.isAttachedToWindow() || !showing.getBoolean(owner)
+                || bouncer.getBoolean(owner) || shade.getBoolean(owner)) restore();
+            else if (host != next) {
+              restore();
+              host = next;
+              host.addOnAttachStateChangeListener(this);
+              visit(host.getRootView());
+            }
+            return result;
+          });
+    }
+
+    private void visit(View v) {
+      if (v == host) return;
+      switch (v.getClass().getName()) {
+        case "com.android.systemui.keyguard.ui.view.KeyguardRootView":
+        case "com.oplus.systemui.separate.OplusPanelViewPager":
+        case "com.android.keyguard.OplusLockIconView":
+        case "com.oplus.systemui.keyguard.tips.view.FingerprintTipsView":
+        case "com.android.systemui.biometrics.UdfpsKeyguardViewLegacy":
+        case "com.android.systemui.biometrics.UdfpsKeyguardView":
+          if (!ancestor(v, host)) {
+            hide(v);
+            return;
+          }
+      }
+      if (v instanceof ViewGroup group)
+        for (int i = 0; i < group.getChildCount(); i++) visit(group.getChildAt(i));
+    }
+
+    static boolean ancestor(View parent, View child) {
+      for (ViewParent p = child.getParent(); p != null; p = p.getParent()) if (p == parent) return true;
+      return false;
+    }
+
+    void hide(View v) {
+      hidden.putIfAbsent(v, v.getTransitionAlpha());
+      v.setTransitionAlpha(0f);
+    }
+
+    void restore() {
+      if (host != null) host.removeOnAttachStateChangeListener(this);
+      host = null;
+      hidden.forEach((v, alpha) -> { if (v.getTransitionAlpha() == 0f) v.setTransitionAlpha(alpha); });
+      hidden.clear();
+    }
+
+    @Override public void onViewAttachedToWindow(View v) {}
+    @Override public void onViewDetachedFromWindow(View v) { restore(); }
+  }
+}

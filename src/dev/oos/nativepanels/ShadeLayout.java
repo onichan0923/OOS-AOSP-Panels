@@ -587,6 +587,14 @@ final class ShadeLayout {
   float sceneFraction() { return qsExpansion; }
   float contentOffset() { return headerTranslation; }
 
+  // setOpen() already accounted for doze, QS visibility, policy and lockscreen drag.
+  boolean lockedOpen() { return lockedShade && open && hasCombinedGrid(); }
+
+  boolean unlockedStack() throws ReflectiveOperationException {
+    ShadeDecor owner = decor.get();
+    return !lockedShade && owner != null && !owner.preview.visible() && !isEditing();
+  }
+
   boolean active() { return !lockedShade && gridVisible(); }
 
   ShadeDecor touchOwner() { return active() ? decor.get() : null; }

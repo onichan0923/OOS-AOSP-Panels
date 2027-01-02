@@ -69,7 +69,7 @@ public final class MainActivity extends AppCompatActivity {
   private FrameLayout pageHost;
   private SettingsPage currentPage, diagnosticsParent = SettingsPage.HOME;
   private ScrollView scroll;
-  private MaterialButton quickRestart;
+  private MaterialButton quickRestart, widgetRestart;
   private final ActivityResultLauncher<String> testNotificationPermission = registerForActivityResult(
       new ActivityResultContracts.RequestPermission(), granted -> {
         if (granted) PillTestNotification.send(this, scroll);
@@ -83,7 +83,7 @@ public final class MainActivity extends AppCompatActivity {
   private ImageView stateIcon, stateArrow, homeLogo;
   private HomeTitle homeTitle;
   private final Runnable greet = () -> showStartupDialog(true);
-  private boolean appliedQs, appliedBattery, revisionChanged, restartRequired;
+  private boolean appliedQs, appliedBattery, appliedWidgets, revisionChanged, restartRequired;
   private UpdateCheckDialog.Check updates;
   private boolean showIntro;
   private boolean restarting, restartingUi;
@@ -119,6 +119,8 @@ public final class MainActivity extends AppCompatActivity {
     setTitle(R.string.launcher_name);
     // Until the host reports its startup values, track changes made here even while offline.
     appliedQs = state == null ? CombinedQsSettings.enabled(this) : state.getBoolean(CombinedQsSettings.QUERY);
+    appliedWidgets = state == null ? CombinedQsSettings.enabled(this, CombinedQsSettings.LOCK_WIDGETS)
+        : state.getBoolean(CombinedQsSettings.LOCK_WIDGETS);
     appliedBattery = state == null ? CombinedQsSettings.enabled(this, CombinedQsSettings.HOME_BATTERY)
         : state.getBoolean(CombinedQsSettings.HOME_BATTERY);
     permissionScope = ((PanelApplication)getApplication()).permissionScope();
@@ -159,6 +161,7 @@ public final class MainActivity extends AppCompatActivity {
     super.onSaveInstanceState(out);
     out.putBoolean(CombinedQsSettings.QUERY, appliedQs);
     out.putBoolean(CombinedQsSettings.HOME_BATTERY, appliedBattery);
+    out.putBoolean(CombinedQsSettings.LOCK_WIDGETS, appliedWidgets);
     out.putString("settingsPage", currentPage.name());
     out.putString("diagnosticsParent", diagnosticsParent.name());
     pages.forEach((key, page) -> out.putInt("scroll." + key.name(), page.scroll.getScrollY()));
@@ -549,11 +552,14 @@ public final class MainActivity extends AppCompatActivity {
         R.string.pin_auto_confirm_desc, R.drawable.ic_pin);
     groups.add(new ExpandableSettings(pin,
         () -> CombinedQsSettings.enabled(this, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER)));
+    feature(notifications, CombinedQsSettings.LOCK_WIDGETS, R.string.lock_widgets,
+        R.string.lock_widgets_desc, R.drawable.ic_lock_widgets);
     feature(notifications, Protocol.LOCK_OVERFLOW, R.string.lock_overflow,
         R.string.lock_overflow_desc, R.drawable.ic_notification_pill);
     feature(notifications, Protocol.LOCK_CAPSULE_COLORS, R.string.lock_capsule_colors, 0,
         R.drawable.ic_notification_pill);
     feature(notifications, Protocol.LOCK_CAPSULE_TEXT, R.string.lock_capsule_text, 0, R.drawable.ic_text_size);
+    widgetRestart = restartAction(page, "widgets", R.string.restart_ui, this::confirmRestart);
   }
 
   private void buildPreviews(LinearLayout page) {
@@ -584,6 +590,8 @@ public final class MainActivity extends AppCompatActivity {
   private void buildLauncher(LinearLayout page) {
     LinearLayout launcher = list(page);
     addLauncherShape(launcher);
+    feature(launcher, CombinedQsSettings.APP_BUBBLES, R.string.app_bubbles,
+        R.string.app_bubbles_desc, R.drawable.ic_app_bubbles);
     feature(launcher, CombinedQsSettings.LAUNCHER_ICONS, R.string.launcher_icons,
         R.string.launcher_icons_desc, R.drawable.ic_refresh);
     restartAction(page, LAUNCHER.tag(), LAUNCHER.restart(), launcherScope::restart);
@@ -982,7 +990,8 @@ public final class MainActivity extends AppCompatActivity {
     else if (CombinedQsSettings.SHARE_SHEET.equals(key)) shareScope.request();
     else if (AppInfoOpenSettingsProvider.KEY.equals(key)) appInfoScope.request();
     else if (VpnSuggestionHook.KEY.equals(key)) vpnScope.request();
-    else if (CombinedQsSettings.LAUNCHER_ICONS.equals(key) || CombinedQsSettings.LAUNCHER_PRESETS.equals(key))
+    else if (CombinedQsSettings.LAUNCHER_ICONS.equals(key) || CombinedQsSettings.LAUNCHER_PRESETS.equals(key)
+        || CombinedQsSettings.APP_BUBBLES.equals(key))
       launcherScope.request();
     else if (CombinedQsSettings.SYSTEM_ICON_MASK.equals(key)) {
       frameworkScope.request();
@@ -1157,6 +1166,7 @@ public final class MainActivity extends AppCompatActivity {
 
   private static boolean hostPreference(String key) {
     return CombinedQsSettings.QUERY.equals(key) || CombinedQsSettings.HOME_BATTERY.equals(key)
+        || CombinedQsSettings.LOCK_WIDGETS.equals(key)
         || CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER.equals(key);
   }
 
@@ -1172,6 +1182,8 @@ public final class MainActivity extends AppCompatActivity {
           if (active != CombinedQsSettings.enabled(this, key)) return R.string.state_unknown;
           if (active && !availableFeatures.getBoolean(key)) return R.string.unreadable;
         } else if (active != CombinedQsSettings.enabled(this, key)) return R.string.state_restart;
+        if (active && CombinedQsSettings.LOCK_WIDGETS.equals(key) && !availableFeatures.getBoolean(key))
+          return R.string.unreadable;
         return active ? R.string.state_active : R.string.disabled_label;
       }
       Bundle effective = liveState.getBundle(Protocol.EFFECTIVE);
@@ -1212,7 +1224,7 @@ public final class MainActivity extends AppCompatActivity {
       case AppInfoOpenSettingsProvider.KEY -> appInfoScope.state();
       case VpnSuggestionHook.KEY -> vpnScope.state();
       case CombinedQsSettings.BLUETOOTH_DETAILS -> bluetoothDetailsScope.state();
-      case CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.LAUNCHER_SHAPE,
+      case CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.APP_BUBBLES, CombinedQsSettings.LAUNCHER_SHAPE,
           CombinedQsSettings.LAUNCHER_PRESETS -> launcherScope.state();
       default -> screenshotScope.state();
     };
@@ -1369,10 +1381,13 @@ public final class MainActivity extends AppCompatActivity {
     String action = getString(restarting ? R.string.root_pending : R.string.restart_scopes);
     restartButton.setContentDescription(action);
     restartButton.setTooltipText(action);
-    restartRequired = revisionChanged || appliedQs != CombinedQsSettings.enabled(this)
+    boolean widgetsChanged = appliedWidgets != CombinedQsSettings.enabled(this, CombinedQsSettings.LOCK_WIDGETS);
+    boolean quickChanged = revisionChanged || appliedQs != CombinedQsSettings.enabled(this)
         || appliedBattery != CombinedQsSettings.enabled(this, CombinedQsSettings.HOME_BATTERY);
+    restartRequired = quickChanged || widgetsChanged;
     boolean highlight = restartRequired && !restarting;
-    quickRestart.setVisibility(highlight ? View.VISIBLE : View.GONE);
+    widgetRestart.setVisibility(widgetsChanged && !restarting ? View.VISIBLE : View.GONE);
+    quickRestart.setVisibility(quickChanged && !restarting ? View.VISIBLE : View.GONE);
     stateCard.setCardBackgroundColor(color(highlight ? androidx.appcompat.R.attr.colorPrimary
         : com.google.android.material.R.attr.colorSecondaryContainer));
     int foreground = color(highlight ? com.google.android.material.R.attr.colorOnPrimary
@@ -1398,6 +1413,7 @@ public final class MainActivity extends AppCompatActivity {
     if (restarting || hosts.isEmpty()) return;
     boolean requestedQs = CombinedQsSettings.enabled(this);
     boolean requestedBattery = CombinedQsSettings.enabled(this, CombinedQsSettings.HOME_BATTERY);
+    boolean requestedWidgets = CombinedQsSettings.enabled(this, CombinedQsSettings.LOCK_WIDGETS);
     restarting = true;
     restartingUi = hosts.contains(RootRestart.Host.UI);
     updateRestartActions();
@@ -1423,15 +1439,16 @@ public final class MainActivity extends AppCompatActivity {
             case FAILED -> hosts.equals(Set.of(RootRestart.Host.UI))
                 ? R.string.restart_failed : R.string.restart_hosts_failed;
           };
-          finishRestart(message, systemUi, requestedQs, requestedBattery);
+          finishRestart(message, systemUi, requestedQs, requestedBattery, requestedWidgets);
         });
       } catch (IOException | RuntimeException failure) {
-        handler.post(() -> finishRestart(R.string.shell_failed, false, requestedQs, requestedBattery));
+        handler.post(() -> finishRestart(R.string.shell_failed, false, requestedQs, requestedBattery, requestedWidgets));
       }
     }, "RootRestart").start();
   }
 
-  private void finishRestart(int message, boolean systemUi, boolean requestedQs, boolean requestedBattery) {
+  private void finishRestart(int message, boolean systemUi, boolean requestedQs, boolean requestedBattery,
+      boolean requestedWidgets) {
     restarting = restartingUi = false;
     if (isFinishing() || isDestroyed()) return;
     if (systemUi) {
@@ -1439,6 +1456,7 @@ public final class MainActivity extends AppCompatActivity {
       // A live status reply supersedes this fallback on reconnect.
       appliedQs = requestedQs;
       appliedBattery = requestedBattery;
+      appliedWidgets = requestedWidgets;
       for (long delay : new long[] {1500, 4000, 8000})
         handler.postDelayed(() -> {
           if (!isFinishing() && !isDestroyed()) request("status", null, false);
@@ -1578,6 +1596,7 @@ public final class MainActivity extends AppCompatActivity {
     ready = state.getBoolean("ready");
     appliedQs = state.getBoolean(CombinedQsSettings.QUERY, appliedQs);
     appliedBattery = state.getBoolean(CombinedQsSettings.HOME_BATTERY, appliedBattery);
+    appliedWidgets = state.getBoolean(CombinedQsSettings.LOCK_WIDGETS, appliedWidgets);
     availableFeatures = state.getBundle(Protocol.AVAILABLE);
     return true;
   }

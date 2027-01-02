@@ -15,6 +15,7 @@ final class SettingsPublisher implements XposedServiceHelper.OnServiceListener,
   // These options have known defaults even before the first SystemUI connection.
   static final List<String> KEYS = List.of(
       CombinedQsSettings.QUERY, CombinedQsSettings.HOME_BATTERY, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER,
+      CombinedQsSettings.APP_BUBBLES, CombinedQsSettings.LOCK_WIDGETS,
       CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, AppInfoOpenSettingsProvider.KEY,
       CombinedQsSettings.BLUETOOTH_DETAILS, VpnSuggestionHook.KEY,
       CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.LAUNCHER_PRESETS, CombinedQsSettings.SYSTEM_ICON_MASK,

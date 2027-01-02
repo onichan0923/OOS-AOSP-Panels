@@ -16,6 +16,8 @@
 
 | 位置 | 功能 |
 | --- | --- |
+| 鎖屏小工具 | 在鎖屏向左滑動開啟 AOSP 小工具頁。切換後需重啟系統介面 |
+| 應用程式氣泡 | 長按主畫面的應用程式圖示，選擇「以氣泡開啟」。需啟用桌面和系統介面作用域，支援情況由系統決定 |
 | 快速設定與狀態列 | AOSP 磁貼與亮度滑桿、媒體卡片、橫屏雙欄、時鐘顯秒、展開時可顯示或隱藏預估剩餘使用時間、點時間開鬧鐘、點日期開行事曆、AOSP 螢幕錄影磁貼、AOSP 電池圖示 |
 | 觸覺回饋 | 長按通知、點按磁貼與拖曳亮度滑桿可選用 AOSP 或歐加觸覺回饋，兩者都跟隨系統的觸覺回饋開關 |
 | OOS 快速設定 | 可單獨替換網路、藍牙、媒體輸出、勿擾、手電筒亮度、使用者切換與隱私面板 |
@@ -53,6 +55,8 @@ Shirasagi 完全免費。如果你喜歡這個專案，也歡迎順手投餵。�
 | [Material Components for Android](https://github.com/material-components/material-components-android/releases/tag/1.14.0) | Material 3 Expressive 設定介面 |
 | [libxposed API](https://github.com/libxposed/api/releases/tag/102.0.0) | 接入 SystemUI 的 AOSP 面板 |
 | [COUI Expressive (COE)](https://t.me/couiexpressive) | 系統圖示遮罩實作參考、通知圓角及底部按鈕配色 |
+
+感謝 **酷安@冰神纪元** 提供 **OplusX** 的實作和移植建議，協助改善媒體封面、通知裁剪與鎖屏下拉背景，並接回應用程式氣泡和鎖屏小工具。
 
 ## 歷史版本
 

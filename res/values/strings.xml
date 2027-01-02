@@ -298,4 +298,12 @@
     <string name="restore_done">Settings restored</string>
     <string name="restore_partial">Some settings couldn’t be restored. Check Feature status.</string>
     <string name="restore_failed">Couldn’t restore settings. Check the System UI connection.</string>
+    <string name="lock_widgets">AOSP lock screen widgets</string>
+    <string name="lock_widgets_desc">Swipe left on the lock screen to open your widgets</string>
+    <string name="app_bubbles">AOSP app bubbles</string>
+    <string name="app_bubbles_desc">Touch and hold an app icon on the home screen to open it in a bubble</string>
+    <string name="bubble_open">Open in a bubble</string>
+    <string name="widget_picker">Add a widget</string>
+    <string name="widget_none">No widgets available</string>
+    <string name="bubble_unavailable">Could not open this app in a bubble</string>
 </resources>
