@@ -21,8 +21,9 @@ final class LockscreenWidgets {
   volatile boolean requested, ready;
   final HubWidgetSizing sizing = new HubWidgetSizing();
   private volatile int blurReturns;
+  private final HubEditBlur editBlur = new HubEditBlur();
   volatile String picker = "idle";
-  String report() { return sizing.report() + " blurReturns=" + blurReturns + " picker=" + picker; }
+  String report() { return sizing.report() + " blurReturns=" + blurReturns + " blurRestore=" + editBlur.last + " picker=" + picker; }
 
   void install(PanelRuntime runtime, Application host) throws ReflectiveOperationException {
     if (!Protocol.TARGET.equals(host.getPackageName())) return;
@@ -62,7 +63,9 @@ final class LockscreenWidgets {
               || m.getName().equals("provideSettingDisabledSuppressor")) runtime.module.deoptimize(m);
       } catch (ClassNotFoundException | RuntimeException | LinkageError ignored) {}
     }
-    runtime.module.installPart("hub-layers", () -> new Layers().install(runtime, container));
+    Layers layers = new Layers();
+    runtime.module.installPart("hub-layers", () -> layers.install(runtime, container));
+    runtime.module.installPart("hub-blur-return", () -> editBlur.install(runtime, container, layers));
     runtime.module.installPart("hub-edit-blur", () -> installEditBlur(runtime));
     runtime.module.installPart("hub-picker", () -> HubWidgetPicker.install(runtime));
     runtime.module.installPart("hub-grid", () -> sizing.install(runtime, host));
@@ -74,7 +77,7 @@ final class LockscreenWidgets {
     return direction == 1 && editing && state instanceof Enum<?> mode && "SHOWING".equals(mode.name());
   }
 
-  // On C17 the editor switches to Communal before onDestroy clears SHOWING. Its
+  // When the return runs the normal lockscreen-to-Hub transition, its
   // incoming animation snapshots this value and otherwise stays unblurred even at
   // completion. Correct only that snapshot, leaving the editor state, outgoing
   // animation and SystemUI's blur support, radius and easing untouched.
@@ -138,6 +141,7 @@ final class LockscreenWidgets {
     private DisplayManager displays;
     private final IdentityHashMap<View, Float> hidden = new IdentityHashMap<>();
     private View host;
+    Object activeController;
 
     void install(PanelRuntime runtime, Class<?> container) throws ReflectiveOperationException {
       Field view = Reflect.field(container, "communalContainerView");
@@ -162,6 +166,7 @@ final class LockscreenWidgets {
             else if (host != next) {
               restore();
               host = next;
+              activeController = owner;
               host.addOnAttachStateChangeListener(this);
               visit(host.getRootView());
               displays = host.getContext().getSystemService(DisplayManager.class);
@@ -242,6 +247,7 @@ final class LockscreenWidgets {
     void restore() {
       if (host != null) host.removeOnAttachStateChangeListener(this);
       host = null;
+      activeController = null;
       if (displays != null) displays.unregisterDisplayListener(this);
       displays = null;
       hidden.forEach((v, alpha) -> { if (v.getTransitionAlpha() == 0f) v.setTransitionAlpha(alpha); });
