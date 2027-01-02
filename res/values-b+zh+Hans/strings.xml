@@ -295,7 +295,7 @@
     <string name="lock_widgets">原生锁屏小组件</string>
     <string name="lock_widgets_desc">在锁屏上向左滑动查看小组件</string>
     <string name="app_bubbles">原生应用气泡</string>
-    <string name="app_bubbles_desc">长按桌面应用图标，选择以气泡形式打开</string>
+    <string name="app_bubbles_desc">长按桌面图标，或从最近任务和小窗菜单中以气泡形式打开应用</string>
     <string name="widget_edit">编辑桌面小组件</string>
     <string name="widget_edit_desc">长按支持重新配置的小组件即可编辑</string>
     <string name="bubble_open">以气泡形式打开</string>

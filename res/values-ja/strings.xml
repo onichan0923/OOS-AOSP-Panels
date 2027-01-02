@@ -296,7 +296,7 @@
     <string name="lock_widgets">AOSP ロック画面ウィジェット</string>
     <string name="lock_widgets_desc">ロック画面を左にスワイプしてウィジェットを表示</string>
     <string name="app_bubbles">AOSP アプリバブル</string>
-    <string name="app_bubbles_desc">ホーム画面でアプリアイコンを長押ししてバブルで開く</string>
+    <string name="app_bubbles_desc">ホーム画面の長押しメニュー、最近使ったアプリ、フローティングウィンドウのメニューからバブルで開く</string>
     <string name="widget_edit">ホーム画面のウィジェットを編集</string>
     <string name="widget_edit_desc">再設定に対応したウィジェットを長押しして編集</string>
     <string name="bubble_open">バブルで開く</string>

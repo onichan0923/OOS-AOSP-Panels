@@ -20,6 +20,9 @@ final class LockscreenWidgets {
   static final String BASE = "com.android.systemui.communal.";
   volatile boolean requested, ready;
   final HubWidgetSizing sizing = new HubWidgetSizing();
+  private volatile int blurReturns;
+  volatile String picker = "idle";
+  String report() { return sizing.report() + " blurReturns=" + blurReturns + " picker=" + picker; }
 
   void install(PanelRuntime runtime, Application host) throws ReflectiveOperationException {
     if (!Protocol.TARGET.equals(host.getPackageName())) return;
@@ -60,10 +63,43 @@ final class LockscreenWidgets {
       } catch (ClassNotFoundException | RuntimeException | LinkageError ignored) {}
     }
     runtime.module.installPart("hub-layers", () -> new Layers().install(runtime, container));
+    runtime.module.installPart("hub-edit-blur", () -> installEditBlur(runtime));
     runtime.module.installPart("hub-picker", () -> HubWidgetPicker.install(runtime));
     runtime.module.installPart("hub-grid", () -> sizing.install(runtime, host));
     runtime.module.installPart("hub-size-options", () -> sizing.installOptions(runtime));
     ready = true;
+  }
+
+  static boolean returningToHub(int direction, boolean editing, Object state) {
+    return direction == 1 && editing && state instanceof Enum<?> mode && "SHOWING".equals(mode.name());
+  }
+
+  // On C17 the editor switches to Communal before onDestroy clears SHOWING. Its
+  // incoming animation snapshots this value and otherwise stays unblurred even at
+  // completion. Correct only that snapshot, leaving the editor state, outgoing
+  // animation and SystemUI's blur support, radius and easing untouched.
+  private void installEditBlur(PanelRuntime runtime) throws ReflectiveOperationException {
+    Class<?> owner = runtime.type("com.android.systemui.keyguard.ui.transitions.GlanceableHubBlurProvider");
+    Class<?> callback = runtime.type(owner.getName() + "$$ExternalSyntheticLambda1");
+    Class<?> scene = runtime.type(BASE + "domain.interactor.CommunalSceneInteractor");
+    Field provider = Reflect.instanceField(callback, owner);
+    Field interactor = Reflect.instanceField(callback, scene);
+    Field direction = Reflect.field(callback, "$r8$classId");
+    Field editing = Reflect.field(owner, "wasInEditModeAtStart");
+    Method state = Reflect.method(scene, "getEditModeState");
+    Method value = state.getReturnType().getMethod("getValue");
+    runtime.module.hook(callback.getDeclaredMethod("invoke")).setId("native-panels:hub-blur-entry")
+        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
+          Object result = chain.proceed();
+          Object call = chain.getThisObject();
+          Object blur = provider.get(call);
+          if (ready && returningToHub(direction.getInt(call), editing.getBoolean(blur),
+              value.invoke(state.invoke(interactor.get(call))))) {
+            editing.setBoolean(blur, false);
+            blurReturns++;
+          }
+          return result;
+        });
   }
 
   private void replace(PanelRuntime runtime, Method method, Object value) throws NoSuchMethodException {

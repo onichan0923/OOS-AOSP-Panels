@@ -9,6 +9,8 @@ import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.SystemClock;
 import android.os.Looper;
 import android.util.LruCache;
 import android.view.Gravity;
@@ -21,15 +23,16 @@ import android.widget.LinearLayout;
 import android.widget.RemoteViews;
 import android.widget.TextView;
 import java.util.List;
-import java.util.concurrent.ForkJoinPool;
 
 /** Thumbnail-only picker. Never allocate a widget ID or bind a widget to preview it. */
 final class HubWidgetList extends BaseAdapter {
   record Choice(AppWidgetProviderInfo info, String app, String name) {}
-  private record Images(Drawable icon, Drawable preview, RemoteViews layout) {}
+  private record Images(Drawable icon, Drawable preview) {}
   private final List<Choice> choices;
   private final Handler main = new Handler(Looper.getMainLooper());
-  private final LruCache<Choice, Images> cache = new LruCache<>(12);
+  private final LruCache<Choice, Images> cache = new LruCache<>(24);
+  private final LruCache<String, Drawable.ConstantState> icons = new LruCache<>(16);
+  private Handler worker;
   private volatile boolean closed;
 
   HubWidgetList(List<Choice> choices) { this.choices = choices; }
@@ -49,39 +52,62 @@ final class HubWidgetList extends BaseAdapter {
   @Override public View getView(int position, View recycled, ViewGroup parent) {
     Row row = recycled instanceof Row r ? r : new Row(parent.getContext());
     Choice choice = getItem(position);
+    if (closed || row.bound == choice) return row;
+    if (worker != null) worker.removeCallbacksAndMessages(row);
     row.bind(choice);
-    if (closed) return row;
     Images cached = cache.get(choice);
     if (cached != null) row.display(cached);
     else {
+      if (worker == null) {
+        HandlerThread loader = new HandlerThread("HubWidgetPreviews", android.os.Process.THREAD_PRIORITY_BACKGROUND);
+        loader.start();
+        worker = new Handler(loader.getLooper());
+      }
       Context app = row.getContext().getApplicationContext();
-      ForkJoinPool.commonPool().execute(() -> {
+      // Discard queued loads for recycled rows. Inflate only detached provider previews on this looper.
+      worker.postAtTime(() -> {
+        if (closed || row.bound != choice) return;
+        Images images;
+        try { images = load(app, choice.info); }
+        catch (RuntimeException | LinkageError unavailable) { return; }
         if (closed) return;
-        Images images = load(app, choice.info);
         main.post(() -> {
-          if (closed || row.bound != choice) return;
-          Drawable preview = images.layout == null ? null : snapshot(row, images.layout);
-          if (preview == null) preview = images.preview;
-          Images ready = new Images(images.icon, preview, null);
-          cache.put(choice, ready);
-          row.display(ready);
+          if (closed) return;
+          cache.put(choice, images);
+          if (row.bound == choice) row.display(images);
         });
-      });
+      }, row, SystemClock.uptimeMillis());
     }
     return row;
   }
 
-  void close() {
-    closed = true;
-    cache.evictAll();
+  void recycle(View view) {
+    if (view instanceof Row row) {
+      row.bound = null;
+      if (worker != null) worker.removeCallbacksAndMessages(row);
+    }
   }
 
-  private static Images load(Context context, AppWidgetProviderInfo info) {
+  void close() {
+    closed = true;
+    if (worker != null) worker.getLooper().quit();
+    cache.evictAll();
+    icons.evictAll();
+  }
+
+  private Images load(Context context, AppWidgetProviderInfo info) {
     Drawable icon = null, preview = null;
     RemoteViews layout = null;
     int dpi = context.getResources().getDisplayMetrics().densityDpi;
-    try { icon = context.getPackageManager().getApplicationIcon(info.provider.getPackageName()); }
-    catch (Exception ignored) {}
+    String app = info.provider.getPackageName();
+    try {
+      Drawable.ConstantState state = icons.get(app);
+      if (state != null) icon = state.newDrawable(context.getResources());
+      else {
+        icon = context.getPackageManager().getApplicationIcon(app);
+        if (icon.getConstantState() != null) icons.put(app, icon.getConstantState());
+      }
+    } catch (Exception ignored) {}
     if (Build.VERSION.SDK_INT >= 35 && info.generatedPreviewCategories != 0) {
       int category = (info.generatedPreviewCategories & AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD) != 0
           ? AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD : AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN;
@@ -93,39 +119,39 @@ final class HubWidgetList extends BaseAdapter {
       try { layout = new RemoteViews(info.provider.getPackageName(), info.previewLayout); }
       catch (RuntimeException ignored) {}
     }
-    try { if (info.previewImage != 0) preview = info.loadPreviewImage(context, dpi); }
+    if (layout != null) preview = snapshot(context, info, layout);
+    try { if (preview == null && info.previewImage != 0) preview = info.loadPreviewImage(context, dpi); }
     catch (RuntimeException ignored) {}
     if (icon == null) {
       try { icon = info.loadIcon(context, dpi); } catch (RuntimeException ignored) {}
     }
-    return new Images(icon, preview, layout);
+    return new Images(icon, preview);
   }
 
   // Use the provider's preview only. No click targets or live RemoteViews enter the list.
-  private static Drawable snapshot(Row row, RemoteViews layout) {
+  private static Drawable snapshot(Context context, AppWidgetProviderInfo info, RemoteViews layout) {
     try {
-      Context context = row.getContext();
-      AppWidgetProviderInfo info = row.bound.info;
-      int width = Math.min(row.dp(360), Math.max(row.dp(72), info.minWidth));
-      int height = Math.min(row.dp(240), Math.max(row.dp(60), info.minHeight));
+      float density = context.getResources().getDisplayMetrics().density;
+      int width = Math.min(Math.round(360 * density), Math.max(Math.round(72 * density), info.minWidth));
+      int height = Math.min(Math.round(240 * density), Math.max(Math.round(60 * density), info.minHeight));
       View child = layout.apply(context, new FrameLayout(context));
       child.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
           View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
       child.layout(0, 0, width, height);
-      float scale = Math.min((float)row.dp(96) / width, (float)row.dp(68) / height);
+      float scale = Math.min((float)Math.round(96 * density) / width, (float)Math.round(68 * density) / height);
       Bitmap image = Bitmap.createBitmap(Math.round(width * scale), Math.round(height * scale),
           Bitmap.Config.ARGB_8888);
       Canvas canvas = new Canvas(image);
       canvas.scale(scale, scale);
       child.draw(canvas);
-      return new BitmapDrawable(row.getResources(), image);
+      return new BitmapDrawable(context.getResources(), image);
     } catch (RuntimeException | LinkageError unavailable) { return null; }
   }
 
   static final class Row extends LinearLayout {
     final ImageView icon, preview;
     final TextView title, detail;
-    Choice bound;
+    volatile Choice bound;
 
     Row(Context context) {
       super(context);
@@ -141,9 +167,11 @@ final class HubWidgetList extends BaseAdapter {
       title.setTextSize(16);
       detail = new TextView(context);
       detail.setTextSize(13);
-      var colours = context.obtainStyledAttributes(new int[]{android.R.attr.textColorSecondary});
+      var colours = context.obtainStyledAttributes(new int[]{android.R.attr.textColorPrimary, android.R.attr.textColorSecondary});
       try {
-        var secondary = colours.getColorStateList(0);
+        var primary = colours.getColorStateList(0);
+        if (primary != null) title.setTextColor(primary);
+        var secondary = colours.getColorStateList(1);
         if (secondary != null) detail.setTextColor(secondary);
       } finally { colours.recycle(); }
       labels.addView(title);
@@ -172,13 +200,13 @@ final class HubWidgetList extends BaseAdapter {
       detail.setVisibility(text.isEmpty() ? GONE : VISIBLE);
       icon.setImageDrawable(null);
       preview.setImageDrawable(null);
-      preview.setVisibility(GONE);
+      preview.setVisibility(INVISIBLE);
     }
 
     void display(Images images) {
       icon.setImageDrawable(images.icon);
       preview.setImageDrawable(images.preview);
-      preview.setVisibility(images.preview == null ? GONE : VISIBLE);
+      preview.setVisibility(images.preview == null ? INVISIBLE : VISIBLE);
     }
   }
 }

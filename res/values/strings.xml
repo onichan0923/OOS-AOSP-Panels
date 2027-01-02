@@ -301,7 +301,7 @@
     <string name="lock_widgets">AOSP lock screen widgets</string>
     <string name="lock_widgets_desc">Swipe left on the lock screen to open your widgets</string>
     <string name="app_bubbles">AOSP app bubbles</string>
-    <string name="app_bubbles_desc">Touch and hold an app icon on the home screen to open it in a bubble</string>
+    <string name="app_bubbles_desc">Open apps in bubbles from the home screen, recent apps or the floating window menu</string>
     <string name="widget_edit">Edit home screen widgets</string>
     <string name="widget_edit_desc">Touch and hold a widget to edit it if the app supports reconfiguration</string>
     <string name="bubble_open">Open in a bubble</string>

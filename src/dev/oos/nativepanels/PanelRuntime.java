@@ -675,7 +675,7 @@ final class PanelRuntime {
           .put("toasts", clipboardToasts.report())
           .put("credentials", credentialBouncer.report())
           .put("appBubbles", bubbles.report())
-          .put("hubWidgets", widgets.requested ? widgets.sizing.report() : null)
+          .put("hubWidgets", widgets.requested ? widgets.report() : null)
           .put("overflow", overflow.report() + capsuleColors.report())
           .put("panel", panel)
           .put("setting", combinedQs.settingSource)

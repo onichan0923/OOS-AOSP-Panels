@@ -28,6 +28,62 @@ public class HubAndBubbleTest {
     assertFalse(AppBubbles.trusted(launcher, -1, -1));
   }
 
+  private enum Edit { STARTING, SHOWING }
+
+  @Test public void onlyRestoreTheIncomingHubBlurAfterEditing() {
+    assertTrue(LockscreenWidgets.returningToHub(1, true, Edit.SHOWING));
+    assertFalse(LockscreenWidgets.returningToHub(0, true, Edit.SHOWING));
+    assertFalse(LockscreenWidgets.returningToHub(1, true, Edit.STARTING));
+    assertFalse(LockscreenWidgets.returningToHub(1, true, null));
+    assertFalse(LockscreenWidgets.returningToHub(1, false, Edit.SHOWING));
+  }
+
+  @Test public void taskRequestsExpireAndNeverAcceptFutureTimestamps() {
+    var request = new BubbleTasks.Request(53, "sample", null, 100);
+    assertTrue(request.fresh(100));
+    assertTrue(request.fresh(100 + AppBubbles.MAX_AGE));
+    assertFalse(request.fresh(99));
+    assertFalse(request.fresh(101 + AppBubbles.MAX_AGE));
+    assertFalse(new BubbleTasks.Request(-1, "sample", null, 100).fresh(100));
+    assertFalse(new BubbleTasks.Request(53, "sample", null, -1).fresh(100));
+  }
+
+  @Test public void taskHandoffChecksLiveAppAndSourceWindowMode() {
+    var recents = new BubbleTasks.Request(53, "sample", new android.graphics.Rect(10, 20, 60, 120), 100);
+    var window = new BubbleTasks.Request(53, "sample", null, 100);
+    var task = new android.app.ActivityManager.RunningTaskInfo();
+    task.taskId = 53;
+    task.baseActivity = new ComponentName("sample", "sample.Main");
+    task.topActivity = new ComponentName("sample", "sample.Detail");
+    assertTrue(BubbleTasks.matches(recents, task, 1));
+    assertFalse(BubbleTasks.matches(recents, task, 5));
+    assertTrue(BubbleTasks.matches(window, task, 5));
+    assertFalse(BubbleTasks.matches(window, task, 1));
+    task.taskId = 54;
+    assertFalse(BubbleTasks.matches(recents, task, 1));
+    task.taskId = 53;
+    task.topActivity = new ComponentName("other", "other.Main");
+    assertFalse(BubbleTasks.matches(window, task, 5));
+    task.topActivity = null;
+    assertFalse(BubbleTasks.matches(recents, task, 1));
+  }
+
+  @Test public void pickerReplyCrossesTheProcessBoundaryAsAFrameworkClass() {
+    var received = new java.util.concurrent.atomic.AtomicInteger();
+    var callback = new android.os.ResultReceiver(null) {
+      @Override protected void onReceiveResult(int code, android.os.Bundle result) {
+        received.set(code);
+      }
+    };
+    var channel = WidgetPickerSurface.channel(callback);
+    assertEquals(android.os.ResultReceiver.class, channel.getClass());
+    // Robolectric's send() shadow calls the wrapper locally and skips its parcelled binder.
+    org.robolectric.shadow.api.Shadow.directlyOn(channel, android.os.ResultReceiver.class, "send",
+        org.robolectric.util.ReflectionHelpers.ClassParameter.from(int.class, WidgetPickerSurface.CHOSEN),
+        org.robolectric.util.ReflectionHelpers.ClassParameter.from(android.os.Bundle.class, null));
+    assertEquals(WidgetPickerSurface.CHOSEN, received.get());
+  }
+
   @Test public void neverListProvidersThatOptOutOfTheLockScreen() {
     assertTrue(HubWidgetPicker.eligible(1, 3, ~8));
     assertTrue(HubWidgetPicker.eligible(2, 3, ~8));

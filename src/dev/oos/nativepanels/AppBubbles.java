@@ -7,7 +7,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.LauncherApps;
+import android.graphics.Rect;
 import android.os.Build;
+import android.os.SystemClock;
 import android.os.Process;
 import android.os.UserHandle;
 import android.util.Log;
@@ -17,9 +19,12 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.concurrent.Executor;
 
-/** Hand an explicit launcher entry to WM Shell. No task, gesture or process policy overrides. */
+/** Pass a verified launcher shortcut or an existing task to WM Shell. */
 final class AppBubbles extends BroadcastReceiver {
   static final String ACTION = "dev.oos.nativepanels.OPEN_APP_BUBBLE";
+  static final String TASK = "taskId", START = "startBounds", TIME = "selectedAt";
+  static final long MAX_AGE = 1500;
+  private BubbleTasks tasks;
   private PanelRuntime runtime;
   private volatile Object controller;
   private Field feature, helper, user;
@@ -65,6 +70,10 @@ final class AppBubbles extends BroadcastReceiver {
           if (host != null && thread != null) runtime.main.post(() -> bind(host, shellController, thread));
           return result;
         });
+    runtime.module.installPart("bubble-tasks", () -> {
+      tasks = new BubbleTasks(runtime, type);
+      runtime.module.installPart("floating-bubble", () -> FloatingBubbleMenu.install(runtime, this));
+    });
   }
 
   private void bind(Context host, Object value, Executor thread) {
@@ -83,7 +92,8 @@ final class AppBubbles extends BroadcastReceiver {
         && Process.myUserHandle().equals(UserHandle.getUserHandleForUid(uid));
   }
 
-  private boolean enabled() {
+  boolean enabled() {
+    if (controller == null) return false;
     var setting = HostPreferences.snapshot(HostPreferences.open(runtime.module), CombinedQsSettings.APP_BUBBLES);
     if (setting == null) setting = context.getContentResolver().call(CombinedQsSettings.URI,
         CombinedQsSettings.APP_BUBBLES, null, null);
@@ -101,10 +111,15 @@ final class AppBubbles extends BroadcastReceiver {
       // Rebuild the entire launch intent locally. Do not accept flags, profiles, URIs or extras.
       if (host.getSystemService(LauncherApps.class).getActivityList(component.getPackageName(), handle)
           .stream().noneMatch(info -> component.equals(info.getComponentName()))) return;
-      Object target = controller;
-      last = "requested";
-      waiting = true;
-      executor.execute(() -> open(target, component, handle, 0));
+      BubbleTasks.Request request = null;
+      if (intent.hasExtra(TASK)) {
+        Rect start = intent.getParcelableExtra(START, Rect.class);
+        if (tasks == null || start == null || start.isEmpty()) return;
+        request = new BubbleTasks.Request(intent.getIntExtra(TASK, -1), component.getPackageName(), start,
+            intent.getLongExtra(TIME, -1));
+        if (!request.fresh(SystemClock.uptimeMillis())) return;
+      }
+      dispatch(component, request);
     } catch (Exception | LinkageError error) {
       waiting = false;
       last = "request-" + error.getClass().getSimpleName();
@@ -112,21 +127,59 @@ final class AppBubbles extends BroadcastReceiver {
     }
   }
 
-  private void open(Object target, ComponentName component, UserHandle handle, int retry) {
+  void floating(int id, String name) {
+    long now = SystemClock.uptimeMillis();
+    runtime.main.post(() -> {
+      try {
+        if (!waiting && enabled()) dispatch(null, new BubbleTasks.Request(id, name, null, now));
+      } catch (RuntimeException error) {
+        waiting = false;
+        last = "floating-unavailable";
+      }
+    });
+  }
+
+  private void dispatch(ComponentName component, BubbleTasks.Request request) {
+    Object target = controller;
+    last = "requested";
+    waiting = true;
+    executor.execute(() -> open(target, component, Process.myUserHandle(), request, 0));
+  }
+
+  private boolean unlocked(Object target, UserHandle handle) throws ReflectiveOperationException {
+    return target == controller && handle.equals(handleFor.invoke(null, user.getInt(target)))
+        && !context.getSystemService(KeyguardManager.class).isKeyguardLocked();
+  }
+
+  private void open(Object target, ComponentName component, UserHandle handle, BubbleTasks.Request request,
+      int retry) {
     boolean again = false;
     try {
-      if (target != controller || !handle.equals(handleFor.invoke(null, user.getInt(target)))
-          || context.getSystemService(KeyguardManager.class).isKeyguardLocked()) return;
+      if (!unlocked(target, handle)) return;
       if (!(Boolean)supported.invoke(feature.get(target))) {
         unavailable("unsupported", R.string.bubble_system_unavailable);
         return;
       }
       if (root.invoke(helper.get(target)) == null) {
         if (retry < 4) again = runtime.main.postDelayed(() -> {
-          if (controller == target) executor.execute(() -> open(target, component, handle, retry + 1));
+          if (controller == target) executor.execute(() -> open(target, component, handle, request, retry + 1));
           else waiting = false;
         }, 150);
         else unavailable("root-not-ready", R.string.bubble_not_ready);
+        return;
+      }
+      if (request != null) {
+        // Idle callbacks can be deferred indefinitely. Never block the receiver on one.
+        tasks.whenIdle(target, () -> {
+          try {
+            if (!request.fresh(SystemClock.uptimeMillis()) || !unlocked(target, handle) || !enabled()) return;
+            if (tasks.open(target, request, user.getInt(target), context.getResources().getDisplayMetrics().widthPixels))
+              last = request.start() == null ? "floating-sent" : "recents-sent";
+            else unavailable("task-changed", R.string.bubble_unavailable);
+          } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            unavailable("task-" + Reflect.unwrap(failure).getClass().getSimpleName(), R.string.bubble_unavailable);
+          }
+        });
         return;
       }
       expand.invoke(target, launchIntent(component), handle, entry, location);

@@ -20,7 +20,11 @@ import java.util.stream.Stream;
 /** Add an entry through Launcher3's own shortcut factory, including the OOS popup list. */
 final class BubbleShortcut {
   static volatile boolean enabled;
-  private record Target(ComponentName component, String label) {}
+  private record Target(ComponentName component, String label, Runnable recent) {}
+
+  static void send(Context host, Intent request) {
+    host.sendBroadcast(request, null, BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle());
+  }
 
   static void install(ModuleEntry module, ClassLoader loader) throws ReflectiveOperationException {
     if (Build.VERSION.SDK_INT < 34) return;
@@ -63,7 +67,7 @@ final class BubbleShortcut {
         icon.setInt(result, android.R.drawable.sym_action_chat);
         // App info and the bubble entry must be distinct in TalkBack as well.
         action.setInt(result, android.R.drawable.sym_action_chat);
-        entries.put(result, new Target(app, label));
+        entries.put(result, new Target(app, label, null));
         return result;
       } catch (Exception | LinkageError unavailable) { return null; }
     });
@@ -79,11 +83,15 @@ final class BubbleShortcut {
           Target target = entries.get(chain.getThisObject());
           if (target == null) return chain.proceed();
           if (!enabled) return null;
+          if (target.recent != null) {
+            target.recent.run();
+            return null;
+          }
           Context host = ((View)chain.getArg(0)).getContext();
           Intent request = new Intent(AppBubbles.ACTION).setPackage(Protocol.TARGET)
               .putExtra(Intent.EXTRA_COMPONENT_NAME, target.component);
           try {
-            host.sendBroadcast(request, null, BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle());
+            send(host, request);
             dismiss.invoke(null, host);
           } catch (ReflectiveOperationException | RuntimeException unavailable) {
             android.util.Log.w("OOSNativePanels", "Launcher bubble action unavailable", unavailable);
@@ -105,9 +113,20 @@ final class BubbleShortcut {
         Object result = chain.proceed();
         Target target = entries.get(chain.getThisObject());
         if (target != null && result != null) title.set(result, target.label);
+        else if (enabled && chain.getArgs().size() == 3 && chain.getArg(0) instanceof Context context
+            && chain.getArg(2) instanceof Integer group) RecentBubbleShortcut.captureGroup(context, group);
         return result;
       });
     }
+    module.installPart("recents-bubble", () -> RecentBubbleShortcut.install(module, loader, shortcut,
+        (context, model, card, select) -> {
+          Object result = create.newInstance(context, model, card);
+          icon.setInt(result, android.R.drawable.sym_action_chat);
+          action.setInt(result, android.R.drawable.sym_action_chat);
+          String label = context.createPackageContext(BuildConfig.APPLICATION_ID, 0).getString(R.string.bubble_open);
+          entries.put(result, new Target(null, label, select));
+          return result;
+        }));
     module.hook(shortcuts).setId("native-panels:bubble-factory").intercept(chain -> {
       Object original = chain.proceed();
       return enabled && original instanceof Stream<?> stream ? Stream.concat(stream, Stream.of(addition)) : original;

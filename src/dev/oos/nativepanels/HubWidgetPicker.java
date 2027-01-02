@@ -4,7 +4,9 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProviderInfo;
+import android.content.ComponentName;
 import android.content.Intent;
+import android.os.Build;
 import android.content.pm.PackageManager;
 import android.os.Process;
 import android.os.UserHandle;
@@ -15,6 +17,8 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.text.Collator;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.function.Consumer;
 import java.util.concurrent.ForkJoinPool;
 
 /** Fallback for launchers without the AOSP ACTION_PICK widget surface.
@@ -36,8 +40,10 @@ final class HubWidgetPicker {
           if (!(chain.getArg(0) instanceof Intent request) || !Intent.ACTION_PICK.equals(request.getAction())
               || !"widgets_hub".equals(request.getStringExtra("ui_surface"))) return chain.proceed();
           Activity host = (Activity)activity.get(chain.getThisObject());
-          if (request.getPackage() != null && request.resolveActivity(host.getPackageManager()) != null)
+          if (request.getPackage() != null && request.resolveActivity(host.getPackageManager()) != null) {
+            runtime.widgets.picker = "system";
             return chain.proceed();
+          }
           UserHandle user = runtime.currentUser();
           if (!Process.myUserHandle().equals(user)) return unit;
           int included = request.getIntExtra("categoryFilter", AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN
@@ -59,12 +65,18 @@ final class HubWidgetPicker {
     ArrayList<Choice> choices = new ArrayList<>();
     try {
       PackageManager pm = host.getPackageManager();
+      var labels = new HashMap<String, String>();
       for (AppWidgetProviderInfo info : AppWidgetManager.getInstance(host).getInstalledProviders()) {
         if (!user.equals(info.getProfile()) || !eligible(info.widgetCategory, included, allowed)) continue;
         try {
-          CharSequence app = pm.getApplicationLabel(pm.getApplicationInfo(info.provider.getPackageName(), 0));
+          String name = info.provider.getPackageName();
+          String app = labels.get(name);
+          if (app == null) {
+            app = pm.getApplicationLabel(pm.getApplicationInfo(name, 0)).toString();
+            labels.put(name, app);
+          }
           String label = info.loadLabel(pm);
-          choices.add(new Choice(info, app.toString(), label == null || label.isBlank() ? app.toString() : label));
+          choices.add(new Choice(info, app, label == null || label.isBlank() ? app : label));
         } catch (PackageManager.NameNotFoundException | RuntimeException ignored) {}
       }
       Collator order = Collator.getInstance();
@@ -79,20 +91,36 @@ final class HubWidgetPicker {
   private static void show(PanelRuntime runtime, Activity host, Method result, UserHandle user,
       ArrayList<Choice> choices) {
     if (host.isFinishing() || host.isDestroyed() || !host.hasWindowFocus()) return;
+    Consumer<ComponentName> select = name -> {
+      try {
+        if (host.isFinishing() || host.isDestroyed() || !user.equals(runtime.currentUser())) return;
+        Intent selected = new Intent().putExtra(Intent.EXTRA_COMPONENT_NAME, name).putExtra(Intent.EXTRA_USER, user);
+        result.invoke(host, PICK_WIDGET, Activity.RESULT_OK, selected);
+      } catch (Throwable failure) { Log.w("OOSNativePanels", "Widget selection failed", failure); }
+    };
+    if (Build.VERSION.SDK_INT >= 35 && !choices.isEmpty()) {
+      var allowed = new ArrayList<ComponentName>();
+      for (var choice : choices) allowed.add(choice.info().provider);
+      try {
+        runtime.widgets.picker = "launcher";
+        new WidgetPickerSurface(host, allowed, select, () -> fallback(runtime, host, choices, select));
+        return;
+      } catch (RuntimeException | LinkageError error) { Log.w("OOSNativePanels", "Widget surface unavailable", error); }
+    }
+    fallback(runtime, host, choices, select);
+  }
+
+  private static void fallback(PanelRuntime runtime, Activity host, ArrayList<Choice> choices,
+      Consumer<ComponentName> select) {
+    runtime.widgets.picker = "local";
     try {
       var dialog = new AlertDialog.Builder(host).setTitle(runtime.text(R.string.widget_picker))
           .setNegativeButton(android.R.string.cancel, null);
       HubWidgetList adapter = new HubWidgetList(choices);
       if (choices.isEmpty()) dialog.setMessage(runtime.text(R.string.widget_none));
-      else dialog.setAdapter(adapter, (d, index) -> {
-        try {
-          if (host.isFinishing() || host.isDestroyed() || !user.equals(runtime.currentUser())) return;
-          Intent selected = new Intent().putExtra(Intent.EXTRA_COMPONENT_NAME, choices.get(index).info().provider)
-              .putExtra(Intent.EXTRA_USER, user);
-          result.invoke(host, PICK_WIDGET, Activity.RESULT_OK, selected);
-        } catch (Throwable failure) { Log.w("OOSNativePanels", "Widget selection failed", failure); }
-      });
-      dialog.setOnDismissListener(d -> adapter.close()).show();
+      else dialog.setAdapter(adapter, (d, index) -> select.accept(choices.get(index).info().provider));
+      var shown = dialog.setOnDismissListener(d -> adapter.close()).show();
+      if (shown.getListView() != null) shown.getListView().setRecyclerListener(adapter::recycle);
     } catch (RuntimeException unavailable) { Log.w("OOSNativePanels", "Widget editor closed", unavailable); }
   }
 }
