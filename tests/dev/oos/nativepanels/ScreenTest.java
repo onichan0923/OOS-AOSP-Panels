@@ -1595,7 +1595,7 @@ public class ScreenTest {
           boolean plainAction = AppInfoOpenSettingsProvider.KEY.equals(key) || CombinedQsSettings.SHARE_SHEET.equals(key);
           if (Protocol.oosPanel(key) || key.equals("ime") || plainAction)
             assertTrue(card.findViewWithTag("preview_" + key).isClickable());
-          if (plainAction || VpnSuggestionHook.KEY.equals(key))
+          if (plainAction || VpnSuggestionHook.KEY.equals(key) || CombinedQsSettings.WIDGET_EDIT.equals(key))
             assertNull(key, settingIcon((MaterialSwitch)control).getBackground());
         }
       }

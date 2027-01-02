@@ -53,22 +53,40 @@ public class LauncherWidgetEditTest {
     assertEquals(List.of("animated", "configure"), events);
   }
 
-  @Test public void transitionStartsAtTheRestoredWidgetBounds() throws Exception {
+  static class Launcher {
+    final ActivityOptions options = ActivityOptions.makeBasic();
+    java.lang.ref.WeakReference<View> viewRef;
+    Object item;
+    View preloaded;
+    Launcher getActivityLaunchOptions(View host, Object info) {
+      viewRef = new java.lang.ref.WeakReference<>(host);
+      item = info;
+      return this;
+    }
+    Launcher getAppTransitionManager() { return this; }
+    Launcher getAppLaunchRunner() { return this; }
+    void preLoadIcon(View host) { preloaded = host; }
+  }
+
+  @Test public void quickstepReceivesTheRestoredWidgetAndOnlyPreloadsItsOwnSurface() throws Exception {
     try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
       View host = new View(controller.get());
-      assertNull(LauncherWidgetEdit.launchOptions(host));
+      Launcher launcher = new Launcher();
+      Object item = new Object();
+      var method = Reflect.method(Launcher.class, "getActivityLaunchOptions", View.class, Object.class);
+      assertNull(LauncherWidgetEdit.launchOptions(method, launcher, host, item));
       controller.get().setContentView(host);
       host.layout(34, 85, 334, 245);
-      int[] origin = new int[2];
-      host.getLocationOnScreen(origin);
-      ActivityOptions options = LauncherWidgetEdit.launchOptions(host);
-      assertNotNull(options);
-      assertEquals(origin[0], Reflect.method(ActivityOptions.class, "getStartX").invoke(options));
-      assertEquals(origin[1], Reflect.method(ActivityOptions.class, "getStartY").invoke(options));
-      assertEquals(300, Reflect.method(ActivityOptions.class, "getWidth").invoke(options));
-      assertEquals(160, Reflect.method(ActivityOptions.class, "getHeight").invoke(options));
+      assertNull(LauncherWidgetEdit.launchOptions(null, launcher, host, item));
+      assertSame(launcher.options, LauncherWidgetEdit.launchOptions(method, launcher, host, item));
+      assertSame(item, launcher.item);
+      assertSame(host, launcher.viewRef.get());
+      LauncherWidgetEdit.preload(launcher, new View(controller.get()));
+      assertNull(launcher.preloaded);
+      LauncherWidgetEdit.preload(launcher, host);
+      assertSame(host, launcher.preloaded);
       host.setVisibility(View.INVISIBLE);
-      assertNull(LauncherWidgetEdit.launchOptions(host));
+      assertNull(LauncherWidgetEdit.launchOptions(method, launcher, host, item));
     }
   }
 }

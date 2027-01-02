@@ -21,7 +21,7 @@ final class LauncherWidgetEdit {
   private final Class<?> launcher, widget;
   private final Field pending, id, provider, restoreStatus;
   private final Constructor<?> handler;
-  private final Method user, forWidget, getHost, configure;
+  private final Method user, forWidget, getHost, configure, optionsFor;
 
   static void install(ModuleEntry module, ClassLoader loader) throws ReflectiveOperationException {
     LauncherWidgetEdit edit = new LauncherWidgetEdit(loader);
@@ -39,6 +39,7 @@ final class LauncherWidgetEdit {
     forWidget = Reflect.method(pending.getType(), "forWidgetInfo", int.class, flow, item);
     getHost = Reflect.method(launcher, "getAppWidgetHost");
     configure = Reflect.method(getHost.getReturnType(), "startConfigActivity", launcher, int.class, int.class);
+    optionsFor = Reflect.optionalMethod(launcher, "getActivityLaunchOptions", View.class, item);
     id = Reflect.field(widget, "appWidgetId");
     provider = Reflect.field(widget, "providerName");
     restoreStatus = Reflect.field(widget, "restoreStatus");
@@ -93,12 +94,14 @@ final class LauncherWidgetEdit {
       if (widgetHost == null || args == null) return;
       pending.set(owner, args);
       try {
-        ActivityOptions options = launchOptions(host);
+        ActivityOptions options = widgetHost instanceof AppWidgetHost
+            ? launchOptions(optionsFor, owner, host, item) : null;
         if (options != null && widgetHost instanceof AppWidgetHost platform) {
           // Use the same widget host, configuration IntentSender and result code as
           // LauncherAppWidgetHost, with an explicit origin for the window transition.
           platform.startAppWidgetConfigureActivityForResult((Activity)owner, appWidgetId, 0,
               REQUEST_RECONFIGURE_APPWIDGET, options.toBundle());
+          preload(owner, host);
         } else {
           configure.invoke(widgetHost, owner, appWidgetId, REQUEST_RECONFIGURE_APPWIDGET);
         }
@@ -111,9 +114,32 @@ final class LauncherWidgetEdit {
     }
   }
 
-  static ActivityOptions launchOptions(View host) {
-    if (!host.isShown() || host.getWidth() <= 0 || host.getHeight() <= 0) return null;
-    return ActivityOptions.makeScaleUpAnimation(host, 0, 0, host.getWidth(), host.getHeight());
+  // Ask Quickstep to build its remote transition against the live host. The
+  // launcher also sets the launch cookie and registers cleanup for onResume.
+  static ActivityOptions launchOptions(Method factory, Object owner, View host, Object item) {
+    if (factory == null || !host.isShown() || host.getWidth() <= 0 || host.getHeight() <= 0) return null;
+    try {
+      Object wrapper = factory.invoke(owner, host, item);
+      if (wrapper instanceof ActivityOptions options) return options;
+      if (wrapper != null && Reflect.field(wrapper.getClass(), "options").get(wrapper)
+          instanceof ActivityOptions options) return options;
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {}
+    return null;
+  }
+
+  // Match QuickstepInteractionHandler's widget surface preparation. Never
+  // preload another launcher's animation or start the provider a second time.
+  static void preload(Object owner, View host) {
+    try {
+      Method irregular = Reflect.optionalMethod(host.getClass(), "isIrregularWidget");
+      if (irregular != null && Boolean.TRUE.equals(irregular.invoke(host))) return;
+      Object manager = Reflect.method(owner.getClass(), "getAppTransitionManager").invoke(owner);
+      Object runner = Reflect.method(manager.getClass(), "getAppLaunchRunner").invoke(manager);
+      if (runner == null) return;
+      Object ref = Reflect.field(runner.getClass(), "viewRef").get(runner);
+      if (ref instanceof java.lang.ref.Reference<?> source && source.get() == host)
+        Reflect.method(runner.getClass(), "preLoadIcon", View.class).invoke(runner, host);
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {}
   }
 
   // COUI removes its temporary drag view and restores the widget before running

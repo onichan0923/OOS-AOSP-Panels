@@ -786,7 +786,8 @@ public final class MainActivity extends AppCompatActivity {
   private void addFeatureIcon(LinearLayout row, String key, int iconRes, boolean compact) {
     int iconSize = dp(compact ? 24 : 36);
     // Reserve the filled icon container for AOSP features, including conditional rows like PIN.
-    boolean plainIcon = compact || Protocol.OPLUS_HAPTICS.equals(key) || CombinedQsSettings.LAUNCHER_ICONS.equals(key)
+    boolean plainIcon = compact || Protocol.OPLUS_HAPTICS.equals(key)
+        || CombinedQsSettings.LAUNCHER_ICONS.equals(key) || CombinedQsSettings.WIDGET_EDIT.equals(key)
         || VpnSuggestionHook.KEY.equals(key) || AppInfoOpenSettingsProvider.KEY.equals(key)
         || CombinedQsSettings.SHARE_SHEET.equals(key);
     ImageView symbol = icon(iconRes, color(plainIcon ? com.google.android.material.R.attr.colorOnSurfaceVariant
