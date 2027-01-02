@@ -142,6 +142,7 @@ final class LockscreenWidgets {
     private final IdentityHashMap<View, Float> hidden = new IdentityHashMap<>();
     private View host;
     Object activeController;
+    Runnable onHubStateChanged;
 
     void install(PanelRuntime runtime, Class<?> container) throws ReflectiveOperationException {
       Field view = Reflect.field(container, "communalContainerView");
@@ -173,6 +174,7 @@ final class LockscreenWidgets {
               if (displays != null) displays.registerDisplayListener(this, runtime.main);
               refreshFingerprints();
             }
+            if (onHubStateChanged != null) onHubStateChanged.run();
             return result;
           });
       runtime.module.installPart("hub-fingerprint", () -> {

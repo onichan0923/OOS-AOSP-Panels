@@ -10,7 +10,16 @@ public class HubEditBlurTest {
     public Object getValue() { return current; }
   }
 
+  enum Mode { SHOWING, CREATED }
+  enum Destination { LOCKSCREEN, GLANCEABLE_HUB, GONE }
+  enum Phase { RUNNING, FINISHED }
+  record Step(Destination getTo, Phase getTransitionState) {}
+
   static final class Hub {
+    final Hub keyguardTransitionInteractor = this;
+    Step step = new Step(Destination.GLANCEABLE_HUB, Phase.FINISHED);
+    State getTransitionState() { return new State(step); }
+    void setEditModeState(Mode mode) { edit = mode; }
     final Hub communalSceneInteractor = this, communalInteractor = this, communalViewModel = this;
     boolean idle = true, blur = true;
     Object edit;
@@ -48,6 +57,34 @@ public class HubEditBlurTest {
     hub.radius = 72.5f;
     assertEquals("sent", target.restore(hub));
     assertEquals(List.of(72.5f), flow.values);
+  }
+
+  @Test public void onlyTheCompletedEditorClearsShowingBeforeRelock() throws Exception {
+    var target = new HubEditBlur.Target(Hub.class, Returns.class, new Returns(1));
+    Hub hub = new Hub();
+    hub.edit = Mode.CREATED;
+    assertFalse(target.endEdit(hub));
+    hub.edit = Mode.SHOWING;
+    hub.idle = false;
+    assertFalse(target.endEdit(hub));
+    assertSame(Mode.SHOWING, hub.edit);
+    hub.idle = true;
+    assertTrue(target.endEdit(hub));
+    assertNull(hub.edit);
+    assertFalse(target.endEdit(hub));
+  }
+
+  @Test public void noBlurOnLockscreenEvenIfTheOldHubIsStillAttached() throws Exception {
+    Hub hub = new Hub();
+    Returns flow = new Returns(1);
+    var target = new HubEditBlur.Target(Hub.class, Returns.class, flow);
+    hub.step = new Step(Destination.GONE, Phase.FINISHED);
+    assertEquals("transition", target.restore(hub));
+    hub.step = new Step(Destination.GLANCEABLE_HUB, Phase.RUNNING);
+    assertEquals("transition", target.restore(hub));
+    hub.step = new Step(Destination.LOCKSCREEN, Phase.FINISHED);
+    assertEquals("skip-LOCKSCREEN", target.restore(hub));
+    assertTrue(flow.values.isEmpty());
   }
 
   @Test public void noEventForInactiveWindow() throws Exception {
