@@ -37,3 +37,45 @@ host.each { key, value ->
     digest.update((byte) 0)
 }
 ext.systemUiRevision = digest.digest().encodeHex().toString()
+
+// Optional hooks share an APK but run in different processes. Follow each
+// feature's dependencies without crossing the dispatcher into unrelated hooks.
+def features = [
+    // LauncherIconRefresh also publishes shortcut enablement to the running desktop.
+    WIDGET_EDIT: ['LauncherWidgetEdit', 'LauncherIconRefresh'],
+    WIDGET_PICKER: ['LauncherWidgetPicker'],
+    BUBBLES: ['BubbleShortcut', 'RecentBubbleShortcut', 'LauncherIconRefresh'],
+    ICONS: ['LauncherIconRefresh'],
+    SCREENSHOT: ['ScreenshotPreview', 'LongshotPreview', 'ScreenshotShare'],
+    SHARE: ['ShareSheetHook'],
+    APP_INFO: ['AppInfoOpenHook'],
+    BLUETOOTH: ['BluetoothDetailsHook', 'WirelessBluetoothDetailsHook'],
+    PERMISSION: ['PermissionDialogHook'],
+    NETWORK: ['VpnSuggestionHook']
+]
+def entries = features.values().flatten().toSet()
+def boundaries = ['ModuleEntry', 'PanelRuntime', 'MainActivity', 'PanelApplication'] as Set
+def leaves = ['CombinedQsSettings', 'Protocol', 'HostPreferences'] as Set
+ext.optionalRevisions = features.collectEntries { feature, roots ->
+    def queue = new ArrayList(roots)
+    def files = new TreeMap<String, String>()
+    while (!queue.empty) {
+        def name = queue.pop()
+        if (files.containsKey(name)) continue
+        def source = sources[name].getText('UTF-8').replace('\r\n', '\n')
+        files[name] = source
+        if (leaves.contains(name)) continue
+        (source =~ /\b[A-Za-z_][A-Za-z_0-9]*\b/).each { word ->
+            if (sources.containsKey(word) && !boundaries.contains(word) && !entries.contains(word)
+                    && !files.containsKey(word)) queue.add(word)
+        }
+    }
+    def hash = MessageDigest.getInstance('SHA-256')
+    files.each { name, source ->
+        hash.update(name.getBytes('UTF-8'))
+        hash.update((byte) 0)
+        hash.update(source.getBytes('UTF-8'))
+        hash.update((byte) 0)
+    }
+    [(feature): hash.digest().encodeHex().toString()]
+}

@@ -79,5 +79,30 @@ final class RestartDialog {
     dialog.show();
   }
 
+  static String pendingNames(Context context, Set<Host> hosts) {
+    var names = new java.util.ArrayList<String>();
+    if (hosts.contains(Host.UI)) names.add(context.getString(R.string.scope_ui));
+    if (hosts.contains(Host.LAUNCHER)) names.add(context.getString(R.string.scope_launcher));
+    if (hosts.contains(Host.SCREENSHOT)) names.add(context.getString(R.string.scope_screenshot));
+    if (hosts.contains(Host.SHARE)) names.add(context.getString(R.string.scope_share));
+    if (hosts.contains(Host.SETTINGS)) names.add(context.getString(hosts.contains(Host.WIRELESS)
+        ? R.string.scope_settings : R.string.scope_settings_only));
+    else if (hosts.contains(Host.WIRELESS)) names.add(context.getString(R.string.scope_wireless_only));
+    if (hosts.contains(Host.GOOGLE_PERMISSION) || hosts.contains(Host.ANDROID_PERMISSION))
+      names.add(context.getString(R.string.scope_permission));
+    if (hosts.contains(Host.NETWORK)) names.add(context.getString(R.string.scope_network));
+    return String.join("\n", names);
+  }
+
+  static void confirmPending(Context context, Set<Host> hosts, Consumer<Set<Host>> restart) {
+    Set<Host> confirmed = Set.copyOf(hosts);
+    new MaterialAlertDialogBuilder(context)
+        .setTitle(R.string.restart_pending_title)
+        .setMessage(pendingNames(context, confirmed))
+        .setNegativeButton(R.string.cancel, null)
+        .setPositiveButton(R.string.restart, (dialog, which) -> restart.accept(confirmed))
+        .show();
+  }
+
   private RestartDialog() {}
 }

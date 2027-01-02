@@ -229,6 +229,35 @@ public class ScopeServiceConnectionTest {
     assertEquals(0, replacement.requests);
   }
 
+  @Test public void updatedWidgetCodeAndSystemUiShareOneConfirmationAndCancelKeepsBoth() throws Exception {
+    var app = application();
+    var launcher = RootRestart.Host.LAUNCHER;
+    var framework = new Transport(List.of(launcher.process, RootRestart.Host.SCREENSHOT.process));
+    receive(framework);
+    new ScopeUpdates(app);
+    CombinedQsSettings.setEnabled(app, CombinedQsSettings.WIDGET_EDIT, true);
+    app.getSharedPreferences(HostRestarts.PREFS, 0).edit()
+        .putString("revision." + launcher.process + "." + CombinedQsSettings.WIDGET_EDIT, "old").apply();
+    app.getSharedPreferences("update_restart_prompt", 0).edit()
+        .putString("seen_system_ui_revision", "old").apply();
+    try (var ui = org.robolectric.Robolectric.buildActivity(MainActivity.class).setup().visible()) {
+      ShadowLooper.idleMainLooper();
+      var root = ui.get().getWindow().getDecorView();
+      android.widget.TextView title = root.findViewWithTag("system_ui_status");
+      assertEquals(app.getString(R.string.restart_scopes_required), title.getText().toString());
+      root.findViewWithTag("system_ui_status_card").performClick();
+      ShadowLooper.idleMainLooper();
+      var dialog = (androidx.appcompat.app.AlertDialog)org.robolectric.shadows.ShadowDialog.getLatestDialog();
+      android.widget.TextView message = dialog.findViewById(android.R.id.message);
+      assertEquals(app.getString(R.string.scope_ui) + "\n" + app.getString(R.string.scope_launcher),
+          message.getText().toString());
+      dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).performClick();
+      ShadowLooper.idleMainLooper();
+      assertEquals(Set.of(launcher), ScopeUpdatesTest.pending(new ScopeUpdates(app), app.scopeService().grantedPackages(), null));
+      assertEquals(0, framework.requests);
+    }
+  }
+
   private static PanelApplication application() {
     return (PanelApplication)RuntimeEnvironment.getApplication();
   }

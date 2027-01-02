@@ -21,6 +21,9 @@ android {
         targetSdk 35
         versionCode 105
         versionName '1.2.2'
+        optionalRevisions.each { feature, revision ->
+            buildConfigField 'String', feature + '_REVISION', '"' + revision + '"'
+        }
         buildConfigField 'String', 'SYSTEM_UI_REVISION', '"' + systemUiRevision + '"'
     }
     androidResources { additionalParameters += ['--stable-ids', file('gradle/system-ui-ids.txt').absolutePath] }

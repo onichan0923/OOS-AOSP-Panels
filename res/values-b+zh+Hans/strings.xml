@@ -20,6 +20,10 @@
     <string name="support_save_failed">无法保存图片，请重试。</string>
     <string name="section_about">关于</string>
     <string name="restart_required">需要重启系统界面</string>
+    <string name="restart_scopes_required">需要重启相关作用域</string>
+    <string name="restart_pending_title">重启以下作用域？</string>
+    <string name="scope_settings_only">设置</string>
+    <string name="scope_wireless_only">无线设置</string>
     <string name="diagnostics">诊断日志</string>
     <string name="help_title">使用说明</string>
     <string name="intro_warning_title">系统兼容性提醒</string>

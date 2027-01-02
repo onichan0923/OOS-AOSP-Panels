@@ -87,6 +87,9 @@ public final class MainActivity extends AppCompatActivity {
   private UpdateCheckDialog.Check updates;
   private boolean showIntro;
   private boolean restarting, restartingUi;
+  private ScopeUpdates scopeUpdates;
+  private final Runnable refreshRestarts = this::updateRestartActions;
+  private Set<RootRestart.Host> pendingHosts = Set.of();
   private Bundle availableFeatures = Bundle.EMPTY;
   private final Set<String> pendingSettings = new HashSet<>();
   private PermissionDialogScope permissionScope;
@@ -117,6 +120,7 @@ public final class MainActivity extends AppCompatActivity {
     super.onCreate(state);
     if (state != null) pendingExport = state.getBundle("pendingExport");
     setTitle(R.string.launcher_name);
+    scopeUpdates = new ScopeUpdates(this);
     // Until the host reports its startup values, track changes made here even while offline.
     appliedQs = state == null ? CombinedQsSettings.enabled(this) : state.getBoolean(CombinedQsSettings.QUERY);
     appliedWidgets = state == null ? CombinedQsSettings.enabled(this, CombinedQsSettings.LOCK_WIDGETS)
@@ -170,6 +174,7 @@ public final class MainActivity extends AppCompatActivity {
 
   @Override
   protected void onDestroy() {
+    handler.removeCallbacks(refreshRestarts);
     permissionScope.removeObserver(permissionScopeObserver);
     bluetoothDetailsScope.removeObserver(bluetoothScopeObserver);
     clearGroups();
@@ -463,7 +468,7 @@ public final class MainActivity extends AppCompatActivity {
     stateCard.setClickable(true);
     stateCard.setOnClickListener(
         v -> {
-          if (restartRequired) confirmRestart();
+          if (restartRequired) confirmPendingRestarts();
           else if (connected) showDiagnostics();
           else showSetup();
         });
@@ -1071,6 +1076,7 @@ public final class MainActivity extends AppCompatActivity {
     updateSetupButton(retry, state, R.string.permission_scope_retry, scope::request);
     if (scope == appInfoScope) updateSettingsRestarts();
     else if (labels.restart() != 0) showRestart(tag, scope.needsRestart());
+    refreshPendingRestarts();
   }
 
   private void updatePermissionScope(OptionalSettingsScope.State state) {
@@ -1091,6 +1097,7 @@ public final class MainActivity extends AppCompatActivity {
     if (message != 0) permissionScopeStatus.setText(message);
     updateSetupButton(permissionScopeRetry, state, R.string.permission_scope_retry, permissionScope::request);
     showRestart("permission", permissionScope.needsRestart());
+    refreshPendingRestarts();
   }
 
   private void updateBluetoothScope(BluetoothDetailsScope.State state) {
@@ -1111,6 +1118,7 @@ public final class MainActivity extends AppCompatActivity {
     if (message != 0) bluetoothScopeStatus.setText(message);
     updateSetupButton(bluetoothScopeRetry, state, R.string.bluetooth_scope_retry, bluetoothDetailsScope::request);
     updateSettingsRestarts();
+    refreshPendingRestarts();
   }
 
   // Restarting the Bluetooth settings apps includes the Settings process used by App info.
@@ -1370,6 +1378,29 @@ public final class MainActivity extends AppCompatActivity {
         .show();
   }
 
+  private void refreshPendingRestarts() {
+    // All controllers report on binding and resuming. Read grants once for the batch.
+    if (stateCard != null && quickRestart != null && widgetRestart != null
+        && !handler.hasCallbacks(refreshRestarts)) handler.post(refreshRestarts);
+  }
+
+  private void confirmPendingRestarts() {
+    if (restarting) return;
+    updateRestartActions();
+    if (pendingHosts.isEmpty()) return;
+    if (pendingHosts.equals(Set.of(RootRestart.Host.UI))) {
+      confirmRestart();
+      return;
+    }
+    RestartDialog.confirmPending(this, pendingHosts, confirmed -> {
+      // Don't add a newly enabled host or restart a revoked one while the dialog is open.
+      updateRestartActions();
+      var remaining = EnumSet.copyOf(confirmed);
+      remaining.retainAll(pendingHosts);
+      restartHosts(remaining);
+    });
+  }
+
   private void confirmRestart() {
     if (restarting) return;
     new MaterialAlertDialogBuilder(this)
@@ -1380,6 +1411,7 @@ public final class MainActivity extends AppCompatActivity {
   }
 
   private void updateRestartActions() {
+    handler.removeCallbacks(refreshRestarts);
     restartButton.setEnabled(!restarting);
     String action = getString(restarting ? R.string.root_pending : R.string.restart_scopes);
     restartButton.setContentDescription(action);
@@ -1387,7 +1419,23 @@ public final class MainActivity extends AppCompatActivity {
     boolean widgetsChanged = appliedWidgets != CombinedQsSettings.enabled(this, CombinedQsSettings.LOCK_WIDGETS);
     boolean quickChanged = revisionChanged || appliedQs != CombinedQsSettings.enabled(this)
         || appliedBattery != CombinedQsSettings.enabled(this, CombinedQsSettings.HOME_BATTERY);
-    restartRequired = quickChanged || widgetsChanged;
+    var hosts = EnumSet.noneOf(RootRestart.Host.class);
+    if (launcherScope.needsRestart()) hosts.add(RootRestart.Host.LAUNCHER);
+    if (screenshotScope.needsRestart()) hosts.add(RootRestart.Host.SCREENSHOT);
+    if (shareScope.needsRestart()) hosts.add(RootRestart.Host.SHARE);
+    if (appInfoScope.needsRestart()) hosts.add(RootRestart.Host.SETTINGS);
+    if (bluetoothDetailsScope.needsRestart()) {
+      hosts.add(RootRestart.Host.SETTINGS);
+      hosts.add(RootRestart.Host.WIRELESS);
+    }
+    if (permissionScope.needsRestart() && permissionScope.host != null)
+      hosts.add(permissionScope.host == PermissionControllerHost.GOOGLE
+          ? RootRestart.Host.GOOGLE_PERMISSION : RootRestart.Host.ANDROID_PERMISSION);
+    scopeUpdates.collectPending(hosts, ((PanelApplication)getApplication()).scopeService()::grantedPackages,
+        permissionScope.host);
+    if (quickChanged || widgetsChanged) hosts.add(RootRestart.Host.UI);
+    pendingHosts = hosts;
+    restartRequired = !hosts.isEmpty();
     boolean highlight = restartRequired && !restarting;
     widgetRestart.setVisibility(widgetsChanged && !restarting ? View.VISIBLE : View.GONE);
     quickRestart.setVisibility(quickChanged && !restarting ? View.VISIBLE : View.GONE);
@@ -1401,7 +1449,9 @@ public final class MainActivity extends AppCompatActivity {
     stateIcon.setImageTintList(tint);
     stateArrow.setImageTintList(tint);
     stateIcon.setImageResource(restartRequired ? R.drawable.ic_refresh : R.drawable.ic_link);
-    int status = restartingUi ? R.string.root_pending : restartRequired ? R.string.restart_required
+    boolean onlyUi = hosts.equals(Set.of(RootRestart.Host.UI));
+    int status = restartingUi || (restarting && restartRequired) ? R.string.root_pending
+        : restartRequired ? (onlyUi ? R.string.restart_required : R.string.restart_scopes_required)
         : ready ? R.string.connected : connected ? R.string.preparing : R.string.offline;
     stateTitle.setText(status);
     stateDetail.setVisibility(restartingUi || restartRequired || ready ? View.GONE : View.VISIBLE);
@@ -1428,6 +1478,7 @@ public final class MainActivity extends AppCompatActivity {
           // after rotation and even if another member of the batch couldn't restart.
           Set<String> applied = new HashSet<>();
           for (var host : report.applied()) applied.add(host.process);
+          scopeUpdates.applied(applied);
           for (var scope : List.of(appInfoScope, bluetoothDetailsScope, launcherScope, screenshotScope, shareScope))
             scope.appliedManually(applied);
           permissionScope.appliedManually(applied);

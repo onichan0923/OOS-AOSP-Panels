@@ -23,6 +23,10 @@
     <string name="support_save_failed">Couldn’t save the image. Please try again.</string>
     <string name="section_about">About</string>
     <string name="restart_required">System UI restart required</string>
+    <string name="restart_scopes_required">Restart required</string>
+    <string name="restart_pending_title">Restart these scopes?</string>
+    <string name="scope_settings_only">Settings</string>
+    <string name="scope_wireless_only">Wireless settings</string>
     <string name="diagnostics">Diagnostics</string>
     <string name="help_title">Usage notes</string>
     <string name="intro_warning_title">System compatibility</string>

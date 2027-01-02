@@ -9,13 +9,14 @@ import java.util.List;
  * Keep outstanding work by package, so restarting both Settings hosts also
  * satisfies App info. A device reboot starts all hosts with the new scope. */
 final class HostRestarts {
+  static final String PREFS = "pending_host_restarts";
   private final List<String> hosts;
   private final SharedPreferences pending;
   private final int boot;
 
   HostRestarts(Context context, List<String> hosts) {
     this.hosts = hosts;
-    pending = context.getSharedPreferences("pending_host_restarts", Context.MODE_PRIVATE);
+    pending = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     boot = Settings.Global.getInt(context.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
   }
 
@@ -55,6 +56,7 @@ final class HostRestarts {
 
   void applied() {
     var edit = pending.edit();
+    ScopeUpdates.applied(edit, hosts);
     for (String host : hosts) edit.remove(host);
     if (hosts.contains(LauncherIconRefresh.PACKAGE))
       for (String key : SHORTCUTS) edit.remove(key);
