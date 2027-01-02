@@ -48,24 +48,44 @@ public class HubAndBubbleTest {
     assertFalse(new BubbleTasks.Request(53, "sample", null, -1).fresh(100));
   }
 
-  @Test public void taskHandoffChecksLiveAppAndSourceWindowMode() {
+  @Test public void bubbleHandoffRecognisesOplusWindowsAndPreviouslyConvertedTasks() {
+    assertTrue(BubbleTasks.acceptsMode(false, 1, false, false));
+    assertFalse(BubbleTasks.acceptsMode(false, 5, false, false));
+    assertTrue(BubbleTasks.acceptsMode(true, 5, false, false));
+    assertFalse(BubbleTasks.acceptsMode(true, 1, false, false));
+    assertTrue(BubbleTasks.acceptsMode(true, 1, true, false));
+    assertTrue(BubbleTasks.acceptsMode(true, 6, true, false));
+    assertFalse(BubbleTasks.acceptsMode(true, 6, false, false));
+    assertFalse(BubbleTasks.acceptsMode(true, 2, true, false));
+    assertTrue(BubbleTasks.acceptsMode(false, 6, false, true));
+    assertTrue(BubbleTasks.acceptsMode(true, 6, false, true));
+  }
+
+  @Test public void conversionOnlyUsesTheChangingOrForegroundTaskWithTheSameToken() {
+    Object token = new Object();
+    assertTrue(BubbleConversion.matches(3, token, token));
+    assertTrue(BubbleConversion.matches(6, token, token));
+    assertFalse(BubbleConversion.matches(6, token, new Object()));
+    assertFalse(BubbleConversion.matches(4, token, token));
+    assertFalse(BubbleConversion.matches(3, null, null));
+  }
+
+  @Test public void taskHandoffChecksLiveAppBeforeReusingOrConverting() {
     var recents = new BubbleTasks.Request(53, "sample", new android.graphics.Rect(10, 20, 60, 120), 100);
     var window = new BubbleTasks.Request(53, "sample", null, 100);
     var task = new android.app.ActivityManager.RunningTaskInfo();
     task.taskId = 53;
     task.baseActivity = new ComponentName("sample", "sample.Main");
     task.topActivity = new ComponentName("sample", "sample.Detail");
-    assertTrue(BubbleTasks.matches(recents, task, 1));
-    assertFalse(BubbleTasks.matches(recents, task, 5));
-    assertTrue(BubbleTasks.matches(window, task, 5));
-    assertFalse(BubbleTasks.matches(window, task, 1));
+    assertTrue(BubbleTasks.matches(recents, task));
+    assertTrue(BubbleTasks.matches(window, task));
     task.taskId = 54;
-    assertFalse(BubbleTasks.matches(recents, task, 1));
+    assertFalse(BubbleTasks.matches(recents, task));
     task.taskId = 53;
     task.topActivity = new ComponentName("other", "other.Main");
-    assertFalse(BubbleTasks.matches(window, task, 5));
+    assertFalse(BubbleTasks.matches(window, task));
     task.topActivity = null;
-    assertFalse(BubbleTasks.matches(recents, task, 1));
+    assertFalse(BubbleTasks.matches(recents, task));
   }
 
   @Test public void pickerReplyCrossesTheProcessBoundaryAsAFrameworkClass() {

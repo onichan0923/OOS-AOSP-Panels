@@ -1,5 +1,6 @@
 package dev.oos.nativepanels;
 
+import android.app.ActivityManager;
 import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -35,7 +36,9 @@ final class AppBubbles extends BroadcastReceiver {
   private boolean waiting;
   private volatile String last = "idle";
 
-  String report() { return "bound=" + (controller != null) + " last=" + last; }
+  String report() {
+    return "bound=" + (controller != null) + " last=" + last + (tasks == null ? " task=unavailable" : tasks.report());
+  }
 
   static Intent launchIntent(ComponentName component) {
     // Shell looks up overflow entries by Intent.getPackage() before creating an app bubble.
@@ -127,11 +130,14 @@ final class AppBubbles extends BroadcastReceiver {
     }
   }
 
-  void floating(int id, String name) {
+  void floatingClick() { last = "floating-click"; }
+
+  void floating(int id, String name, Object menuToken) {
+    last = "floating-dismissed";
     long now = SystemClock.uptimeMillis();
     runtime.main.post(() -> {
       try {
-        if (!waiting && enabled()) dispatch(null, new BubbleTasks.Request(id, name, null, now));
+        if (!waiting && enabled()) dispatch(null, new BubbleTasks.Request(id, name, null, now, menuToken));
       } catch (RuntimeException error) {
         waiting = false;
         last = "floating-unavailable";
@@ -172,11 +178,14 @@ final class AppBubbles extends BroadcastReceiver {
         // Idle callbacks can be deferred indefinitely. Never block the receiver on one.
         tasks.whenIdle(target, () -> {
           try {
-            if (!request.fresh(SystemClock.uptimeMillis()) || !unlocked(target, handle) || !enabled()) return;
-            if (tasks.open(target, request, user.getInt(target), context.getResources().getDisplayMetrics().widthPixels))
+            if (!request.fresh(SystemClock.uptimeMillis())) { last = "expired"; return; }
+            if (!unlocked(target, handle) || !enabled()) { last = "inactive"; return; }
+            if (tasks.open(target, request, user.getInt(target), context.getResources().getDisplayMetrics().widthPixels,
+                context.getSystemService(ActivityManager.class)))
               last = request.start() == null ? "floating-sent" : "recents-sent";
             else unavailable("task-changed", R.string.bubble_unavailable);
           } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            Log.w("OOSNativePanels", "Task bubble request failed", Reflect.unwrap(failure));
             unavailable("task-" + Reflect.unwrap(failure).getClass().getSimpleName(), R.string.bubble_unavailable);
           }
         });

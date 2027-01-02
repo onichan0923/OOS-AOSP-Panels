@@ -13,7 +13,7 @@ import java.util.WeakHashMap;
 
 /** The OPlus freeform menu owns its popup, click guard and dismissal animation. */
 final class FloatingBubbleMenu {
-  private record Item(Object row, int id, String app) {}
+  private record Item(Object row, int id, String app, Object token) {}
 
   static void install(PanelRuntime runtime, AppBubbles bubbles) throws ReflectiveOperationException {
     Class<?> menu = runtime.type("com.oplus.flexibletask.menu.FlexibleMenuManager");
@@ -26,6 +26,7 @@ final class FloatingBubbleMenu {
     Field context = Reflect.field(menu, "mContext"), task = Reflect.field(menu, "mTaskInfo");
     Field id = Reflect.field(menu, "mTaskId"), clicked = Reflect.field(menu, "mClicked");
     Field list = Reflect.field(menu, "mPopupListItems");
+    Field token = Reflect.field(RunningTaskInfo.class, "token");
     Method init = Reflect.method(menu, "initPopupList", boolean.class);
     Method set = Reflect.method(init.getReturnType(), "setItemList", List.class);
     Method dismiss = Reflect.method(menu, "dismissPopupWindowMenu");
@@ -39,14 +40,19 @@ final class FloatingBubbleMenu {
     var safe = XposedInterface.ExceptionMode.PROTECTIVE;
     module.deoptimize(dismiss);
     module.deoptimize(Reflect.method(menu, "initListener"));
-    for (Method method : menu.getDeclaredMethods())
-      if (method.getName().startsWith("lambda$showPopupWindowMenu$")) module.deoptimize(method);
+    // R8 dispatches clicks through a static bridge, not through initListener itself.
+    for (Method method : menu.getDeclaredMethods()) {
+      if (method.getName().startsWith("lambda$showPopupWindowMenu$")
+          || method.isSynthetic() && java.util.Arrays.equals(method.getParameterTypes(),
+              new Class<?>[]{menu, AdapterView.class, View.class, int.class, long.class}))
+        module.deoptimize(method);
+    }
     module.hook(done).setId("native-panels:floating-bubble-dismiss").setExceptionMode(safe).intercept(chain -> {
       Object owner = chain.getThisObject();
       Item chosen = pending.remove(owner);
       rows.remove(owner);
       Object result = chain.proceed();
-      if (chosen != null && chosen.id == id.getInt(owner)) bubbles.floating(chosen.id, chosen.app);
+      if (chosen != null && chosen.id == id.getInt(owner)) bubbles.floating(chosen.id, chosen.app, chosen.token);
       return result;
     });
     module.hook(click).setId("native-panels:floating-bubble-click").setExceptionMode(safe).intercept(chain -> {
@@ -56,6 +62,7 @@ final class FloatingBubbleMenu {
       if (item == null || !(list.get(owner) instanceof List<?> items)
           || index < 0 || index >= items.size() || items.get(index) != item.row) return chain.proceed();
       if (!clicked.getBoolean(owner) && item.id == id.getInt(owner)) {
+        bubbles.floatingClick();
         clicked.setBoolean(owner, true);
         pending.put(owner, item);
         dismiss.invoke(owner);
@@ -78,7 +85,7 @@ final class FloatingBubbleMenu {
       items.add(action);
       try {
         set.invoke(popup, items);
-        rows.put(owner, new Item(action, info.taskId, info.baseActivity.getPackageName()));
+        rows.put(owner, new Item(action, info.taskId, info.baseActivity.getPackageName(), token.get(info)));
       } catch (ReflectiveOperationException failure) {
         items.remove(action);
         throw failure;
