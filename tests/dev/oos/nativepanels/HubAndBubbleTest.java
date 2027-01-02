@@ -1,6 +1,7 @@
 package dev.oos.nativepanels;
 
 import static org.junit.Assert.*;
+import android.appwidget.AppWidgetHostView;
 import android.appwidget.AppWidgetProviderInfo;
 import android.content.ComponentName;
 import android.content.Intent;
@@ -182,6 +183,45 @@ public class HubAndBubbleTest {
     assertTrue(CombinedQsSettings.setEnabled(app, bubble, false));
     scope.launcherChanged(bubble, false);
     assertFalse(scope.needsRestart());
+  }
+
+  private static final class WidgetContainer extends FrameLayout {
+    AppWidgetHostView current;
+    WidgetContainer() { super(RuntimeEnvironment.getApplication()); }
+    AppWidgetHostView curWidgetView() { return current; }
+  }
+
+  @Test public void editUsesTheCurrentWidgetEvenWhenOplusWrapsItForLongPress() throws Exception {
+    var wrapper = new WidgetContainer();
+    var widget = new AppWidgetHostView(wrapper.getContext());
+    widget.setAppWidget(27, null);
+    var preview = new AppWidgetHostView(wrapper.getContext());
+    preview.setAppWidget(28, null);
+    wrapper.addView(preview);
+    wrapper.addView(widget);
+    wrapper.current = widget;
+    assertSame(widget, LauncherWidgetEdit.hostFor(widget, 27));
+    assertSame(widget, LauncherWidgetEdit.hostFor(wrapper, 27));
+    assertNull(LauncherWidgetEdit.hostFor(wrapper, 28));
+    assertNull(LauncherWidgetEdit.hostFor(widget, 28));
+    wrapper.current = preview;
+    assertNull(LauncherWidgetEdit.hostFor(wrapper, 27));
+    wrapper.removeView(preview);
+    assertNull(LauncherWidgetEdit.hostFor(wrapper, 28));
+  }
+
+  @Test public void editCanUseTheBaseContainerTargetButDoesNotSearchArbitraryChildren() throws Exception {
+    var container = new FrameLayout(RuntimeEnvironment.getApplication()) {
+      public View getTargetView() { return getChildAt(0); }
+    };
+    var widget = new AppWidgetHostView(container.getContext());
+    widget.setAppWidget(31, null);
+    container.addView(widget);
+    assertSame(widget, LauncherWidgetEdit.hostFor(container, 31));
+    container.removeView(widget);
+    var other = new FrameLayout(container.getContext());
+    other.addView(widget);
+    assertNull(LauncherWidgetEdit.hostFor(other, 31));
   }
 
   @Test public void onlyReconfigurableWidgetsGetAnEditAction() {

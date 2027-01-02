@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.appwidget.AppWidgetHostView;
 import android.appwidget.AppWidgetProviderInfo;
 import android.view.View;
+import android.view.ViewGroup;
 import io.github.libxposed.api.XposedInterface;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -46,13 +47,27 @@ final class LauncherWidgetEdit {
         && (info.widgetFeatures & AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE) != 0;
   }
 
+  // OPlus re-parents a resizable widget into WrapWidgetViewContainer before
+  // performLongClick(). Use the same current view as its popup, never a cached
+  // preview of a different size. Re-resolve on click in case the target changed.
+  static AppWidgetHostView hostFor(Object view, int id) throws ReflectiveOperationException {
+    if (id <= 0) return null;
+    if (view instanceof AppWidgetHostView host) return host.getAppWidgetId() == id ? host : null;
+    if (!(view instanceof ViewGroup container)) return null;
+    Method current = Reflect.optionalMethod(container.getClass(), "curWidgetView");
+    if (current == null) current = Reflect.optionalMethod(container.getClass(), "getTargetView");
+    if (current == null || !View.class.isAssignableFrom(current.getReturnType())) return null;
+    return current.invoke(container) instanceof AppWidgetHostView host
+        && host.getParent() == container && host.getAppWidgetId() == id ? host : null;
+  }
+
   private boolean edit(Object owner, Object view, Object item, boolean launch) {
     if (!enabled || !(owner instanceof Activity activity) || !launcher.isInstance(owner)
-        || activity.isFinishing() || activity.isDestroyed() || !widget.isInstance(item)
-        || !(view instanceof AppWidgetHostView host) || !host.isAttachedToWindow()) return false;
+        || activity.isFinishing() || activity.isDestroyed() || !widget.isInstance(item)) return false;
     try {
-      int appWidgetId = host.getAppWidgetId();
-      if (appWidgetId <= 0 || id.getInt(item) != appWidgetId || restoreStatus.getInt(item) != 0
+      int appWidgetId = id.getInt(item);
+      AppWidgetHostView host = hostFor(view, appWidgetId);
+      if (host == null || !host.isAttachedToWindow() || restoreStatus.getInt(item) != 0
           || pending.get(owner) != null) return false;
       AppWidgetProviderInfo info = host.getAppWidgetInfo();
       if (!reconfigurable(info) || info.provider == null || !info.provider.equals(provider.get(item))
