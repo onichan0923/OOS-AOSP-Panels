@@ -1,7 +1,12 @@
 package dev.oos.nativepanels;
 
 import static org.junit.Assert.*;
+import android.appwidget.AppWidgetProviderInfo;
+import android.content.ComponentName;
+import android.content.Intent;
 import android.os.Process;
+import java.util.List;
+import java.util.Set;
 import android.view.View;
 import android.widget.FrameLayout;
 import org.junit.Test;
@@ -50,5 +55,137 @@ public class HubAndBubbleTest {
     sibling.setTransitionAlpha(.25f);
     layers.restore();
     assertEquals(.25f, sibling.getTransitionAlpha(), 0f);
+  }
+
+  @Test public void shellRequiresAnExplicitPackageEvenForAnActivityAlias() {
+    var alias = new ComponentName("sample.weather", "sample.weather.Alias");
+    assertNull(Intent.makeMainActivity(alias).getPackage());
+    Intent launch = AppBubbles.launchIntent(alias);
+    assertEquals(alias.getPackageName(), launch.getPackage());
+    assertEquals(alias, launch.getComponent());
+    assertEquals(Intent.ACTION_MAIN, launch.getAction());
+    assertTrue(launch.hasCategory(Intent.CATEGORY_LAUNCHER));
+    assertNull(launch.getData());
+    assertNull(launch.getExtras());
+  }
+
+  @Test public void launcherShortcutsOfferOneRestartEvenWithAnExistingGrant() {
+    var app = RuntimeEnvironment.getApplication();
+    var launcher = List.of(LauncherIconRefresh.PACKAGE);
+    var scope = new OptionalSettingsScope(app, CombinedQsSettings.LAUNCHER_ICONS,
+        launcher, (allowed, result) -> fail("No automatic restart"), false);
+    scope.bind(new OptionalSettingsScope.Backend() {
+      public List<String> scope() { return launcher; }
+      public void request(List<String> missing, OptionalSettingsScope.Result result) { fail(); }
+    });
+    String bubble = CombinedQsSettings.APP_BUBBLES, edit = CombinedQsSettings.WIDGET_EDIT;
+    assertFalse(scope.needsRestart());
+    assertFalse(CombinedQsSettings.enabled(app, edit));
+    assertTrue(CombinedQsSettings.setEnabled(app, bubble, true));
+    scope.launcherChanged(bubble, true);
+    assertTrue(scope.needsRestart());
+    scope.refresh();
+    assertTrue(scope.needsRestart());
+    assertTrue(CombinedQsSettings.setEnabled(app, edit, true));
+    scope.launcherChanged(edit, true);
+    assertTrue(CombinedQsSettings.setEnabled(app, bubble, false));
+    scope.launcherChanged(bubble, false);
+    assertTrue(scope.needsRestart());
+    scope.appliedManually(Set.copyOf(launcher));
+    scope.refresh();
+    assertFalse(scope.needsRestart());
+    assertTrue(CombinedQsSettings.setEnabled(app, bubble, true));
+    scope.launcherChanged(bubble, true);
+    assertTrue(scope.needsRestart());
+    assertTrue(CombinedQsSettings.setEnabled(app, bubble, false));
+    scope.launcherChanged(bubble, false);
+    assertFalse(scope.needsRestart());
+  }
+
+  @Test public void onlyReconfigurableWidgetsGetAnEditAction() {
+    AppWidgetProviderInfo info = new AppWidgetProviderInfo();
+    assertFalse(LauncherWidgetEdit.reconfigurable(null));
+    info.widgetFeatures = AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE;
+    assertFalse(LauncherWidgetEdit.reconfigurable(info));
+    info.configure = new ComponentName("weather", "weather.Configure");
+    assertTrue(LauncherWidgetEdit.reconfigurable(info));
+    info.widgetFeatures = AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL;
+    assertFalse(LauncherWidgetEdit.reconfigurable(info));
+    info.widgetFeatures |= AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE;
+    assertTrue(LauncherWidgetEdit.reconfigurable(info));
+  }
+
+  @Test public void pickerDistinguishesIdenticalNamesAndClearsRecycledThumbnails() {
+    var context = RuntimeEnvironment.getApplication();
+    var small = new AppWidgetProviderInfo();
+    small.targetCellWidth = 4;
+    small.targetCellHeight = 1;
+    small.minHeight = 80;
+    small.minWidth = 400;
+    var tall = new AppWidgetProviderInfo();
+    tall.targetCellWidth = 4;
+    tall.targetCellHeight = 3;
+    var row = new HubWidgetList.Row(context);
+    row.bind(new HubWidgetList.Choice(small, "Weather", "Forecast"));
+    assertEquals("Weather · 4 × 1", row.detail.getText());
+    row.preview.setImageResource(android.R.drawable.ic_dialog_info);
+    row.bind(new HubWidgetList.Choice(tall, "Weather", "Forecast"));
+    assertEquals("Weather · 4 × 3", row.detail.getText());
+    assertNull(row.preview.getDrawable());
+    small.targetCellHeight = 0;
+    assertEquals("200 × 40 dp", HubWidgetList.size(small, 2f));
+  }
+
+  @Test public void initialSpanUsesProviderHeightAndActualGridIncludingSpacing() {
+    var info = new AppWidgetProviderInfo();
+    var grid = new HubWidgetSizing.Grid(3, 240, 16);
+    info.targetCellHeight = 4; // Home screen cells are not Hub rows.
+    info.minHeight = 360;
+    assertEquals(1, grid.initialSpan(info, 2));
+    info.minHeight = 992;
+    assertEquals(2, grid.initialSpan(info, 2));
+    info.minHeight++;
+    assertEquals(3, grid.initialSpan(info, 2));
+    info.minHeight = 10000;
+    assertEquals(3, grid.initialSpan(info, 2));
+    assertEquals(1, new HubWidgetSizing.Grid(1, 300, 12).initialSpan(info, 2));
+    assertEquals(1, new HubWidgetSizing.Grid(3, 0, 0).initialSpan(info, 2));
+    info.minHeight = 700;
+    info.minResizeHeight = 220;
+    info.maxResizeHeight = 800;
+    info.resizeMode = AppWidgetProviderInfo.RESIZE_VERTICAL;
+    assertEquals(1, grid.initialSpan(info, 2));
+    info.minResizeHeight = 510;
+    assertEquals(2, grid.initialSpan(info, 2));
+  }
+
+  @Test public void separateFingerprintWindowCanDetachWithoutRestoringTheHub() {
+    try (var controller = org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup().visible()) {
+      var activity = controller.get();
+      var host = activity.getWindow().getDecorView();
+      org.robolectric.Shadows.shadowOf(host.getDisplay()).setState(android.view.Display.STATE_ON);
+      var dialog = new android.app.Dialog(activity);
+      var icon = new View(activity);
+      icon.setTransitionAlpha(.75f);
+      dialog.setContentView(icon);
+      var layers = new LockscreenWidgets.Layers();
+      org.robolectric.util.ReflectionHelpers.setField(layers, "host", host);
+      var sibling = new View(activity);
+      layers.hide(sibling);
+      layers.trackFingerprint(icon);
+      dialog.show();
+      org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(50, java.util.concurrent.TimeUnit.MILLISECONDS);
+      assertTrue(icon.isAttachedToWindow());
+      assertEquals(android.view.Display.STATE_ON, host.getDisplay().getState());
+      assertNotSame(host, icon.getRootView());
+      assertEquals(0f, icon.getTransitionAlpha(), 0f);
+      dialog.dismiss();
+      org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(50, java.util.concurrent.TimeUnit.MILLISECONDS);
+      assertFalse(icon.isAttachedToWindow());
+      assertEquals(.75f, icon.getTransitionAlpha(), 0f);
+      assertEquals(0f, sibling.getTransitionAlpha(), 0f);
+      layers.restore();
+      assertEquals(1f, sibling.getTransitionAlpha(), 0f);
+    }
   }
 }

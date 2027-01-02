@@ -302,8 +302,12 @@
     <string name="lock_widgets_desc">Swipe left on the lock screen to open your widgets</string>
     <string name="app_bubbles">AOSP app bubbles</string>
     <string name="app_bubbles_desc">Touch and hold an app icon on the home screen to open it in a bubble</string>
+    <string name="widget_edit">Edit home screen widgets</string>
+    <string name="widget_edit_desc">Touch and hold a widget to edit it if the app supports reconfiguration</string>
     <string name="bubble_open">Open in a bubble</string>
     <string name="widget_picker">Add a widget</string>
     <string name="widget_none">No widgets available</string>
     <string name="bubble_unavailable">Could not open this app in a bubble</string>
+    <string name="bubble_system_unavailable">App bubbles are unavailable on this device</string>
+    <string name="bubble_not_ready">The bubble service is not ready. Try again in a moment</string>
 </resources>

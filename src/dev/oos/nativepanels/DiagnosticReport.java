@@ -27,6 +27,8 @@ final class DiagnosticReport {
         out.append("SystemUI prefs: ").append(data.getString("notificationPrefs")).append('\n');
       for (String key : new String[] {"clipboard", "toasts", "overflow"})
         out.append(data.getString(key)).append('\n');
+      if (data.has("hubWidgets")) out.append("Hub widgets: ").append(data.getString("hubWidgets")).append('\n');
+      if (data.has("appBubbles")) out.append("App bubbles: ").append(data.getString("appBubbles")).append('\n');
       if (data.has("credentials")) out.append(context.getString(R.string.aosp_credential_bouncer))
           .append(": ").append(data.getString("credentials")).append('\n');
       out.append(context.getString(R.string.combined_qs)).append(" · ")

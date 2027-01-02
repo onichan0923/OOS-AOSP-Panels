@@ -2,6 +2,8 @@ package dev.oos.nativepanels;
 
 import android.app.Application;
 import android.content.res.Resources;
+import android.hardware.display.DisplayManager;
+import android.view.Display;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
@@ -10,12 +12,14 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.IdentityHashMap;
+import java.util.WeakHashMap;
 
 /** Enable the installed Glanceable Hub. SystemUI retains gesture arbitration, device
  * policy, suppression reasons, authentication, widget hosting and configuration. */
 final class LockscreenWidgets {
   static final String BASE = "com.android.systemui.communal.";
   volatile boolean requested, ready;
+  final HubWidgetSizing sizing = new HubWidgetSizing();
 
   void install(PanelRuntime runtime, Application host) throws ReflectiveOperationException {
     if (!Protocol.TARGET.equals(host.getPackageName())) return;
@@ -57,6 +61,8 @@ final class LockscreenWidgets {
     }
     runtime.module.installPart("hub-layers", () -> new Layers().install(runtime, container));
     runtime.module.installPart("hub-picker", () -> HubWidgetPicker.install(runtime));
+    runtime.module.installPart("hub-grid", () -> sizing.install(runtime, host));
+    runtime.module.installPart("hub-size-options", () -> sizing.installOptions(runtime));
     ready = true;
   }
 
@@ -91,7 +97,9 @@ final class LockscreenWidgets {
 
   /** OOS leaves sibling lock screen layers visible behind the Hub. Use the
    * controller's lifecycle events, never poll the window or intercept all View draws. */
-  static final class Layers implements View.OnAttachStateChangeListener {
+  static final class Layers implements View.OnAttachStateChangeListener, DisplayManager.DisplayListener {
+    private final WeakHashMap<View, Boolean> fingerprints = new WeakHashMap<>();
+    private DisplayManager displays;
     private final IdentityHashMap<View, Float> hidden = new IdentityHashMap<>();
     private View host;
 
@@ -99,6 +107,7 @@ final class LockscreenWidgets {
       Field view = Reflect.field(container, "communalContainerView");
       Field showing = Reflect.field(container, "hubShowing");
       Field bouncer = Reflect.field(container, "anyBouncerShowing");
+      Field dreaming = Reflect.optionalField(container, "isDreaming");
       Field shade = Reflect.field(container, "shadeShowing");
       runtime.module.hook(Reflect.method(container, "disposeView")).setId("native-panels:hub-dispose")
           .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
@@ -112,16 +121,59 @@ final class LockscreenWidgets {
             Object owner = chain.getArg(0);
             View next = (View)view.get(owner);
             if (next == null || !next.isAttachedToWindow() || !showing.getBoolean(owner)
-                || bouncer.getBoolean(owner) || shade.getBoolean(owner)) restore();
+                || bouncer.getBoolean(owner) || shade.getBoolean(owner)
+                || (dreaming != null && dreaming.getBoolean(owner))) restore();
             else if (host != next) {
               restore();
               host = next;
               host.addOnAttachStateChangeListener(this);
               visit(host.getRootView());
+              displays = host.getContext().getSystemService(DisplayManager.class);
+              if (displays != null) displays.registerDisplayListener(this, runtime.main);
+              refreshFingerprints();
             }
             return result;
           });
+      runtime.module.installPart("hub-fingerprint", () -> {
+        Class<?> icon = runtime.type("com.oplus.systemui.biometrics.finger.udfps.OnScreenFingerprintIcon");
+        for (Constructor<?> constructor : icon.getDeclaredConstructors())
+          runtime.module.hook(constructor).setId("native-panels:hub-fingerprint")
+              .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
+                Object result = chain.proceed();
+                trackFingerprint((View)chain.getThisObject());
+                return result;
+              });
+      });
+      runtime.module.installPart("hub-visibility-caller", () -> runtime.module.deoptimize(
+          Reflect.method(runtime.type(container.getName() + "$initView$3"), "accept", Object.class)));
     }
+
+    // OOS hosts the optical sensor glyph in a separate window. Leave authentication,
+    // finger-down illumination and the icon's own visibility/alpha under system control.
+    void trackFingerprint(View v) {
+      if (fingerprints.put(v, true) == null) v.addOnAttachStateChangeListener(this);
+      if (v.isAttachedToWindow()) updateFingerprint(v);
+    }
+
+    private void updateFingerprint(View v) {
+      Display display = host == null ? null : host.getDisplay();
+      if (display != null && display.getState() == Display.STATE_ON && v.getDisplay() != null
+          && v.getDisplay().getDisplayId() == display.getDisplayId()) hide(v);
+      else reveal(v);
+    }
+
+    private void reveal(View v) {
+      Float alpha = hidden.remove(v);
+      if (alpha != null && v.getTransitionAlpha() == 0f) v.setTransitionAlpha(alpha);
+    }
+
+    private void refreshFingerprints() {
+      for (View v : fingerprints.keySet()) if (v.isAttachedToWindow()) updateFingerprint(v);
+    }
+
+    @Override public void onDisplayAdded(int id) {}
+    @Override public void onDisplayChanged(int id) { refreshFingerprints(); }
+    @Override public void onDisplayRemoved(int id) { refreshFingerprints(); }
 
     private void visit(View v) {
       if (v == host) return;
@@ -154,11 +206,18 @@ final class LockscreenWidgets {
     void restore() {
       if (host != null) host.removeOnAttachStateChangeListener(this);
       host = null;
+      if (displays != null) displays.unregisterDisplayListener(this);
+      displays = null;
       hidden.forEach((v, alpha) -> { if (v.getTransitionAlpha() == 0f) v.setTransitionAlpha(alpha); });
       hidden.clear();
     }
 
-    @Override public void onViewAttachedToWindow(View v) {}
-    @Override public void onViewDetachedFromWindow(View v) { restore(); }
+    @Override public void onViewAttachedToWindow(View v) {
+      if (v != host) updateFingerprint(v);
+    }
+    @Override public void onViewDetachedFromWindow(View v) {
+      if (v == host) restore();
+      else reveal(v);
+    }
   }
 }

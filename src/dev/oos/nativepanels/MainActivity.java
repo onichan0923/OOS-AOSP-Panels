@@ -592,6 +592,8 @@ public final class MainActivity extends AppCompatActivity {
     addLauncherShape(launcher);
     feature(launcher, CombinedQsSettings.APP_BUBBLES, R.string.app_bubbles,
         R.string.app_bubbles_desc, R.drawable.ic_app_bubbles);
+    feature(launcher, CombinedQsSettings.WIDGET_EDIT, R.string.widget_edit,
+        R.string.widget_edit_desc, R.drawable.ic_widget_edit);
     feature(launcher, CombinedQsSettings.LAUNCHER_ICONS, R.string.launcher_icons,
         R.string.launcher_icons_desc, R.drawable.ic_refresh);
     restartAction(page, LAUNCHER.tag(), LAUNCHER.restart(), launcherScope::restart);
@@ -991,8 +993,8 @@ public final class MainActivity extends AppCompatActivity {
     else if (AppInfoOpenSettingsProvider.KEY.equals(key)) appInfoScope.request();
     else if (VpnSuggestionHook.KEY.equals(key)) vpnScope.request();
     else if (CombinedQsSettings.LAUNCHER_ICONS.equals(key) || CombinedQsSettings.LAUNCHER_PRESETS.equals(key)
-        || CombinedQsSettings.APP_BUBBLES.equals(key))
-      launcherScope.request();
+        || CombinedQsSettings.APP_BUBBLES.equals(key) || CombinedQsSettings.WIDGET_EDIT.equals(key))
+      launcherScope.launcherChanged(key, checked);
     else if (CombinedQsSettings.SYSTEM_ICON_MASK.equals(key)) {
       frameworkScope.request();
       recheckMaskAfterChange();
@@ -1224,7 +1226,7 @@ public final class MainActivity extends AppCompatActivity {
       case AppInfoOpenSettingsProvider.KEY -> appInfoScope.state();
       case VpnSuggestionHook.KEY -> vpnScope.state();
       case CombinedQsSettings.BLUETOOTH_DETAILS -> bluetoothDetailsScope.state();
-      case CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.APP_BUBBLES, CombinedQsSettings.LAUNCHER_SHAPE,
+      case CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.APP_BUBBLES, CombinedQsSettings.WIDGET_EDIT, CombinedQsSettings.LAUNCHER_SHAPE,
           CombinedQsSettings.LAUNCHER_PRESETS -> launcherScope.state();
       default -> screenshotScope.state();
     };

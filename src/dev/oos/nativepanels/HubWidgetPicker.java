@@ -4,13 +4,13 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProviderInfo;
-import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Process;
 import android.os.UserHandle;
 import android.util.Log;
 import io.github.libxposed.api.XposedInterface;
+import dev.oos.nativepanels.HubWidgetList.Choice;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.text.Collator;
@@ -23,7 +23,6 @@ final class HubWidgetPicker {
   // C17 EditWidgetsActivity.onActivityResult uses this request code for widget picks.
   private static final int PICK_WIDGET = 200;
   private static final int NOT_KEYGUARD = 8;
-  private record Choice(ComponentName component, String label) {}
 
   static void install(PanelRuntime runtime) throws ReflectiveOperationException {
     String name = LockscreenWidgets.BASE + "widgets.EditWidgetsActivity";
@@ -65,12 +64,14 @@ final class HubWidgetPicker {
         try {
           CharSequence app = pm.getApplicationLabel(pm.getApplicationInfo(info.provider.getPackageName(), 0));
           String label = info.loadLabel(pm);
-          choices.add(new Choice(info.provider, label == null || label.contentEquals(app)
-              ? app.toString() : app + " · " + label));
+          choices.add(new Choice(info, app.toString(), label == null || label.isBlank() ? app.toString() : label));
         } catch (PackageManager.NameNotFoundException | RuntimeException ignored) {}
       }
       Collator order = Collator.getInstance();
-      choices.sort((a, b) -> order.compare(a.label, b.label));
+      choices.sort((a, b) -> {
+        int app = order.compare(a.app(), b.app());
+        return app != 0 ? app : order.compare(a.name(), b.name());
+      });
     } catch (RuntimeException error) { Log.w("OOSNativePanels", "Widget list unavailable", error); }
     return choices;
   }
@@ -81,16 +82,17 @@ final class HubWidgetPicker {
     try {
       var dialog = new AlertDialog.Builder(host).setTitle(runtime.text(R.string.widget_picker))
           .setNegativeButton(android.R.string.cancel, null);
+      HubWidgetList adapter = new HubWidgetList(choices);
       if (choices.isEmpty()) dialog.setMessage(runtime.text(R.string.widget_none));
-      else dialog.setItems(choices.stream().map(Choice::label).toArray(String[]::new), (d, index) -> {
+      else dialog.setAdapter(adapter, (d, index) -> {
         try {
           if (host.isFinishing() || host.isDestroyed() || !user.equals(runtime.currentUser())) return;
-          Intent selected = new Intent().putExtra(Intent.EXTRA_COMPONENT_NAME, choices.get(index).component)
+          Intent selected = new Intent().putExtra(Intent.EXTRA_COMPONENT_NAME, choices.get(index).info().provider)
               .putExtra(Intent.EXTRA_USER, user);
           result.invoke(host, PICK_WIDGET, Activity.RESULT_OK, selected);
         } catch (Throwable failure) { Log.w("OOSNativePanels", "Widget selection failed", failure); }
       });
-      dialog.show();
+      dialog.setOnDismissListener(d -> adapter.close()).show();
     } catch (RuntimeException unavailable) { Log.w("OOSNativePanels", "Widget editor closed", unavailable); }
   }
 }

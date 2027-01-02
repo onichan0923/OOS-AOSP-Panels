@@ -18,6 +18,7 @@
 | --- | --- |
 | Lock screen widgets | Swipe left on the lock screen to open the AOSP widget hub. Restart SystemUI after changing this setting. |
 | App bubbles | Touch and hold an app on the home screen and select “Open in a bubble”. Requires the launcher and SystemUI scopes and support from the system. |
+| Edit home screen widgets | Touch and hold a widget to reopen its settings. Requires the launcher scope and a widget that supports reconfiguration. |
 | Quick Settings and status bar | AOSP tiles and brightness slider, media cards, two columns in landscape, optional clock seconds, optional battery time estimates in expanded Quick Settings, clock and date shortcuts to alarms and calendar, a separate Android screen recording tile and the AOSP battery icon |
 | Haptics | Choose AOSP or OPlus haptic feedback when you press and hold a notification, tap or long-press a tile, or adjust the brightness. Both options respect the system setting for touch feedback |
 | OOS Quick Settings | Replace individual panels for Internet, Bluetooth, media output, Do Not Disturb, torch brightness, user switching and privacy |

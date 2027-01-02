@@ -297,8 +297,12 @@
     <string name="lock_widgets_desc">ロック画面を左にスワイプしてウィジェットを表示</string>
     <string name="app_bubbles">AOSP アプリバブル</string>
     <string name="app_bubbles_desc">ホーム画面でアプリアイコンを長押ししてバブルで開く</string>
+    <string name="widget_edit">ホーム画面のウィジェットを編集</string>
+    <string name="widget_edit_desc">再設定に対応したウィジェットを長押しして編集</string>
     <string name="bubble_open">バブルで開く</string>
     <string name="widget_picker">ウィジェットを追加</string>
     <string name="widget_none">利用できるウィジェットはありません</string>
     <string name="bubble_unavailable">このアプリをバブルで開けませんでした</string>
+    <string name="bubble_system_unavailable">この端末ではアプリバブルを利用できません</string>
+    <string name="bubble_not_ready">バブルの準備中です。しばらくしてからもう一度お試しください</string>
 </resources>

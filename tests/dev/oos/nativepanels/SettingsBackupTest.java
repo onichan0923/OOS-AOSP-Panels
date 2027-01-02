@@ -86,7 +86,7 @@ public class SettingsBackupTest {
 
   @Test public void bubblesAndWidgetsAreOptInForExistingInstallsAndBackups() throws Exception {
     String json = document();
-    for (String key : new String[]{CombinedQsSettings.LOCK_WIDGETS, CombinedQsSettings.APP_BUBBLES}) {
+    for (String key : new String[]{CombinedQsSettings.LOCK_WIDGETS, CombinedQsSettings.APP_BUBBLES, CombinedQsSettings.WIDGET_EDIT}) {
       String entry = "\"" + key + "\": false,";
       assertTrue(json.contains(entry));
       assertFalse(parse(json.replace(entry, "")).getBoolean(key, true));

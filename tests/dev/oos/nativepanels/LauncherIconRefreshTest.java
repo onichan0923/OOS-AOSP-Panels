@@ -515,6 +515,14 @@ public class LauncherIconRefreshTest {
       scope.request(); // Shape changes are delivered live to an already scoped launcher.
       assertFalse(button.isShown());
       assertEquals(1, jobs.size());
+      root.findViewWithTag(CombinedQsSettings.APP_BUBBLES).performClick();
+      settle();
+      assertTrue(button.isShown());
+      assertTrue(button.isEnabled());
+      assertEquals(1, jobs.size());
+      root.findViewWithTag(CombinedQsSettings.APP_BUBBLES).performClick();
+      settle();
+      assertFalse(button.isShown());
     }
   }
 

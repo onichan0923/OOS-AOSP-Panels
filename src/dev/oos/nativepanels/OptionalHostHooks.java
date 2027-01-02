@@ -25,6 +25,7 @@ final class OptionalHostHooks {
     }
     if (LauncherIconRefresh.PACKAGE.equals(packageName)) {
       if (LauncherIconRefresh.PACKAGE.equals(Application.getProcessName())) {
+        module.installPart("launcher-widget-edit", () -> LauncherWidgetEdit.install(module, loader));
         module.installPart("launcher-bubbles", () -> BubbleShortcut.install(module, loader));
         module.installPart("launcher-icons", () -> LauncherIconRefresh.install(module, loader));
       }

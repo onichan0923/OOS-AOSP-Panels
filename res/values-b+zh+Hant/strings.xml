@@ -296,8 +296,12 @@
     <string name="lock_widgets_desc">在鎖屏上向左滑動即可查看小工具</string>
     <string name="app_bubbles">AOSP 應用程式氣泡</string>
     <string name="app_bubbles_desc">長按主畫面的應用程式圖示，選擇以氣泡開啟</string>
+    <string name="widget_edit">編輯主畫面小工具</string>
+    <string name="widget_edit_desc">長按支援重新設定的小工具即可編輯</string>
     <string name="bubble_open">以氣泡開啟</string>
     <string name="widget_picker">新增小工具</string>
     <string name="widget_none">沒有可用的小工具</string>
     <string name="bubble_unavailable">無法以氣泡開啟此應用程式</string>
+    <string name="bubble_system_unavailable">目前系統不支援應用程式氣泡</string>
+    <string name="bubble_not_ready">氣泡服務尚未就緒，請稍後再試</string>
 </resources>

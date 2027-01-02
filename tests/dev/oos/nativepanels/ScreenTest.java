@@ -1560,7 +1560,7 @@ public class ScreenTest {
           {Protocol.CLIPBOARD, CombinedQsSettings.SCREENSHOT, Protocol.CLIPBOARD_TOAST},
           {CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.BLUETOOTH_DETAILS, "ime",
               VpnSuggestionHook.KEY, AppInfoOpenSettingsProvider.KEY, CombinedQsSettings.SHARE_SHEET},
-          {CombinedQsSettings.LAUNCHER_SHAPE, CombinedQsSettings.APP_BUBBLES, CombinedQsSettings.LAUNCHER_ICONS}
+          {CombinedQsSettings.LAUNCHER_SHAPE, CombinedQsSettings.APP_BUBBLES, CombinedQsSettings.WIDGET_EDIT, CombinedQsSettings.LAUNCHER_ICONS}
       };
       int[] position = new int[2];
       SettingsPage[] destinations = {SettingsPage.QUICK, SettingsPage.QUICK, SettingsPage.LOCK,
@@ -1675,7 +1675,7 @@ public class ScreenTest {
 
   private void assertHomeSwitches(View decor) {
     String[] settings = {"combined_qs", CombinedQsSettings.HOME_BATTERY, CombinedQsSettings.AOSP_CREDENTIAL_BOUNCER,
-        CombinedQsSettings.LOCK_WIDGETS, CombinedQsSettings.APP_BUBBLES,
+        CombinedQsSettings.LOCK_WIDGETS, CombinedQsSettings.APP_BUBBLES, CombinedQsSettings.WIDGET_EDIT,
         CombinedQsSettings.PERMISSION_DIALOG, CombinedQsSettings.SHARE_SHEET, AppInfoOpenSettingsProvider.KEY,
         CombinedQsSettings.BLUETOOTH_DETAILS, VpnSuggestionHook.KEY,
         CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.LAUNCHER_PRESETS, CombinedQsSettings.SYSTEM_ICON_MASK,

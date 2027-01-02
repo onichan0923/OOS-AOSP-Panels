@@ -28,6 +28,15 @@ final class AppBubbles extends BroadcastReceiver {
   private Executor executor;
   private Context context;
   private boolean waiting;
+  private volatile String last = "idle";
+
+  String report() { return "bound=" + (controller != null) + " last=" + last; }
+
+  static Intent launchIntent(ComponentName component) {
+    // Shell looks up overflow entries by Intent.getPackage() before creating an app bubble.
+    // makeMainActivity sets only the component. Keep launcher aliases intact.
+    return Intent.makeMainActivity(component).setPackage(component.getPackageName());
+  }
 
   void install(PanelRuntime runtime) throws ReflectiveOperationException {
     if (Build.VERSION.SDK_INT < 34) return;
@@ -93,10 +102,12 @@ final class AppBubbles extends BroadcastReceiver {
       if (host.getSystemService(LauncherApps.class).getActivityList(component.getPackageName(), handle)
           .stream().noneMatch(info -> component.equals(info.getComponentName()))) return;
       Object target = controller;
+      last = "requested";
       waiting = true;
       executor.execute(() -> open(target, component, handle, 0));
     } catch (Exception | LinkageError error) {
       waiting = false;
+      last = "request-" + error.getClass().getSimpleName();
       Log.w("OOSNativePanels", "Bubble request unavailable", error);
     }
   }
@@ -106,28 +117,34 @@ final class AppBubbles extends BroadcastReceiver {
     try {
       if (target != controller || !handle.equals(handleFor.invoke(null, user.getInt(target)))
           || context.getSystemService(KeyguardManager.class).isKeyguardLocked()) return;
-      if (!(Boolean)supported.invoke(feature.get(target))) { unavailable(); return; }
+      if (!(Boolean)supported.invoke(feature.get(target))) {
+        unavailable("unsupported", R.string.bubble_system_unavailable);
+        return;
+      }
       if (root.invoke(helper.get(target)) == null) {
         if (retry < 4) again = runtime.main.postDelayed(() -> {
           if (controller == target) executor.execute(() -> open(target, component, handle, retry + 1));
           else waiting = false;
         }, 150);
-        else unavailable();
+        else unavailable("root-not-ready", R.string.bubble_not_ready);
         return;
       }
-      expand.invoke(target, Intent.makeMainActivity(component), handle, entry, location);
+      expand.invoke(target, launchIntent(component), handle, entry, location);
+      last = "sent";
     } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
       Log.w("OOSNativePanels", "Shell could not show a bubble", failure);
-      unavailable();
+      Throwable cause = failure.getCause() == null ? failure : failure.getCause();
+      unavailable("open-" + cause.getClass().getSimpleName(), R.string.bubble_unavailable);
     } finally {
       if (!again) runtime.main.post(() -> waiting = false);
     }
   }
 
-  private void unavailable() {
+  private void unavailable(String reason, int message) {
+    last = reason;
     runtime.main.post(() -> {
       try {
-        Toast.makeText(context, runtime.text(R.string.bubble_unavailable), Toast.LENGTH_SHORT).show();
+        Toast.makeText(context, runtime.text(message), Toast.LENGTH_SHORT).show();
       } catch (Exception ignored) { /* The module may be updating. */ }
     });
   }

@@ -71,7 +71,7 @@ final class SettingsBackup {
         copy.putBoolean(Protocol.MEDIA_OUTPUT_MYFC, false);
       if (!copy.containsKey(Protocol.OPLUS_HAPTICS))
         copy.putBoolean(Protocol.OPLUS_HAPTICS, false);
-      for (String key : new String[]{CombinedQsSettings.APP_BUBBLES, CombinedQsSettings.LOCK_WIDGETS})
+      for (String key : new String[]{CombinedQsSettings.APP_BUBBLES, CombinedQsSettings.WIDGET_EDIT, CombinedQsSettings.LOCK_WIDGETS})
         if (!copy.containsKey(key)) copy.putBoolean(key, false);
       if (!copy.containsKey(Protocol.QS_HIDE_ESTIMATE))
         copy.putBoolean(Protocol.QS_HIDE_ESTIMATE, false);

@@ -10,6 +10,7 @@ final class CombinedQsSettings {
   static final String AUTHORITY = "dev.oos.nativepanels.combinedqs";
   static final String QUERY = "combined_qs_enabled";
   static final String LOCK_WIDGETS = "lockscreen_widgets";
+  static final String WIDGET_EDIT = "launcher_widget_edit";
   static final String APP_BUBBLES = "launcher_app_bubbles";
   // Preserve the status bar switch across upgrades from 0.6.19.
   static final String HOME_BATTERY = "native_status_icons";
@@ -31,7 +32,7 @@ final class CombinedQsSettings {
   static final String LAUNCHER_PRESETS = "launcher_shape_oplus_presets";
   static final String SYSTEM_ICON_MASK = "system_icon_mask";
   static boolean standalone(String key) {
-    return LOCK_WIDGETS.equals(key) || APP_BUBBLES.equals(key) || HOME_BATTERY.equals(key)
+    return LOCK_WIDGETS.equals(key) || APP_BUBBLES.equals(key) || WIDGET_EDIT.equals(key) || HOME_BATTERY.equals(key)
         || AOSP_CREDENTIAL_BOUNCER.equals(key) || PERMISSION_DIALOG.equals(key)
         || BLUETOOTH_DETAILS.equals(key) || ABOUT_PHONE.equals(key) || LAUNCHER_ICONS.equals(key)
         || SCREENSHOT.equals(key) || SHARE_SHEET.equals(key);
@@ -62,7 +63,7 @@ final class CombinedQsSettings {
   static boolean setEnabled(Context context, String key, boolean enabled) {
     // Persist before a host process starts or creates its next dialog.
     boolean saved = settings(context).edit().putBoolean(key, enabled).commit();
-    if (saved && (LAUNCHER_ICONS.equals(key) || APP_BUBBLES.equals(key) || LAUNCHER_PRESETS.equals(key))) {
+    if (saved && (LAUNCHER_ICONS.equals(key) || APP_BUBBLES.equals(key) || WIDGET_EDIT.equals(key) || LAUNCHER_PRESETS.equals(key))) {
       notifyLauncher(context);
     }
     return saved;
@@ -76,6 +77,7 @@ final class CombinedQsSettings {
         .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY | Intent.FLAG_RECEIVER_FOREGROUND)
         .putExtra(LAUNCHER_ICONS, enabled(context, LAUNCHER_ICONS))
         .putExtra(APP_BUBBLES, enabled(context, APP_BUBBLES))
+        .putExtra(WIDGET_EDIT, enabled(context, WIDGET_EDIT))
         .putExtra(LAUNCHER_PRESETS, enabled(context, LAUNCHER_PRESETS))
         .putExtra(LAUNCHER_SHAPE, LauncherIconShape.read(context).name());
     try { context.sendBroadcast(change); }

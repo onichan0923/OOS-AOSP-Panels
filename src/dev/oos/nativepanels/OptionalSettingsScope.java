@@ -175,6 +175,11 @@ class OptionalSettingsScope {
   }
 
   /** Called after a successful preference write, or by the explicit setup retry button. */
+  void launcherChanged(String key, boolean enabled) {
+    if (restarts != null) restarts.shortcutChanged(key, enabled);
+    request();
+  }
+
   void request() {
     if (!enabled()) {
       refresh();
@@ -286,7 +291,8 @@ class OptionalSettingsScope {
     return CombinedQsSettings.enabled(context, preference)
         || (CombinedQsSettings.LAUNCHER_ICONS.equals(preference)
             && (LauncherIconShape.read(context) != LauncherIconShape.SYSTEM
-                || CombinedQsSettings.enabled(context, CombinedQsSettings.APP_BUBBLES)));
+                || CombinedQsSettings.enabled(context, CombinedQsSettings.APP_BUBBLES)
+                || CombinedQsSettings.enabled(context, CombinedQsSettings.WIDGET_EDIT)));
   }
 
   private void cancelPending() {

@@ -148,7 +148,8 @@ final class LauncherIconRefresh implements ComponentCallbacks {
   private SharedPreferences remote;
   // SharedPreferences keeps weak listeners. Keep this one alive with the launcher hook.
   private final SharedPreferences.OnSharedPreferenceChangeListener remoteObserver = (preferences, key) -> {
-    if (key == null || CombinedQsSettings.LAUNCHER_ICONS.equals(key) || CombinedQsSettings.APP_BUBBLES.equals(key)
+    if (key == null || CombinedQsSettings.LAUNCHER_ICONS.equals(key) || CombinedQsSettings.WIDGET_EDIT.equals(key)
+        || CombinedQsSettings.APP_BUBBLES.equals(key)
         || CombinedQsSettings.LAUNCHER_SHAPE.equals(key) || CombinedQsSettings.LAUNCHER_PRESETS.equals(key))
       main.post(this::readSetting);
   };
@@ -199,6 +200,8 @@ final class LauncherIconRefresh implements ComponentCallbacks {
 
   void receiveChoice(Bundle setting) {
     if (setting == null || !(setting.get(CombinedQsSettings.LAUNCHER_ICONS) instanceof Boolean)
+        || (setting.containsKey(CombinedQsSettings.WIDGET_EDIT)
+            && !(setting.get(CombinedQsSettings.WIDGET_EDIT) instanceof Boolean))
         || (setting.containsKey(CombinedQsSettings.APP_BUBBLES)
             && !(setting.get(CombinedQsSettings.APP_BUBBLES) instanceof Boolean))
         || (setting.containsKey(CombinedQsSettings.LAUNCHER_PRESETS)
@@ -212,13 +215,14 @@ final class LauncherIconRefresh implements ComponentCallbacks {
   private void readSetting() {
     Bundle setting = HostPreferences.read(remote, app, CombinedQsSettings.LAUNCHER_URI,
         CombinedQsSettings.LAUNCHER_ICONS, CombinedQsSettings.LAUNCHER_SHAPE, CombinedQsSettings.LAUNCHER_PRESETS,
-        CombinedQsSettings.APP_BUBBLES);
+        CombinedQsSettings.APP_BUBBLES, CombinedQsSettings.WIDGET_EDIT);
     // A delayed listener or a resume may still see the pre-broadcast values.
     if (liveChoice != null) {
       String shape = CombinedQsSettings.LAUNCHER_SHAPE, icons = CombinedQsSettings.LAUNCHER_ICONS;
       if (setting == null || !liveChoice.getString(shape).equals(setting.getString(shape))
           || liveChoice.getBoolean(icons) != setting.getBoolean(icons)
           || liveChoice.getBoolean(CombinedQsSettings.APP_BUBBLES) != setting.getBoolean(CombinedQsSettings.APP_BUBBLES)
+          || liveChoice.getBoolean(CombinedQsSettings.WIDGET_EDIT) != setting.getBoolean(CombinedQsSettings.WIDGET_EDIT)
           || includePresets(liveChoice) != includePresets(setting)) {
         schedule();
         return;
@@ -234,6 +238,7 @@ final class LauncherIconRefresh implements ComponentCallbacks {
         settingKnown = false;
         return;
       }
+      LauncherWidgetEdit.enabled = setting.getBoolean(CombinedQsSettings.WIDGET_EDIT);
       BubbleShortcut.enabled = setting.getBoolean(CombinedQsSettings.APP_BUBBLES);
       LauncherIconShape next = LauncherIconShape.parse(setting.getString(CombinedQsSettings.LAUNCHER_SHAPE));
       // Icons can be loaded before the first onResume. Compare both the in-memory source

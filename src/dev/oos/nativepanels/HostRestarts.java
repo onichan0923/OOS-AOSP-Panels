@@ -31,7 +31,20 @@ final class HostRestarts {
     if (pending.getInt(host, -2) != boot) pending.edit().putInt(host, boot).apply();
   }
 
+  // A pre-existing launcher grant may still be running an older shortcut factory.
+  // Track each newly enabled shortcut separately from actual scope changes.
+  private static final List<String> SHORTCUTS =
+      List.of(CombinedQsSettings.APP_BUBBLES, CombinedQsSettings.WIDGET_EDIT);
+
+  void shortcutChanged(String key, boolean enabled) {
+    if (!hosts.contains(LauncherIconRefresh.PACKAGE) || !SHORTCUTS.contains(key)) return;
+    if (enabled) mark(key);
+    else pending.edit().remove(key).apply();
+  }
+
   boolean needed() {
+    if (hosts.contains(LauncherIconRefresh.PACKAGE))
+      for (String key : SHORTCUTS) if (pending.getInt(key, -2) == boot) return true;
     for (String host : hosts) if (pending.getInt(host, -2) == boot) return true;
     return false;
   }
@@ -43,6 +56,8 @@ final class HostRestarts {
   void applied() {
     var edit = pending.edit();
     for (String host : hosts) edit.remove(host);
+    if (hosts.contains(LauncherIconRefresh.PACKAGE))
+      for (String key : SHORTCUTS) edit.remove(key);
     edit.apply();
   }
 }
