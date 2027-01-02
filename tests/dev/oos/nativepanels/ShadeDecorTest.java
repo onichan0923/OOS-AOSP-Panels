@@ -95,6 +95,9 @@ public class ShadeDecorTest {
       int top = margins.topMargin;
       int spacer = decor.expandedGridHeaderHeight(true);
       assertTrue(top < 120);
+      decor.expansion(1f);
+      decor.scrollHeader(80);
+      assertEquals(0, row.getScrollY());
       for (boolean mirror : new boolean[]{true, true, false, true, false}) {
         visible.setBoolean(decor.preview, mirror);
         decor.onPreDraw();
@@ -412,6 +415,53 @@ public class ShadeDecorTest {
     decor.dispose();
   }
 
+  @Test public void scrollingToThePlayerKeepsTheDateAndIconsAboveBrightnessAtDifferentDisplaySizes() {
+    Context app = RuntimeEnvironment.getApplication();
+    for (int dpi : new int[]{420, 480}) for (float font : new float[]{1f, 1.5f}) {
+      Configuration config = new Configuration(app.getResources().getConfiguration());
+      config.densityDpi = dpi;
+      config.fontScale = font;
+      config.screenWidthDp = 1080 * 160 / dpi;
+      config.screenHeightDp = 2376 * 160 / dpi;
+      Context context = app.createConfigurationContext(config);
+      ShadeDecor decor = new ShadeDecor(new FrameLayout(context), null, null);
+      decor.install();
+      FrameLayout host = decor.createHeaderHost(context);
+      LinearLayout row = (LinearLayout)host.getChildAt(0);
+      decor.setOpen(true, false);
+      decor.expansion(1f);
+      int height = decor.expandedHeight();
+      host.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+          View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+      host.layout(0, 0, 1080, height);
+      decor.positionHeader(Float.NaN, 0f);
+      int padding = 16 * dpi / 160;
+      int sliderTop = ShadeDecor.expandedSpacer(height, padding, padding / 2) + padding;
+      // The scroller reports absolute pixels, including repeated values on media changes.
+      int end = 40 * dpi / 160;
+      for (int y : new int[]{0, end / 2, end, end, end / 3, 0}) {
+        decor.scrollHeader(y);
+        assertEquals(y, row.getScrollY());
+        for (int child : new int[]{1, 2}) {
+          View item = row.getChildAt(child);
+          float bottom = item.getY() + item.getHeight() - row.getScrollY();
+          assertTrue(bottom <= sliderTop - y);
+        }
+        assertEquals(height, decor.expandedHeight());
+      }
+      decor.scrollHeader(end);
+      decor.expansion(0f);
+      decor.scrollHeader(end);
+      assertEquals(0, row.getScrollY());
+      decor.expansion(1f);
+      decor.scrollHeader(end);
+      decor.setOpen(false, false);
+      decor.scrollHeader(end);
+      assertEquals(0, row.getScrollY());
+      decor.dispose();
+    }
+  }
+
   @Test public void largerSystemFontsKeepTheClockScaleAndSeparateDateRow() {
     Context app = RuntimeEnvironment.getApplication();
     Configuration config = new Configuration(app.getResources().getConfiguration());
@@ -554,8 +604,12 @@ public class ShadeDecorTest {
       decor.setOpen(true, false);
       TextClock date = (TextClock)Reflect.field(ShadeDecor.class, "date").get(decor);
       Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
-      for (float progress : new float[]{0f, 1f, .35f, 1f, 0f}) {
+      record Step(float expansion, int scrollY) {}
+      for (Step step : new Step[]{new Step(0, 0), new Step(1, 0), new Step(.35f, 0),
+          new Step(1, 0), new Step(1, 48), new Step(0, 0)}) {
+        float progress = step.expansion();
         decor.expansion(progress);
+        decor.scrollHeader(step.scrollY());
         int height = decor.expandedHeight();
         host.measure(View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
@@ -570,6 +624,7 @@ public class ShadeDecorTest {
         float y = pos[1] + date.getHeight() / 2f;
         boolean visible = date.getAlpha() > 0f;
         assertEquals("hit at expansion " + progress, visible, decor.hitDate(x, y));
+        if (step.scrollY() > 0) assertFalse(decor.hitDate(x, y + step.scrollY()));
         assertFalse(decor.hitDate(start + line.getLineWidth(0) + 10, y));
         graph.calendar = null;
         dispatchTap(host, x - origin[0], y - origin[1], MotionEvent.ACTION_CANCEL);

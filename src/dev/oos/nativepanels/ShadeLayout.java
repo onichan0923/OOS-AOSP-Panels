@@ -569,6 +569,11 @@ final class ShadeLayout {
 
   boolean hasCombinedGrid() { return selected.get() != null && decor.get() != null; }
 
+  void scrollHeader(int scrollY) {
+    ShadeDecor current = decor.get();
+    if (current != null) current.scrollHeader(scrollY);
+  }
+
   void refreshHeaderSettings() {
     ShadeDecor current = decor.get();
     if (current != null) current.refreshHeaderSettings();

@@ -69,6 +69,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
 
   private void resetPlacement(boolean rotated) {
     resetContentMotion();
+    header.setScrollY(0);
     headerTranslation = 0f;
     if (headerHost != null) headerHost.setTranslationY(0f);
     restoreSharedHeader();
@@ -334,8 +335,15 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
     if (fraction == progress) return;
     boolean changedSize = (fraction == 0f) != (progress == 0f);
     fraction = progress;
+    if (progress == 0f) header.setScrollY(0);
     if (changedSize) updateHostHeight();
     frame.invalidate();
+  }
+
+  // Compose scrolls the header spacer together with the slider and tiles. Mirror
+  // ShadeHeaderController's scroll on our separate row, keeping split shade fixed.
+  void scrollHeader(int scrollY) {
+    header.setScrollY(open && fraction > 0f && !splitLayout() ? Math.max(0, scrollY) : 0);
   }
 
   void headerTranslation(float value) {
@@ -672,6 +680,7 @@ final class ShadeDecor implements View.OnAttachStateChangeListener, ViewTreeObse
 
   String report() {
     return "QS layout: headerInContent=" + (headerHost != null && headerHost.isAttachedToWindow() && headerHost.getParent() != frame) + " split=" + splitLayout() + " lastSplitHeader=" + lastSharedWidth + "x" + lastSharedHeight + " oosIconsHidden=" + splitChrome.suppressed() + " oosCarrierHidden=" + splitChrome.carrierHidden() + " inset(portrait/split)=" + lastPortraitInset + "/" + lastSplitInset + " headerY=" + headerTranslation + " header=" + header.getHeight() + "px mode=" + (hasAutomaticBrightness ? "supported" : "unavailable")
+        + " headerScrollY=" + header.getScrollY()
         + " iconGroup=" + (statusIcons == null ? "none" : statusIcons.status()) + " estimate=" + estimate.status()
         + " brightnessInSlider=" + buttons.keySet().stream().anyMatch(View::isAttachedToWindow) + " brightnessObserver=" + (resolver != null)
         + " inlineDragStarts=" + dragStarts + " previews=" + preview.shown + " previewActive=" + preview.visible() + " mirrorClears=" + mirrorClears

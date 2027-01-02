@@ -430,9 +430,13 @@ final class CombinedQsExpansion {
       Object previous = scrollingPanel;
       try {
         Object host = owner.get(chain.getThisObject());
-        scrollingPanel = (Integer)chain.getArg(0) > 0 && !full.getBoolean(host)
+        int scrollY = (Integer)chain.getArg(0);
+        ShadeLayout layout = runtime.combinedQs.layout;
+        boolean selected = layout.isSelected(qs.get(host));
+        if (selected) layout.scrollHeader(scrollY);
+        scrollingPanel = selected && scrollY > 0 && !full.getBoolean(host)
             && !split.getBoolean(host) && bar.getInt(host) == SHADE && !dozing.getBoolean(host)
-            && runtime.combinedQs.layout.isSelected(qs.get(host)) && !runtime.combinedQs.layout.isEditing()
+            && !layout.isEditing()
             ? getPanel.invoke(panel.get(host)) : null;
         return chain.proceed();
       } finally { scrollingPanel = previous; }
